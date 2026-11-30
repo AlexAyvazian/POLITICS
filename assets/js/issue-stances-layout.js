@@ -14,38 +14,53 @@ export function classifyParty(party){
 }
 
 /**
- * The supplied ordering is kept within each party, so the closest photos are
- * still the ones chosen by the caller. Each bay can display two politicians,
- * one per wall. No member is dropped, regardless of the directory size.
+ * Office sections are contiguous along the hall. Within each section Democrats
+ * remain on the left wall, Republicans on the right, and shorter party rosters
+ * are spread across the section so both walls stay visually populated.
  */
+function officeSection(person){
+ const value=String(person?.office||'').toLowerCase().replace(/[-_]+/g,' ');
+ if(/\bpresident\b/.test(value))return 'president';
+ if(/\bgovernor\b/.test(value))return 'governor';
+ if(/\bsenat(?:e|or)\b/.test(value))return 'senate';
+ if(/\b(?:house|representative|delegate|resident commissioner)\b/.test(value))return 'house';
+ return 'other';
+}
+const SECTION_ORDER=['president','governor','senate','house','other'];
+
 export function arrangeCorridor(people){
- const democrats=[],republicans=[],others=[];
- const input=Array.isArray(people)?people:[];
- for(const person of input){
-  if(!person||!person.slug)continue;
-  const wing=classifyParty(person.party);
-  if(wing==='democratic')democrats.push(person);
-  else if(wing==='republican')republicans.push(person);
-  else others.push(person);
- }
+ const input=(Array.isArray(people)?people:[]).filter(person=>person&&person.slug);
  const positions=[];
- const mainBays=Math.max(democrats.length,republicans.length);
- const spreadParty=(rows,side,wing)=>{
-  if(!rows.length)return;
-  if(rows.length===1){
-   positions.push({...rows[0],side,bay:Math.floor((mainBays-1)/2),wing});
-   return;
+ let offset=0;
+ for(const section of SECTION_ORDER){
+  const rows=input.filter(person=>officeSection(person)===section);
+  if(!rows.length)continue;
+  const democrats=[],republicans=[],others=[];
+  for(const person of rows){
+   const wing=classifyParty(person.party);
+   if(wing==='democratic')democrats.push(person);
+   else if(wing==='republican')republicans.push(person);
+   else others.push(person);
   }
-  const span=Math.max(0,mainBays-1);
-  rows.forEach((person,i)=>{
-   const bay=Math.round(i*span/(rows.length-1));
-   positions.push({...person,side,bay,wing});
-  });
- };
- spreadParty(democrats,-1,'democratic');
- spreadParty(republicans,1,'republican');
- for(let i=0;i<others.length;i++){
-  positions.push({...others[i],side:i%2?-1:1,bay:mainBays+Math.floor(i/2),wing:'other'});
+  const mainBays=Math.max(democrats.length,republicans.length);
+  const spreadParty=(partyRows,side,wing)=>{
+   if(!partyRows.length)return;
+   if(partyRows.length===1){
+    positions.push({...partyRows[0],side,bay:offset+Math.floor(Math.max(0,mainBays-1)/2),wing,section});
+    return;
+   }
+   const span=Math.max(0,mainBays-1);
+   partyRows.forEach((person,i)=>{
+    const bay=offset+Math.round(i*span/(partyRows.length-1));
+    positions.push({...person,side,bay,wing,section});
+   });
+  };
+  spreadParty(democrats,-1,'democratic');
+  spreadParty(republicans,1,'republican');
+  for(let i=0;i<others.length;i++){
+   positions.push({...others[i],side:i%2?-1:1,bay:offset+mainBays+Math.floor(i/2),wing:'other',section});
+  }
+  offset+=mainBays+Math.ceil(others.length/2);
  }
  positions.sort((a,b)=>a.bay-b.bay||a.side-b.side);
  return positions;
