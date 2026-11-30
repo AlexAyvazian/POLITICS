@@ -79,17 +79,18 @@
   <aside class="agencyDirectoryPane glass" aria-labelledby="agencyDirectoryTitle">
    <div class="agencyDirectoryHead">
     <div>
-     <span class="paneKicker">Awarding organizations</span>
+     <span class="paneKicker">Awarding organizations & recipients</span>
      <h2 id="agencyDirectoryTitle">Federal agencies</h2>
     </div>
     <span id="agencyCount" class="agencyCount"></span>
    </div>
-   <label class="agencySearchLabel" for="agencySearch">Search agencies and sub-agencies</label>
+   <label class="agencySearchLabel" for="agencySearch">Search agencies, sub-agencies, private companies and contractors</label>
    <input id="agencySearch" class="agencySearch" type="search" autocomplete="off" placeholder="Search FEMA, National Parks, IRS…">
    <div class="agencyTypeTabs" role="group" aria-label="Agency directory type">
     <button type="button" class="active" data-agency-filter="all">All</button>
     <button type="button" data-agency-filter="agency">Departments & agencies</button>
     <button type="button" data-agency-filter="subagency">Sub-agencies</button>
+    <button type="button" data-agency-filter="contractors">Private Companies & Contractors</button>
    </div>
    <div id="agencyDirectory" class="agencyDirectoryList" aria-live="polite">
     <div class="agencyLoading">Loading federal agencies…</div>
@@ -110,6 +111,6 @@
 <script src="assets/vendor/topojson-client.min.js"></script>
 <script src="assets/vendor/us-atlas-counties-albers-10m.js"></script>
 <script src="assets/js/states.js"></script>
-<script src="assets/js/federal-spending.js?v=20261130fs4"></script>
+<script src="assets/js/federal-spending.js?v=20261130fs5"></script>
 </body>
 </html>
