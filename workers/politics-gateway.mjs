@@ -352,7 +352,8 @@ function clean(obj,depth=0){
 }
 function cleanFederalSpending(body){
  if(!body||typeof body!=='object')return {};
- const results=Array.isArray(body.results)?body.results.slice(0,100).map(row=>{
+ const cap=body.geo_layer==='county'?400:body.geo_layer==='state'?80:100;
+ const results=Array.isArray(body.results)?body.results.slice(0,cap).map(row=>{
   const out={};
   for(const key of ['id','code','name','agency_slug','agency_name','agency_abbreviation','amount','total_outlays','shape_code','display_name','aggregated_amount']){
    const value=row?.[key];
