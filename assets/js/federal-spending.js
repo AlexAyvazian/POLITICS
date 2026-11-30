@@ -10,6 +10,7 @@ const USA_SPENDING_GEOGRAPHY_ENDPOINT=USA_SPENDING_API+'spending_by_geography/';
 const USA_SPENDING_RECIPIENT_ENDPOINT=USA_SPENDING_API+'spending_by_category/recipient/';
 const USA_SPENDING_AWARD_COUNT_ENDPOINT=USA_SPENDING_API+'spending_by_award_count/';
 const USA_SPENDING_AWARD_ENDPOINT=USA_SPENDING_API+'spending_by_award/';
+const PRIVATE_CONTRACT_AWARD_CODES=Object.freeze(["A","B","C","D","IDV_A","IDV_B","IDV_B_A","IDV_B_B","IDV_B_C","IDV_C","IDV_D","IDV_E"]);
 const AWARD_CODES=Object.freeze({
  all:["02","03","04","05","06","07","08","09","10","11","-1","F001","F002","F003","F004","F005","F006","F007","F008","F009","F010","A","B","C","D","IDV_A","IDV_B","IDV_B_A","IDV_B_B","IDV_B_C","IDV_C","IDV_D","IDV_E"],
  contracts:["A","B","C","D","IDV_A","IDV_B","IDV_B_A","IDV_B_B","IDV_B_C","IDV_C","IDV_D","IDV_E"],
@@ -103,7 +104,8 @@ const NAME_LOGOS=Object.freeze({
 
 const sel={abbr:null,fips:null};
 let stateFeatures=[],countyFeatures=[],stateShapes=new Map(),byState=new Map();
-let stateTotals=new Map(),countyTotals=new Map(),agencyRows=[],agencyFilter='all';
+let stateTotals=new Map(),countyTotals=new Map(),agencyRows=[],contractorRows=[],agencyFilter='all';
+let contractorCacheKey='',contractorLoading=false;
 let width=0,height=0,loadGeneration=0,detailGeneration=0,modalAbort=null;
 
 function esc(v){return String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');}
@@ -164,6 +166,12 @@ async function postUSA(endpoint,payload,signal){
 }
 function baseFilters(extra={}){
  return {...extra,time_period:[spendingPeriod()],award_type_codes:AWARD_CODES[awardType()]||AWARD_CODES.all};
+}
+function privateBusinessFilters(extra={}){
+ return {...extra,time_period:[spendingPeriod()],recipient_type_names:["category_business","sole_proprietorship"],award_type_codes:AWARD_CODES[awardType()]||AWARD_CODES.all};
+}
+function privateContractorFilters(extra={}){
+ return {...extra,time_period:[spendingPeriod()],recipient_type_names:["category_business","sole_proprietorship"],award_type_codes:PRIVATE_CONTRACT_AWARD_CODES};
 }
 async function getSpending(params,signal){
  const mode=params.mode||'geography';
@@ -369,7 +377,44 @@ async function loadAgencyPages(mode,signal){
 async function loadAgencies(signal){
  const [top,sub]=await Promise.all([loadAgencyPages('agency',signal),loadAgencyPages('subagency',signal)]);
  agencyRows=normalizeAgencyRows(top,sub);
- renderAgencyDirectory();
+ if(agencyFilter!=='contractors')renderAgencyDirectory();
+}
+function normalizeContractorRows(rows){
+ const seen=new Set();
+ return cleanRecipientRows(rows).map(r=>({
+  type:'contractor',
+  name:r.name,
+  amount:Number(r.amount)||0,
+  recipient_id:r.recipient_id||'',
+  code:r.code||'',
+  uei:r.uei||''
+ })).filter(row=>{
+  const key=(row.recipient_id||row.uei||row.code||row.name).toLowerCase();
+  if(seen.has(key))return false;
+  seen.add(key);return row.amount!==0;
+ }).sort((a,b)=>Math.abs(b.amount)-Math.abs(a.amount)||a.name.localeCompare(b.name));
+}
+async function loadPrivateContractors(signal){
+ const key=fiscalYear();
+ if(contractorCacheKey===key&&contractorRows.length)return contractorRows;
+ if(contractorLoading)return contractorRows;
+ contractorLoading=true;
+ try{
+  const rows=[];
+  for(let page=1;page<=5;page++){
+   const data=await postUSA(USA_SPENDING_RECIPIENT_ENDPOINT,{
+    filters:privateBusinessFilters(),
+    limit:100,page,spending_level:'transactions'
+   },signal);
+   rows.push(...(data.results||[]));
+   if(!data.page_metadata?.hasNext)break;
+  }
+  contractorRows=normalizeContractorRows(rows);
+  contractorCacheKey=key;
+  return contractorRows;
+ }finally{
+  contractorLoading=false;
+ }
 }
 function renderAgencyDirectory(){
  const root=$('agencyDirectory'),q=String($('agencySearch').value||'').trim().toLowerCase();
@@ -393,6 +438,37 @@ function renderAgencyDirectory(){
   btn.append(logoWrap,text,amt);btn.addEventListener('click',()=>openAgencyModal(row));attachLogo(img,row,mono);frag.append(btn);
  }
  root.append(frag);
+}
+function renderContractorDirectory(){
+ const root=$('agencyDirectory'),q=String($('agencySearch').value||'').trim().toLowerCase();
+ $('agencyDirectoryTitle').textContent='Private Companies & Contractors';
+ $('agencySearch').placeholder='Search Lockheed Martin, Boeing, RTX…';
+ const filtered=contractorRows.filter(row=>!q||row.name.toLowerCase().includes(q)||(row.uei||'').toLowerCase().includes(q)||(row.code||'').toLowerCase().includes(q));
+ $('agencyCount').textContent=filtered.length.toLocaleString()+' shown';
+ root.innerHTML='';
+ if(contractorLoading&&!contractorRows.length){root.innerHTML='<div class="agencyLoading">Loading private companies and federal contractors…</div>';return;}
+ if(!filtered.length){root.innerHTML='<div class="agencyEmpty">No private companies or contractors match this search.</div>';return;}
+ const frag=document.createDocumentFragment();
+ for(const row of filtered){
+  const btn=document.createElement('button');btn.type='button';btn.className='agencyCard contractorCard';
+  const mark=document.createElement('span');mark.className='agencyLogoWrap contractorLogoWrap';
+  const mono=document.createElement('span');mono.className='contractorMonogram';mono.textContent=row.name.split(/\s+/).filter(Boolean).slice(0,2).map(x=>x[0]).join('').slice(0,2).toUpperCase()||'CO';
+  mark.append(mono);
+  const text=document.createElement('span');text.className='agencyCardText';
+  const ident=row.uei?'UEI '+row.uei:(row.code?'DUNS '+row.code:'Private business recipient');
+  text.innerHTML='<span class="agencyCardName">'+esc(row.name)+'</span><span class="agencyCardParent">'+esc(ident)+'</span>';
+  const amt=document.createElement('span');amt.className='agencyCardAmount';amt.innerHTML='<strong>'+esc(formatMoney(row.amount))+'</strong><span>business obligations</span>';
+  btn.append(mark,text,amt);btn.addEventListener('click',()=>openContractorModal(row));frag.append(btn);
+ }
+ root.append(frag);
+}
+function renderDirectory(){
+ if(agencyFilter==='contractors')renderContractorDirectory();
+ else{
+  $('agencyDirectoryTitle').textContent='Federal agencies';
+  $('agencySearch').placeholder='Search FEMA, National Parks, IRS…';
+  renderAgencyDirectory();
+ }
 }
 function agencyDetailFilter(row){
  const agency={type:'awarding',tier:row.type==='subagency'?'subtier':'toptier',name:row.name};
@@ -419,6 +495,35 @@ async function loadAwardCounts(extraFilters,signal){
 async function loadTopRecipients(extraFilters,signal){
  const data=await postUSA(USA_SPENDING_RECIPIENT_ENDPOINT,{filters:baseFilters(extraFilters),limit:15,page:1,spending_level:'transactions'},signal);
  return cleanRecipientRows(data.results).slice(0,8);
+}
+async function loadTopPrivateContractors(extraFilters,signal){
+ const data=await postUSA(USA_SPENDING_RECIPIENT_ENDPOINT,{
+  filters:privateBusinessFilters(extraFilters),limit:15,page:1,spending_level:'transactions'
+ },signal);
+ return normalizeContractorRows(data.results).slice(0,8);
+}
+async function loadContractorAwardCounts(extraFilters,signal){
+ const data=await postUSA(USA_SPENDING_AWARD_COUNT_ENDPOINT,{filters:privateContractorFilters(extraFilters),spending_level:'awards'},signal);
+ return data.results||{};
+}
+async function loadContractorAgencies(extraFilters,signal){
+ const data=await postUSA(USA_SPENDING_AGENCY_ENDPOINT,{filters:privateContractorFilters(extraFilters),limit:10,page:1,spending_level:'transactions'},signal);
+ return (data.results||[]).filter(x=>x?.name&&Number.isFinite(Number(x.amount))).slice(0,8);
+}
+async function loadContractorAwards(extraFilters,signal){
+ const groups=AWARD_SEARCH_GROUPS.filter(x=>x.key==='contracts'||x.key==='idvs');
+ const batches=await Promise.all(groups.map(async group=>{
+  const filters={...privateContractorFilters(extraFilters),award_type_codes:group.codes};
+  const fields=['Award ID','Recipient Name','Awarding Agency','Awarding Sub Agency','Description','Base Obligation Date','generated_internal_id','NAICS','PSC',group.amountField];
+  const data=await postUSA(USA_SPENDING_AWARD_ENDPOINT,{filters,fields,limit:6,page:1,sort:group.amountField,order:'desc',spending_level:'awards'},signal);
+  return (data.results||[]).map(x=>({
+   group:group.label,awardId:x['Award ID']||'',recipient:x['Recipient Name']||'Unknown recipient',
+   agency:x['Awarding Agency']||'',subagency:x['Awarding Sub Agency']||'',description:x.Description||'',
+   date:x['Base Obligation Date']||'',internalId:x.generated_internal_id||x.award_unique_id||'',
+   naics:x.NAICS||'',psc:x.PSC||'',amount:Number(x[group.amountField])
+  })).filter(x=>Number.isFinite(x.amount));
+ }));
+ return batches.flat().sort((a,b)=>b.amount-a.amount).slice(0,10);
 }
 async function loadTopAgencies(extraFilters,signal){
  const data=await postUSA(USA_SPENDING_AGENCY_ENDPOINT,{filters:baseFilters(extraFilters),limit:10,page:1,spending_level:'transactions'},signal);
@@ -450,23 +555,35 @@ async function loadLargestAwards(extraFilters,signal){
 }
 async function loadAgencyDetails(row,signal){
  const filter=agencyDetailFilter(row);
- const [awardCounts,topRecipients,largestAwards,topStates]=await Promise.all([
+ const [awardCounts,topRecipients,largestAwards,topStates,topPrivateContractors]=await Promise.all([
   loadAwardCounts(filter,signal),
   loadTopRecipients(filter,signal),
   loadLargestAwards(filter,signal),
-  loadTopStates(filter,signal)
+  loadTopStates(filter,signal),
+  loadTopPrivateContractors(filter,signal)
  ]);
- return {awardCounts,topRecipients,largestAwards,topStates};
+ return {awardCounts,topRecipients,largestAwards,topStates,topPrivateContractors};
 }
 async function loadLocationDetails(fips,signal){
  const filter=countyDetailFilter(fips);
- const [awardCounts,topAgencies,topRecipients,largestAwards]=await Promise.all([
+ const [awardCounts,topAgencies,topRecipients,largestAwards,topPrivateContractors]=await Promise.all([
   loadAwardCounts(filter,signal),
   loadTopAgencies(filter,signal),
   loadTopRecipients(filter,signal),
-  loadLargestAwards(filter,signal)
+  loadLargestAwards(filter,signal),
+  loadTopPrivateContractors(filter,signal)
  ]);
- return {awardCounts,topAgencies,topRecipients,largestAwards};
+ return {awardCounts,topAgencies,topRecipients,largestAwards,topPrivateContractors};
+}
+async function loadContractorDetails(row,signal){
+ const exact=row.recipient_id?{recipient_id:row.recipient_id}:{recipient_search_text:[row.name]};
+ const [awardCounts,topAgencies,largestAwards,largestContractAwards]=await Promise.all([
+  loadAwardCounts(exact,signal),
+  loadTopAgencies(exact,signal),
+  loadLargestAwards(exact,signal),
+  loadContractorAwards(exact,signal)
+ ]);
+ return {awardCounts,topAgencies,largestAwards,largestContractAwards};
 }
 function totalAwardCount(counts){
  return ['contracts','idvs','grants','direct_payments','loans','other'].reduce((sum,key)=>sum+(Number(counts?.[key])||0),0);
@@ -500,6 +617,7 @@ function renderAgencyDetails(row,details,children){
   '<section class="detailSection"><h3>Award mix</h3>'+renderAwardCounts(counts)+'</section>'+
   '<div class="detailTwoCol"><section class="detailSection"><h3>Top recipients</h3>'+renderMoneyList(details.topRecipients)+'</section>'+
   '<section class="detailSection"><h3>Where the money goes</h3>'+renderMoneyList(details.topStates,'display_name','aggregated_amount')+'</section></div>'+
+  '<section class="detailSection contractorDetailSection"><h3>Private companies & contractors</h3><p class="detailSectionNote">USAspending business recipients under the selected award filter. Select Contracts above to isolate federal contractors.</p>'+renderMoneyList(details.topPrivateContractors)+'</section>'+
   '<section class="detailSection"><h3>Largest awards</h3>'+renderAwardTable(details.largestAwards)+'</section>'+
   childHtml+
   '<p class="agencySourceNote">Live source: USAspending.gov. Amounts shown here are federal award obligations for the selected period and award filter; they are not the same as cash outlays or the agency\'s total budget. Recipient, award-count, geography and award-detail sections are queried from USAspending when this panel opens.</p>';
@@ -514,6 +632,7 @@ function renderLocationDetails(fips,details){
   '<section class="detailSection"><h3>Award mix</h3>'+renderAwardCounts(counts)+'</section>'+
   '<div class="detailTwoCol"><section class="detailSection"><h3>Top awarding agencies</h3>'+renderMoneyList(details.topAgencies)+'</section>'+
   '<section class="detailSection"><h3>Top recipients</h3>'+renderMoneyList(details.topRecipients)+'</section></div>'+
+  '<section class="detailSection contractorDetailSection"><h3>Private companies & contractors</h3><p class="detailSectionNote">USAspending business recipients with spending reported in this county under the selected award filter.</p>'+renderMoneyList(details.topPrivateContractors)+'</section>'+
   '<section class="detailSection"><h3>Largest awards performed here</h3>'+renderAwardTable(details.largestAwards)+'</section>'+
   '<p class="agencySourceNote">Live source: USAspending.gov · place of performance. County figures reflect where the funded work or activity is reported as taking place, which can differ from a recipient\'s headquarters or mailing address.</p>';
 }
@@ -525,6 +644,31 @@ function beginModalLoad(){
  modalAbort?.abort();
  modalAbort=new AbortController();
  return {generation:detailGeneration,signal:modalAbort.signal};
+}
+async function openContractorModal(row){
+ const modal=$('agencyModal'),body=$('agencyModalBody'),{generation,signal}=beginModalLoad();
+ body.innerHTML='<div class="agencyModalIdentity contractorModalIdentity"><div class="agencyModalLogo contractorModalMark"><span>'+esc(row.name.split(/\s+/).filter(Boolean).slice(0,2).map(x=>x[0]).join('').slice(0,2).toUpperCase()||'CO')+'</span></div><div>'+
+  '<span class="paneKicker">Private company / federal contractor</span><h2 id="agencyModalTitle">'+esc(row.name)+'</h2><p>'+esc(row.uei?'UEI '+row.uei:(row.code?'DUNS '+row.code:'USAspending business recipient'))+'</p></div></div>'+
+  '<div class="agencyModalMetrics"><div class="agencyMetric"><span>Business obligations</span><strong>'+esc(formatMoney(row.amount))+'</strong></div>'+
+  '<div class="agencyMetric"><span>Period</span><strong>'+esc(fiscalYear()==='all'?'FY2024–Present':'FY'+fiscalYear())+'</strong></div>'+
+  '<div class="agencyMetric"><span>Recipient type</span><strong>Private business</strong></div></div>'+
+  '<div id="agencyDetailData">'+modalLoading()+'</div>';
+ modal.hidden=false;document.body.style.overflow='hidden';modal.querySelector('.agencyModalClose')?.focus();
+ try{
+  const details=await loadContractorDetails(row,signal);
+  if(generation!==detailGeneration||modal.hidden)return;
+  const counts=details.awardCounts||{},awardCount=totalAwardCount(counts);
+  $('agencyDetailData').innerHTML=
+   '<div class="detailSummaryLine"><span>'+awardCount.toLocaleString('en-US')+' awards in the selected filter</span><span>Private business recipient</span></div>'+
+   '<section class="detailSection"><h3>Award mix</h3>'+renderAwardCounts(counts)+'</section>'+
+   '<section class="detailSection"><h3>Federal agencies paying this company</h3>'+renderMoneyList(details.topAgencies)+'</section>'+
+   '<section class="detailSection"><h3>Largest awards in selected filter</h3>'+renderAwardTable(details.largestAwards)+'</section>'+
+   '<section class="detailSection contractorDetailSection"><h3>Largest contract awards</h3><p class="detailSectionNote">Contracts and IDVs only, regardless of the award-type filter above.</p>'+renderAwardTable(details.largestContractAwards)+'</section>'+
+   '<p class="agencySourceNote">Live source: USAspending.gov. This recipient is included because USAspending classifies it as a business or sole proprietorship. The main totals follow the selected award filter; the final contract section is restricted to federal contracts and IDVs.</p>';
+ }catch(e){
+  if(e.name==='AbortError'||generation!==detailGeneration)return;
+  $('agencyDetailData').innerHTML='<p class="detailError">Contractor spending data could not be loaded: '+esc(e.message)+'</p>';
+ }
 }
 async function openAgencyModal(row){
  const modal=$('agencyModal'),body=$('agencyModalBody'),{generation,signal}=beginModalLoad();
@@ -575,13 +719,16 @@ async function refreshAll(){
  const generation=++loadGeneration;
  const controller=new AbortController();
  $('federalMapStatus').textContent='Loading '+filterLabel()+'…';
- $('agencyDirectory').innerHTML='<div class="agencyLoading">Loading federal agencies…</div>';
+ if(agencyFilter==='contractors')$('agencyDirectory').innerHTML='<div class="agencyLoading">Loading private companies and federal contractors…</div>';
+ else $('agencyDirectory').innerHTML='<div class="agencyLoading">Loading federal agencies…</div>';
  try{
   const tasks=[loadStateTotals(controller.signal),loadAgencies(controller.signal)];
+  if(agencyFilter==='contractors')tasks.push(loadPrivateContractors(controller.signal));
   if(sel.abbr)tasks.push(loadCountyTotals(sel.abbr,controller.signal));
   await Promise.all(tasks);
   if(generation!==loadGeneration)return;
   $('federalMapStatus').textContent=filterLabel();
+  renderDirectory();
   sel.abbr?renderState():renderUS();
  }catch(e){
   if(generation!==loadGeneration)return;
@@ -593,13 +740,18 @@ async function refreshAll(){
 
 function bind(){
  $('federalBackBtn').addEventListener('click',resetMap);
- $('fiscalYear').addEventListener('change',refreshAll);
+ $('fiscalYear').addEventListener('change',()=>{contractorRows=[];contractorCacheKey='';refreshAll();});
  $('awardType').addEventListener('change',refreshAll);
- $('agencySearch').addEventListener('input',renderAgencyDirectory);
- for(const btn of document.querySelectorAll('[data-agency-filter]'))btn.addEventListener('click',()=>{
+ $('agencySearch').addEventListener('input',renderDirectory);
+ for(const btn of document.querySelectorAll('[data-agency-filter]'))btn.addEventListener('click',async()=>{
   agencyFilter=btn.dataset.agencyFilter;
   document.querySelectorAll('[data-agency-filter]').forEach(x=>x.classList.toggle('active',x===btn));
-  renderAgencyDirectory();
+  if(agencyFilter==='contractors'&&(!contractorRows.length||contractorCacheKey!==fiscalYear())){
+   $('agencyDirectoryTitle').textContent='Private Companies & Contractors';
+   $('agencyDirectory').innerHTML='<div class="agencyLoading">Loading private companies and federal contractors…</div>';
+   try{await loadPrivateContractors();}catch(e){$('agencyDirectory').innerHTML='<div class="agencyEmpty">Contractor data unavailable: '+esc(e.message)+'</div>';return;}
+  }
+  renderDirectory();
  });
  document.querySelectorAll('[data-close-modal]').forEach(x=>x.addEventListener('click',closeAgencyModal));
  addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('agencyModal').hidden)closeAgencyModal();});
@@ -611,5 +763,5 @@ function init(){
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 
-window.POLITICS_FEDERAL_SPENDING={MIN_FISCAL_YEAR,FEDERAL_STATE_PALETTE,logoCandidates};
+window.POLITICS_FEDERAL_SPENDING={MIN_FISCAL_YEAR,FEDERAL_STATE_PALETTE,PRIVATE_CONTRACT_AWARD_CODES,logoCandidates};
 })();
