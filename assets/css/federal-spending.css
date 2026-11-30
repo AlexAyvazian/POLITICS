@@ -158,7 +158,7 @@ button{cursor:pointer}
 .agencyModal[hidden]{display:none}
 .agencyModalBackdrop{position:absolute;inset:0;background:rgba(0,4,11,.72);backdrop-filter:blur(7px)}
 .agencyModalPanel{
- position:relative;width:min(760px,96vw);max-height:min(760px,88vh);overflow:auto;border-radius:20px;
+ position:relative;width:min(980px,96vw);max-height:min(820px,90vh);overflow:auto;border-radius:20px;
  background:linear-gradient(145deg,#0d1d31,#07101f);border:1px solid rgba(139,226,232,.22);
  box-shadow:0 30px 90px rgba(0,0,0,.55);padding:22px;
 }
@@ -180,6 +180,36 @@ button{cursor:pointer}
 .agencySubtierList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .agencySubtierItem{padding:8px 9px;border-radius:9px;background:rgba(8,20,35,.55);color:#a7bdc9;font-size:9px}
 .agencySourceNote{margin:16px 0 0;color:#607f91;font-size:8px;line-height:1.5}
+.detailLoading{min-height:220px;display:grid;place-items:center;align-content:center;gap:12px;color:#7894a5;text-align:center;font-size:10px}
+.detailLoading span{width:28px;height:28px;border-radius:50%;border:2px solid rgba(139,226,232,.14);border-top-color:#8be2e8;animation:spendingSpin .8s linear infinite}
+@keyframes spendingSpin{to{transform:rotate(360deg)}}
+.detailError{margin:18px 0;padding:13px 14px;border:1px solid rgba(230,125,125,.22);border-radius:12px;background:rgba(95,22,31,.22);color:#e9b4b8;font-size:10px;line-height:1.5}
+.detailSummaryLine{display:flex;justify-content:space-between;gap:12px;align-items:center;margin:14px 0 0;padding:8px 10px;border-radius:10px;background:rgba(7,18,31,.55);border:1px solid rgba(139,226,232,.08);color:#7f9dad;font-size:9px}
+.detailSection{margin-top:16px}
+.detailSection h3{margin:0 0 8px;font-size:11px;color:#dcecf2;letter-spacing:.01em}
+.detailTwoCol{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.detailCountGrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.detailCountItem{padding:9px;border-radius:10px;background:rgba(3,11,21,.48);border:1px solid rgba(139,226,232,.09)}
+.detailCountItem span{display:block;color:#6e8b9c;font-size:7px;text-transform:uppercase;letter-spacing:.08em;line-height:1.2}
+.detailCountItem strong{display:block;margin-top:5px;font-size:12px;color:#e5f3f6}
+.detailMoneyList{border:1px solid rgba(139,226,232,.08);border-radius:11px;overflow:hidden}
+.detailMoneyRow{display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;gap:7px;padding:8px 9px;background:rgba(3,10,19,.35);border-top:1px solid rgba(139,226,232,.06)}
+.detailMoneyRow:first-child{border-top:0}
+.detailRank{color:#567486;font-size:8px;font-weight:800}
+.detailMoneyName{min-width:0;color:#b8ced8;font-size:9px;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.detailMoneyRow strong{font-size:9px;color:#edf9fa;white-space:nowrap}
+.detailEmpty{margin:0;padding:12px;border:1px dashed rgba(139,226,232,.12);border-radius:10px;color:#6e8b9c;font-size:9px}
+.detailAwardTable{display:flex;flex-direction:column;gap:6px}
+.detailAwardRow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 11px;border-radius:11px;border:1px solid rgba(139,226,232,.08);background:rgba(3,10,19,.38);text-decoration:none;color:inherit}
+.detailAwardRow:hover{border-color:rgba(139,226,232,.26);background:rgba(14,35,50,.46)}
+.detailAwardMain{min-width:0}
+.detailAwardMain strong{display:block;color:#e6f4f7;font-size:9.5px;line-height:1.3}
+.detailAwardMain span{display:block;margin-top:2px;color:#7190a2;font-size:7.5px}
+.detailAwardMain p{margin:5px 0 0;color:#91a9b6;font-size:8.5px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.detailAwardAmount{font-size:10px;font-weight:800;color:#dff7f6;white-space:nowrap}
+.locationModalMark{background:linear-gradient(145deg,#203c54,#12283b);color:#dff7f6}
+.locationModalMark span{font-size:20px;font-weight:900;letter-spacing:.08em}
+
 @media(max-width:980px){
  .federalSpendingApp{height:auto;min-height:calc(100dvh - 90px)}
  .federalSpendingSplit{grid-template-columns:1fr;grid-template-rows:minmax(520px,62vh) minmax(500px,70vh)}
@@ -194,4 +224,8 @@ button{cursor:pointer}
  .federalSpendingSplit{grid-template-rows:minmax(470px,58vh) minmax(500px,70vh)}
  .agencyModalMetrics{grid-template-columns:1fr}
  .agencySubtierList{grid-template-columns:1fr}
+ .detailTwoCol{grid-template-columns:1fr}
+ .detailCountGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .detailAwardRow{grid-template-columns:1fr}
+ .detailAwardAmount{margin-top:4px}
 }
