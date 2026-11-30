@@ -5,7 +5,7 @@
  * Only the content adapter and POLITICS issue-sheet overlays live here.
  */
 import {createGallery} from '../../galiyaara/js/gallery.js?v=20261123solarsystem';
-import {WALLPAPER_IMAGES} from './issue-stances-wallpapers.js';
+import {WALLPAPER_IMAGES} from './issue-stances-wallpapers.js?v=20261130wallpapers';
 import {arrangeCorridor} from './issue-stances-layout.js?v=20261123spreadwalls';
 import {normalizeDirectory,normalizeIssueSheet,filterCandidates,safeImageUrl} from './issue-stances-model.js';
 
