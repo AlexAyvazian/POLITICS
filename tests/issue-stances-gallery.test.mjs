@@ -32,8 +32,8 @@ test('Original Galiyaara Three.js distribution is self-hosted and unchanged',()=
 test('Only actual wallpaper uploads are used as 3D wall textures',async()=>{
  const manifest=await import('../assets/js/issue-stances-wallpapers.js');
  const urls=manifest.WALLPAPER_IMAGES;
- assert.equal(urls.length,25,'25 image assets plus .gitkeep make 26 entries in wallpaper directory');
- assert.equal(new Set(urls).size,25);
+ assert.equal(urls.length,33,'all 33 numbered wallpaper assets should be available to the hallway');
+ assert.equal(new Set(urls).size,33);
  for(const p of urls)assert.ok(exists(p),'Missing wallpaper: '+p);
  const corridor=read('galiyaara/js/gallery.js');
  assert.match(corridor,/options\.wallpapers/);

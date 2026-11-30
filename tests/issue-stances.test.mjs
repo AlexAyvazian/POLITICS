@@ -31,9 +31,9 @@ test('Issue Stances uses the requested two hallway scopes and door labels',()=>{
  assert.doesNotMatch(js,/Candidate for State (?:House|Senate)/);
 });
 
-test('Issue Stances lobby uses bright eagle background and circular portal selectors',()=>{
+test('Issue Stances lobby uses the current patriotic wallpaper and circular portal selectors',()=>{
  const css=read('assets/css/issue-stances.css');
- assert.match(css,/American-Eagle-Flag-Patriotic-4th-png-Graphics-113400236-1\.jpeg/);
+ assert.match(css,/23 - Capitol and Windswept American Flag\.png/);
  assert.match(css,/\.issueDoor\{[\s\S]*aspect-ratio:1[\s\S]*border-radius:50%/);
  assert.match(css,/@keyframes portalShimmer/);
  assert.match(css,/@keyframes portalGlow/);
@@ -180,15 +180,26 @@ test('Worker proxies only allowlisted read-only Voterist public paths, with no A
  assert.equal(called.length,1);
 });
 
-test('updated .jpeg wallpaper files are present and no old .jpg path is assumed',()=>{
+test('Issue Stances wallpaper manifest uses the current numbered assets and no retired filenames',()=>{
  const manifest=read('assets/js/issue-stances-wallpapers.js');
- for(const jpg of [
-  'wallpaper/American-Eagle-Flag-Patriotic-4th-png-Graphics-113400236-1.jpeg',
-  'wallpaper/Lincoln-Memorial-Painting-by-Borbay-1024x675.jpeg',
-  'wallpaper/White House.jpeg',
-  'wallpaper/Statue of Liberty.jpeg'
+ const current=[
+  'wallpaper/1 - Capitol Hill.jpeg',
+  'wallpaper/2 - Mount Rushmore Garden Monument.png',
+  'wallpaper/23 - Capitol and Windswept American Flag.png',
+  'wallpaper/26 - Statue of Liberty Over Manhattan Waters-12.png',
+  'wallpaper/32- mountain-beautiful-landscape-background-design-illustration-free-vector.jpeg'
+ ];
+ for(const image of current){
+  assert.ok(existsSync(new URL('../'+image,import.meta.url)),'Image must exist: '+image);
+  assert.ok(manifest.includes(image),'Image must appear in manifest: '+image);
+ }
+ for(const retired of [
+  'American-Eagle-Flag-Patriotic-4th-png-Graphics-113400236-1.jpeg',
+  'Lincoln-Memorial-Painting-by-Borbay-1024x675.jpeg',
+  'White House.jpeg',
+  'Statue of Liberty.jpeg',
+  'Capitol Hill.jpeg'
  ]){
-  assert.ok(existsSync(new URL('../'+jpg,import.meta.url)),'Image must exist: '+jpg);
-  assert.ok(manifest.includes(jpg),'Image must appear in manifest: '+jpg);
+  assert.equal(manifest.includes('wallpaper/'+retired),false,'Retired wallpaper must not remain in manifest: '+retired);
  }
 });
