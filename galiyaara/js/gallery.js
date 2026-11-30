@@ -24,6 +24,8 @@ const EYE = 1.62;
 const ART_Y = 2.05;      // centre height of a hung photograph
 const ART_H = 2.05;      // nominal height; wide images are capped by ART_MAX_W
 const ART_MAX_W = 3.0;
+const FRONT_Z = 10;       // maximum entrance-side walking position
+const FRONT_WINDOW_Z = FRONT_Z + 3; // glass sits beyond the walking limit, mirroring the far end
 
 const LOAD_D = 72;       // metres: pull a photograph's texture in
 const DROP_D = 120;      // metres: let it go again
@@ -480,6 +482,144 @@ function buildEndWindowSolarSystem(lowPower = false, reduced = false) {
   };
 }
 
+
+function nebulaCloudTex(seed, colors, lowPower = false) {
+  const rand = seededRandom(seed);
+  return canvasTex(lowPower ? 512 : 1024, lowPower ? 512 : 1024, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    g.globalCompositeOperation = 'lighter';
+    const clouds = lowPower ? 85 : 180;
+    for (let i = 0; i < clouds; i++) {
+      const x = (.08 + rand() * .84) * w;
+      const y = (.08 + rand() * .84) * h;
+      const r = (30 + rand() * 155) * (w / 1024);
+      const color = colors[Math.floor(rand() * colors.length)];
+      const alpha = .018 + rand() * .065;
+      const grd = g.createRadialGradient(x, y, 0, x, y, r);
+      grd.addColorStop(0, color.replace('ALPHA', alpha.toFixed(3)));
+      grd.addColorStop(.35, color.replace('ALPHA', (alpha * .58).toFixed(3)));
+      grd.addColorStop(1, color.replace('ALPHA', '0'));
+      g.save();
+      g.translate(x, y);
+      g.rotate((rand() - .5) * 1.3);
+      g.scale(.55 + rand() * 1.8, .28 + rand() * .82);
+      g.translate(-x, -y);
+      g.fillStyle = grd;
+      g.beginPath();
+      g.arc(x, y, r, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+    }
+    g.globalCompositeOperation = 'source-over';
+    const dust = lowPower ? 180 : 420;
+    for (let i = 0; i < dust; i++) {
+      const a = .22 + rand() * .55;
+      g.fillStyle = rand() > .8 ? `rgba(255,230,210,${a})` : `rgba(210,225,255,${a})`;
+      const size = .45 + rand() * 1.5;
+      g.fillRect(rand() * w, rand() * h, size, size);
+    }
+  });
+}
+
+function spiralGalaxyTex(seed, lowPower = false, warm = false) {
+  const rand = seededRandom(seed);
+  return canvasTex(lowPower ? 512 : 1024, lowPower ? 512 : 1024, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    const cx = w / 2, cy = h / 2;
+    g.save();
+    g.translate(cx, cy);
+    g.scale(1, .56);
+    const halo = g.createRadialGradient(0, 0, 0, 0, 0, w * .31);
+    halo.addColorStop(0, warm ? 'rgba(255,241,201,.98)' : 'rgba(238,246,255,.98)');
+    halo.addColorStop(.11, warm ? 'rgba(255,199,136,.72)' : 'rgba(196,219,255,.72)');
+    halo.addColorStop(.45, warm ? 'rgba(218,146,121,.16)' : 'rgba(127,151,242,.18)');
+    halo.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = halo;
+    g.beginPath(); g.arc(0, 0, w * .31, 0, Math.PI * 2); g.fill();
+
+    g.globalCompositeOperation = 'lighter';
+    const stars = lowPower ? 1900 : 4200;
+    const arms = 4;
+    for (let i = 0; i < stars; i++) {
+      const arm = i % arms;
+      const r = Math.pow(rand(), .64) * w * .44;
+      const theta = arm * Math.PI * 2 / arms + r * .024 + (rand() - .5) * (.22 + r / w * .23);
+      const x = Math.cos(theta) * r;
+      const y = Math.sin(theta) * r;
+      const outer = r / (w * .44);
+      const size = (.35 + rand() * (outer < .22 ? 2.5 : 1.35)) * (w / 1024);
+      const bright = .18 + rand() * .72;
+      if (warm) g.fillStyle = rand() > .72 ? `rgba(255,214,169,${bright})` : `rgba(220,232,255,${bright})`;
+      else g.fillStyle = rand() > .78 ? `rgba(218,185,255,${bright})` : `rgba(198,224,255,${bright})`;
+      g.beginPath(); g.arc(x, y, size, 0, Math.PI * 2); g.fill();
+    }
+
+    const core = g.createRadialGradient(0, 0, 0, 0, 0, w * .085);
+    core.addColorStop(0, 'rgba(255,255,242,1)');
+    core.addColorStop(.22, warm ? 'rgba(255,222,166,.95)' : 'rgba(225,235,255,.95)');
+    core.addColorStop(1, 'rgba(255,190,145,0)');
+    g.fillStyle = core; g.beginPath(); g.arc(0, 0, w * .085, 0, Math.PI * 2); g.fill();
+    g.restore();
+  });
+}
+
+function buildEntranceWindowDeepSpace(lowPower = false, reduced = false) {
+  const group = new THREE.Group();
+  group.name = 'Entrance-window galaxies and nebulae';
+
+  const nebulaSpecs = [
+    {seed:511, colors:['rgba(67,104,255,ALPHA)','rgba(140,77,255,ALPHA)','rgba(61,207,224,ALPHA)'], x:-1.7, y:.35, z:3, sx:18, sy:12, opacity:.72, rotation:-.18},
+    {seed:812, colors:['rgba(255,70,155,ALPHA)','rgba(126,70,255,ALPHA)','rgba(255,152,101,ALPHA)'], x:2.4, y:-.7, z:6, sx:16, sy:10.5, opacity:.50, rotation:.32},
+    {seed:933, colors:['rgba(68,206,219,ALPHA)','rgba(87,105,255,ALPHA)','rgba(212,94,255,ALPHA)'], x:.5, y:1.1, z:9, sx:21, sy:13, opacity:.30, rotation:.05},
+  ];
+  const nebulae = nebulaSpecs.map((spec, index) => {
+    const material = new THREE.SpriteMaterial({
+      map:nebulaCloudTex(spec.seed, spec.colors, lowPower),
+      transparent:true, opacity:spec.opacity, blending:THREE.AdditiveBlending,
+      depthWrite:false, fog:false, toneMapped:false, rotation:spec.rotation
+    });
+    const sprite = new THREE.Sprite(material);
+    sprite.name = `Nebula ${index + 1}`;
+    sprite.position.set(spec.x, spec.y, spec.z);
+    sprite.scale.set(spec.sx, spec.sy, 1);
+    group.add(sprite);
+    return {material, baseOpacity:spec.opacity, phase:index * 1.7};
+  });
+
+  const galaxySpecs = [
+    {seed:141, x:-.25, y:.35, z:1.3, sx:7.8, sy:4.7, rotation:-.24, speed:.010, opacity:.96, warm:false},
+    {seed:277, x:-3.8, y:2.35, z:5.4, sx:3.1, sy:1.85, rotation:.54, speed:-.014, opacity:.68, warm:true},
+    {seed:389, x:3.65, y:-1.75, z:7.8, sx:2.7, sy:1.55, rotation:-.66, speed:.018, opacity:.62, warm:false},
+    {seed:623, x:3.9, y:2.55, z:10.5, sx:2.0, sy:1.18, rotation:.12, speed:-.011, opacity:.46, warm:true},
+  ];
+  const galaxies = galaxySpecs.map((spec, index) => {
+    const material = new THREE.SpriteMaterial({
+      map:spiralGalaxyTex(spec.seed, lowPower, spec.warm),
+      transparent:true, opacity:spec.opacity, blending:THREE.AdditiveBlending,
+      depthWrite:false, fog:false, toneMapped:false, rotation:spec.rotation
+    });
+    const sprite = new THREE.Sprite(material);
+    sprite.name = index === 0 ? 'Primary spiral galaxy' : `Distant galaxy ${index}`;
+    sprite.position.set(spec.x, spec.y, spec.z);
+    sprite.scale.set(spec.sx, spec.sy, 1);
+    group.add(sprite);
+    return {material, baseRotation:spec.rotation, speed:spec.speed};
+  });
+
+  return {
+    group,
+    update(t) {
+      if (reduced) return;
+      galaxies.forEach(({material,baseRotation,speed}) => {
+        material.rotation = baseRotation + t * speed;
+      });
+      nebulae.forEach(({material,baseOpacity,phase}, i) => {
+        material.opacity = baseOpacity * (.92 + Math.sin(t * (.16 + i * .025) + phase) * .08);
+      });
+    }
+  };
+}
+
 function namePanel(photo) {
   return canvasTex(256, 320, (g, w, h) => {
     g.fillStyle = '#172631';
@@ -584,8 +724,8 @@ export function createGallery(canvas, photos, hooks = {}, options = {}) {
   const wallMat = new THREE.MeshStandardMaterial({ map: plaster, color: 0x50677a, roughness: 0.95, metalness: 0.0 });
 
   const endZ = -(LENGTH - 24) - 3;
-  const builtLength = 10 - endZ;
-  const midZ = (10 + endZ) / 2;
+  const builtLength = FRONT_WINDOW_Z - endZ;
+  const midZ = (FRONT_WINDOW_Z + endZ) / 2;
   for (const s of [-1, 1]) {
     const wall = new THREE.Mesh(new THREE.PlaneGeometry(builtLength, 7.4), wallMat);
     wall.rotation.y = s * Math.PI / -2;
@@ -593,41 +733,54 @@ export function createGallery(canvas, photos, hooks = {}, options = {}) {
     scene.add(wall);
   }
 
-  // Close the corridor just beyond the walking limit, with a glazed end window.
-  const endWall = new THREE.Group();
-  endWall.position.z = endZ;
-  const windowWidth = 4.6, windowBottom = 0.95, windowTop = 6.1, wallHeight = 7.4;
-  const endPanel = (width, height, x, y, material, depth = 0) => {
-    const panel = new THREE.Mesh(new THREE.PlaneGeometry(width, height), material);
-    panel.position.set(x, y, depth);
-    endWall.add(panel);
+  // Both ends of the corridor terminate in the same glazed architectural window.
+  // The far end looks onto the full Solar System; the entrance-side end looks
+  // outward into deep space with galaxies and nebulae.
+  const createTerminalWindow = (z, rotationY = 0) => {
+    const wall = new THREE.Group();
+    wall.position.z = z;
+    wall.rotation.y = rotationY;
+    const windowWidth = 4.6, windowBottom = 0.95, windowTop = 6.1, wallHeight = 7.4;
+    const windowPanel = (width, height, x, y, material, depth = 0) => {
+      const panel = new THREE.Mesh(new THREE.PlaneGeometry(width, height), material);
+      panel.position.set(x, y, depth);
+      wall.add(panel);
+    };
+    const surround = new THREE.MeshStandardMaterial({ color: 0xa4adb5, roughness: 0.9, side: THREE.DoubleSide });
+    const pierWidth = HALF_W - windowWidth / 2;
+    for (const side of [-1, 1]) {
+      windowPanel(pierWidth, wallHeight, side * (HALF_W - pierWidth / 2), wallHeight / 2, surround);
+    }
+    windowPanel(windowWidth, windowBottom, 0, windowBottom / 2, surround);
+    windowPanel(windowWidth, wallHeight - windowTop, 0, (wallHeight + windowTop) / 2, surround);
+    const glazing = new THREE.MeshBasicMaterial({
+      color: 0x244a73, opacity: 0.11, transparent: true, depthWrite: false,
+      toneMapped: false, side: THREE.DoubleSide,
+    });
+    const windowHeight = windowTop - windowBottom;
+    const windowY = (windowTop + windowBottom) / 2;
+    windowPanel(windowWidth, windowHeight, 0, windowY, glazing);
+    for (const x of [-windowWidth / 2, 0, windowWidth / 2]) {
+      windowPanel(0.14, windowHeight + 0.16, x, windowY, stone, 0.03);
+    }
+    for (const y of [windowBottom, windowY, windowTop]) {
+      windowPanel(windowWidth + 0.14, 0.14, 0, y, stone, 0.03);
+    }
+    scene.add(wall);
+    return wall;
   };
-  const surround = new THREE.MeshStandardMaterial({ color: 0xa4adb5, roughness: 0.9, side: THREE.DoubleSide });
-  const pierWidth = HALF_W - windowWidth / 2;
-  for (const side of [-1, 1]) {
-    endPanel(pierWidth, wallHeight, side * (HALF_W - pierWidth / 2), wallHeight / 2, surround);
-  }
-  endPanel(windowWidth, windowBottom, 0, windowBottom / 2, surround);
-  endPanel(windowWidth, wallHeight - windowTop, 0, (wallHeight + windowTop) / 2, surround);
-  const glazing = new THREE.MeshBasicMaterial({
-    color: 0x244a73, opacity: 0.11, transparent: true, depthWrite: false, toneMapped: false,
-  });
-  const windowHeight = windowTop - windowBottom;
-  const windowY = (windowTop + windowBottom) / 2;
-  endPanel(windowWidth, windowHeight, 0, windowY, glazing);
-  for (const x of [-windowWidth / 2, 0, windowWidth / 2]) {
-    endPanel(0.14, windowHeight + 0.16, x, windowY, stone, 0.03);
-  }
-  for (const y of [windowBottom, windowY, windowTop]) {
-    endPanel(windowWidth + 0.14, 0.14, 0, y, stone, 0.03);
-  }
-  scene.add(endWall);
+  const endWall = createTerminalWindow(endZ);
+  const entranceWindow = createTerminalWindow(FRONT_WINDOW_Z, Math.PI);
 
-  // The window is the literal end of the gallery. Beyond the glass is only sky
-  // and a small animated solar view — no wall art, wallpaper, floor, or columns.
+  // The windows are literal ends of the gallery. Nothing architectural exists
+  // beyond the glass: one side holds the Solar System, the other deep space.
   const solarSystem = buildEndWindowSolarSystem(lowPower, reduced);
   solarSystem.group.position.set(0, 3.55, endZ - 16);
   scene.add(solarSystem.group);
+
+  const deepSpace = buildEntranceWindowDeepSpace(lowPower, reduced);
+  deepSpace.group.position.set(0, 3.55, FRONT_WINDOW_Z + 16);
+  scene.add(deepSpace.group);
 
   // The original Galiyaara corridor carries a continuous wallpaper gallery.
   // Reuse the current uploaded wallpaper collection across the *entire* hallway
@@ -1169,7 +1322,7 @@ export function createGallery(canvas, photos, hooks = {}, options = {}) {
     vel.z += (Math.sin(yaw) * s + Math.cos(yaw) * f * -1) * accel * dt;
     vel.multiplyScalar(Math.exp(-7 * dt));
     rig.position.x = clamp(rig.position.x + vel.x * dt, -HALF_W + 0.55, HALF_W - 0.55);
-    rig.position.z = clamp(rig.position.z + vel.z * dt, -(LENGTH - 24), 10);
+    rig.position.z = clamp(rig.position.z + vel.z * dt, -(LENGTH - 24), FRONT_Z);
     if (autoWalk && rig.position.z <= -(LENGTH-24) + 0.04) stopAutoWalk();
     camera.position.y = EYE + (reduced ? 0 : Math.sin(performance.now() * 0.004) * 0.012 * vel.length());
   }
@@ -1238,6 +1391,7 @@ export function createGallery(canvas, photos, hooks = {}, options = {}) {
     shootingStar?.update(time * 0.001 + 5, eye, yaw);
     moonDisc.position.set(eye.x - 130, 220, eye.z + 90);
     solarSystem.update(time * 0.001);
+    deepSpace.update(time * 0.001);
 
     // Stream textures and breathe the glows.
     const t = performance.now() * 0.001;
