@@ -44,17 +44,17 @@ const FEDERAL_STATE_PALETTE=Object.freeze({
 /* Provisional render values for the named shade slots. Swapping this table
  * later preserves every state assignment above. */
 const SHADE_HEX=Object.freeze({
- blue1:'#dbeafe',blue3:'#93c5fd',blue6:'#2563eb',blue8:'#1e40af',blue9:'#172554',
- teal2:'#99f6e4',teal4:'#2dd4bf',teal5:'#14b8a6',teal6:'#0d9488',teal8:'#115e59',
- green2:'#bbf7d0',green3:'#86efac',green4:'#4ade80',green6:'#16a34a',green8:'#166534',
- yellow1:'#fef9c3',yellow2:'#fef08a',yellow4:'#facc15',yellow5:'#eab308',yellow6:'#ca8a04',
- orange2:'#fed7aa',orange3:'#fdba74',orange4:'#fb923c',orange5:'#f97316',orange6:'#ea580c',
- red3:'#fca5a5',red4:'#f87171',red5:'#ef4444',red7:'#b91c1c',red9:'#7f1d1d',
- pink2:'#fbcfe8',pink3:'#f9a8d4',pink5:'#ec4899',pink6:'#db2777',pink7:'#be185d',
- purple2:'#e9d5ff',purple4:'#c084fc',purple5:'#a855f7',purple7:'#7e22ce',purple8:'#6b21a8',
- brown4:'#b08968',brown6:'#8b5e3c',brown8:'#5c3a21',
- neutral1:'#e7e5e4',neutral2:'#d6d3d1',neutral3:'#a8a29e',neutral4:'#78716c',
- nude1:'#f5eee6',nude3:'#dcc6ad',nude4:'#c9ad8f',nude6:'#9b7653'
+ blue1:'#9BB7D3',blue3:'#7899BF',blue6:'#587EA9',blue8:'#3F628A',blue9:'#2F4968',
+ teal2:'#9BC7C0',teal4:'#72AFA6',teal5:'#5C9F96',teal6:'#4D9189',teal8:'#33746D',
+ green2:'#A7C5A3',green3:'#8CB488',green4:'#7EA779',green6:'#5B8959',green8:'#3F6D46',
+ yellow1:'#EEE4BD',yellow2:'#E4D5A2',yellow4:'#D4BC75',yellow5:'#C7AA5F',yellow6:'#B99A4C',
+ orange2:'#E8C2A3',orange3:'#E3B087',orange4:'#DB9B73',orange5:'#D38B61',orange6:'#B96848',
+ red3:'#DFA8A0',red4:'#D99088',red5:'#CF7F77',red7:'#B65F59',red9:'#9E4E4A',
+ pink2:'#E2B7C9',pink3:'#D8A0B8',pink5:'#C98AA5',pink6:'#B87393',pink7:'#9D5E7D',
+ purple2:'#C9B9D9',purple4:'#B6A1CD',purple5:'#A18ABB',purple7:'#927BB0',purple8:'#735A91',
+ brown4:'#B49A7D',brown6:'#927458',brown8:'#6E523D',
+ neutral1:'#D0CBC3',neutral2:'#B8B2AA',neutral3:'#9B9690',neutral4:'#817D78',
+ nude1:'#E7D8C7',nude3:'#D2BCA3',nude4:'#C5AA8D',nude6:'#B89C7E'
 });
 
 const LOGO_ALIASES=Object.freeze({
