@@ -1192,7 +1192,7 @@ const US_STATE_ABBRS_FIPS=new Set('01 02 04 05 06 08 09 10 11 12 13 15 16 17 18 
 
 async function fetchSamOpportunities(u,request,ctx,fetcher){
  const q=String(u.searchParams.get('q')||'').trim();
- if(q.length>70||!^[\p{L}\p{N}\s,.'()&\-\/]*$/.test(q))return json({error:'Invalid SAM.gov search'},400);
+ if(q.length>70||!/^[\p{L}\p{N}\s,.'()&\-\/]*$/u.test(q))return json({error:'Invalid SAM.gov search'},400);
  const requested=Number(u.searchParams.get('limit')||25);
  const limit=Number.isInteger(requested)&&requested>=1&&requested<=50?requested:25;
  const upstreamUrl=new URL('https://sam.gov/api/prod/sgs/v1/search/');
