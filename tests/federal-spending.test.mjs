@@ -18,9 +18,11 @@ test('Federal Spending is a split-screen map and agency workspace',()=>{
 
 test('Federal Spending is hard-bounded to FY2024 and later',()=>{
  const js=read('assets/js/federal-spending.js');
+ const gateway=read('workers/politics-gateway.mjs');
  assert.match(js,/MIN_FISCAL_YEAR\s*=\s*2024/);
- assert.match(js,/2023-10-01/);
- assert.doesNotMatch(js,/start_date[^\n]*20(?:0\d|1\d|2[0-2])-/);
+ assert.match(gateway,/startDate='2023-10-01'/);
+ assert.match(gateway,/USAspending fiscal year must be 2024–2027 or all/);
+ assert.doesNotMatch(gateway,/startDate=['"]20(?:0\d|1\d|2[0-2])-/);
 });
 
 test('agency directory uses USAspending data and GSA federal logos',()=>{
