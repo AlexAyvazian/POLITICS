@@ -8,7 +8,7 @@ POLITICS is a static public-facing civic data application backed by scheduled Gi
 
 - **County Atlas** — state/county conditions organized into voter-question tabs: Overview, Housing, Jobs & Economy, Health & Well-Being, Education & Families, Infrastructure, and Representation.
 - **Congressional Atlas** — U.S. House, U.S. Senate, state legislative, governor, and presidential geography/results.
-- **Congressional Records** — member Overview, Voting Record, Legislation, Campaign Money, PAC & Political Networks, Lobbying, and Travel & Ethics.
+- **Congressional Records** — member Overview, Voting Record, Legislation, Campaign Money, PAC & Political Networks, Lobbying, and Travel & Ethics.\n- **Federal Spending** — FY2024+ federal award obligations by agency, sub-agency, state, and county place of performance, with GSA agency-logo integration.
 - **Foreign Influence** — DOJ FARA foreign-principal/registrant directory and verified filing totals.
 
 ## Data architecture
