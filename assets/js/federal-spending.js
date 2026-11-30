@@ -3,10 +3,18 @@
 'use strict';
 
 const MIN_FISCAL_YEAR=2024;
-const GATEWAY='https://crimson-mud-d254.alxayvazian.workers.dev';
 const USA_SPENDING_API='https://api.usaspending.gov/api/v2/search/';
 const USA_SPENDING_AGENCY_ENDPOINT=USA_SPENDING_API+'spending_by_category/awarding_agency/';
 const USA_SPENDING_SUBAGENCY_ENDPOINT=USA_SPENDING_API+'spending_by_category/awarding_subagency/';
+const USA_SPENDING_GEOGRAPHY_ENDPOINT=USA_SPENDING_API+'spending_by_geography/';
+const AWARD_CODES=Object.freeze({
+ all:["02","03","04","05","06","07","08","09","10","11","A","B","C","D","IDV_A","IDV_B","IDV_B_A","IDV_B_B","IDV_B_C","IDV_C","IDV_D","IDV_E"],
+ contracts:["A","B","C","D","IDV_A","IDV_B","IDV_B_A","IDV_B_B","IDV_B_C","IDV_C","IDV_D","IDV_E"],
+ grants:["02","03","04","05"],
+ direct_payments:["06","10"],
+ loans:["07","08"],
+ other:["09","11"]
+});
 const GSA_LOGO_BASE='https://raw.githubusercontent.com/GSA/logo/master/';
 const $=id=>document.getElementById(id);
 const states=window.GEO_STATES||[];
@@ -121,17 +129,38 @@ function filterLabel(){
  const type=$('awardType')?.selectedOptions?.[0]?.textContent||'All awards';
  return fy+' · '+type;
 }
-function apiUrl(params){
- const u=new URL(GATEWAY+'/api/usaspending');
- for(const [k,v] of Object.entries(params))if(v!==undefined&&v!==null&&v!=='')u.searchParams.set(k,String(v));
- return u.toString();
+function spendingPeriod(){
+ const fy=fiscalYear(),today=new Date().toISOString().slice(0,10);
+ if(fy==='all')return {start_date:'2023-10-01',end_date:today};
+ const n=Number(fy);
+ if(!Number.isInteger(n)||n<MIN_FISCAL_YEAR||n>2027)throw Error('Unsupported fiscal year');
+ const fiscalEnd=n+'-09-30';
+ return {start_date:(n-1)+'-10-01',end_date:fiscalEnd<today?fiscalEnd:today};
 }
 async function getSpending(params,signal){
- const res=await fetch(apiUrl(params),{headers:{Accept:'application/json'},signal});
- if(!res.ok)throw Error('Federal spending service returned '+res.status);
- const body=await res.json();
- if(body?.error)throw Error(body.error);
- return body?.data||{};
+ const mode=params.mode||'geography';
+ const filters={time_period:[spendingPeriod()],award_type_codes:AWARD_CODES[awardType()]||AWARD_CODES.all};
+ let endpoint,payload;
+ if(mode==='agency'||mode==='subagency'){
+  endpoint=mode==='agency'?USA_SPENDING_AGENCY_ENDPOINT:USA_SPENDING_SUBAGENCY_ENDPOINT;
+  payload={filters,limit:100,page:Number(params.page)||1,spending_level:'transactions'};
+ }else{
+  const layer=params.layer||'state';
+  if(layer==='county'){
+   if(!/^[A-Z]{2}$/.test(params.state||''))throw Error('State is required for county spending');
+   filters.place_of_performance_locations=[{country:'USA',state:params.state}];
+  }
+  endpoint=USA_SPENDING_GEOGRAPHY_ENDPOINT;
+  payload={scope:'place_of_performance',geo_layer:layer,spending_type:'obligation',filters};
+ }
+ const res=await fetch(endpoint,{
+  method:'POST',
+  headers:{'Content-Type':'application/json',Accept:'application/json'},
+  body:JSON.stringify(payload),
+  signal
+ });
+ if(!res.ok)throw Error('USAspending returned '+res.status);
+ return res.json();
 }
 function initGeo(){
  if(!topo?.objects?.states||!topo?.objects?.counties)throw Error('Map geometry unavailable');
