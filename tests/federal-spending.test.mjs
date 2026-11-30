@@ -116,6 +116,7 @@ test('private companies and contractors are a first-class Federal Spending direc
   assert.ok(js.includes(token),'missing '+token);
  }
  assert.match(js,/recipient_type_names:\s*\["category_business","sole_proprietorship"\]/);
+ assert.match(js,/privateBusinessFilters/);
  assert.match(js,/PRIVATE_CONTRACT_AWARD_CODES/);
 });
 
@@ -124,7 +125,7 @@ test('agency and county detail panels include dedicated private contractor data'
  for(const token of ['topPrivateContractors','loadTopPrivateContractors','Private companies & contractors']){
   assert.ok(js.includes(token),'missing '+token);
  }
- assert.match(js,/award_type_codes:\s*PRIVATE_CONTRACT_AWARD_CODES/);
+ assert.match(js,/privateBusinessFilters\(extraFilters\)/);
 });
 
 test('contractor directory exposes company recipient identity and contract awards',()=>{
