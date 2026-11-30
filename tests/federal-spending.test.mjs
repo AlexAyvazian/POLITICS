@@ -98,3 +98,11 @@ test('mixed award search queries are split by award-type group before merging',(
  assert.match(js,/Loan Value/);
  assert.match(js,/Award Amount/);
 });
+
+
+test('FY2024+ filters include USAspending modern F001-F010 award codes',()=>{
+ const js=read('assets/js/federal-spending.js');
+ for(const code of ['F001','F002','F003','F004','F005','F006','F007','F008','F009','F010']){
+  assert.ok(js.includes('"'+code+'"')||js.includes("'"+code+"'"),'missing '+code);
+ }
+});
