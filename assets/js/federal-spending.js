@@ -1,0 +1,405 @@
+/* POLITICS Federal Spending — FY2024+ public award obligations. */
+(function(){
+'use strict';
+
+const MIN_FISCAL_YEAR=2024;
+const GATEWAY='https://crimson-mud-d254.alxayvazian.workers.dev';
+const USA_SPENDING_API='https://api.usaspending.gov/api/v2/search/';
+const USA_SPENDING_AGENCY_ENDPOINT=USA_SPENDING_API+'spending_by_category/awarding_agency/';
+const USA_SPENDING_SUBAGENCY_ENDPOINT=USA_SPENDING_API+'spending_by_category/awarding_subagency/';
+const GSA_LOGO_BASE='https://raw.githubusercontent.com/GSA/logo/master/';
+const $=id=>document.getElementById(id);
+const states=window.GEO_STATES||[];
+const topo=window.US_ATLAS;
+const sfips=Object.fromEntries(states.map(s=>[s.fips,s]));
+const sabbr=Object.fromEntries(states.map(s=>[s.abbr,s]));
+
+/* State-to-shade assignments supplied for this Federal Spending map.
+ * The original list duplicated PA/IN and omitted TX/DC. Until the source
+ * palette image is available, the collision resolution is isolated here:
+ * PA stays green8, IN stays purple8, TX uses red9, DC uses yellow1.
+ * Exact palette hex values are intentionally separate from this mapping. */
+const FEDERAL_STATE_PALETTE=Object.freeze({
+ HI:'blue1',AK:'blue3',CA:'blue6',OR:'blue8',WA:'blue9',
+ ME:'teal2',NH:'teal4',MA:'teal5',RI:'teal6',CT:'teal8',
+ VT:'green2',NY:'green3',NJ:'green4',DE:'green6',PA:'green8',
+ DC:'yellow1',MD:'yellow2',VA:'yellow4',WV:'yellow5',OH:'yellow6',
+ NC:'orange2',SC:'orange3',GA:'orange4',FL:'orange5',TN:'orange6',
+ LA:'red3',AL:'red4',MS:'red5',KY:'red7',TX:'red9',
+ AR:'pink2',MO:'pink3',IA:'pink5',KS:'pink6',OK:'pink7',
+ MI:'purple2',WI:'purple4',MN:'purple5',IL:'purple7',IN:'purple8',
+ NE:'brown4',SD:'brown6',ND:'brown8',
+ CO:'neutral1',NM:'neutral2',AZ:'neutral3',NV:'neutral4',
+ UT:'nude3',ID:'nude1',WY:'nude4',MT:'nude6'
+});
+
+/* Provisional render values for the named shade slots. Swapping this table
+ * later preserves every state assignment above. */
+const SHADE_HEX=Object.freeze({
+ blue1:'#dbeafe',blue3:'#93c5fd',blue6:'#2563eb',blue8:'#1e40af',blue9:'#172554',
+ teal2:'#99f6e4',teal4:'#2dd4bf',teal5:'#14b8a6',teal6:'#0d9488',teal8:'#115e59',
+ green2:'#bbf7d0',green3:'#86efac',green4:'#4ade80',green6:'#16a34a',green8:'#166534',
+ yellow1:'#fef9c3',yellow2:'#fef08a',yellow4:'#facc15',yellow5:'#eab308',yellow6:'#ca8a04',
+ orange2:'#fed7aa',orange3:'#fdba74',orange4:'#fb923c',orange5:'#f97316',orange6:'#ea580c',
+ red3:'#fca5a5',red4:'#f87171',red5:'#ef4444',red7:'#b91c1c',red9:'#7f1d1d',
+ pink2:'#fbcfe8',pink3:'#f9a8d4',pink5:'#ec4899',pink6:'#db2777',pink7:'#be185d',
+ purple2:'#e9d5ff',purple4:'#c084fc',purple5:'#a855f7',purple7:'#7e22ce',purple8:'#6b21a8',
+ brown4:'#b08968',brown6:'#8b5e3c',brown8:'#5c3a21',
+ neutral1:'#e7e5e4',neutral2:'#d6d3d1',neutral3:'#a8a29e',neutral4:'#78716c',
+ nude1:'#f5eee6',nude3:'#dcc6ad',nude4:'#c9ad8f',nude6:'#9b7653'
+});
+
+const LOGO_ALIASES=Object.freeze({
+ DOC:'commerce.png',ED:'ed.png',DOD:'dod.png',HHS:'hhs.png',DHS:'dhs.png',
+ DOJ:'justice.png',DOL:'labor.png',DOS:'state.png',DOI:'doi.png',TREAS:'treasury.png',
+ DOT:'dot.png',DOE:'energy.png',VA:'va.png',USDA:'usda.png',NARA:'archives.png',
+ CNCS:'americorps.png',USA:'army.png',USN:'navy.png',USAF:'airforce.png',
+ USCG:'coastguard.png',FS:'forestservice.png',USFWS:'fws.png'
+});
+const NAME_LOGOS=Object.freeze({
+ 'National Park Service':'nps.png',
+ 'Forest Service':'forestservice.png',
+ 'U.S. Fish and Wildlife Service':'fws.png',
+ 'Federal Emergency Management Agency':'fema.png',
+ 'Federal Bureau of Investigation':'fbi.png',
+ 'Internal Revenue Service':'irs.png',
+ 'Centers for Disease Control and Prevention':'cdc.png',
+ 'National Institutes of Health':'nih.png',
+ 'Food and Drug Administration':'fda.png',
+ 'Federal Aviation Administration':'faa.png',
+ 'Transportation Security Administration':'tsa.png',
+ 'U.S. Customs and Border Protection':'cbp.png',
+ 'U.S. Immigration and Customs Enforcement':'ice.png',
+ 'National Oceanic and Atmospheric Administration':'noaa.png',
+ 'U.S. Census Bureau':'census.png',
+ 'Bureau of Land Management':'blm.png',
+ 'Bureau of Reclamation':'reclamation.png',
+ 'Centers for Medicare and Medicaid Services':'cms.png',
+ 'U.S. Citizenship and Immigration Services':'uscis.png',
+ 'U.S. Secret Service':'usss.png',
+ 'U.S. Geological Survey':'usgs.png',
+ 'U.S. Patent and Trademark Office':'uspto.png',
+ 'Bureau of Alcohol, Tobacco, Firearms and Explosives Acquisition and Property Management Division':'atf.png'
+});
+
+const sel={abbr:null,fips:null};
+let stateFeatures=[],countyFeatures=[],stateShapes=new Map(),byState=new Map();
+let stateTotals=new Map(),countyTotals=new Map(),agencyRows=[],agencyFilter='all';
+let width=0,height=0,loadGeneration=0;
+
+function esc(v){return String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');}
+function formatMoney(v){
+ const n=Number(v);
+ if(!Number.isFinite(n))return 'Unavailable';
+ const a=Math.abs(n),sign=n<0?'-':'';
+ if(a>=1e12)return sign+'$'+(a/1e12).toFixed(a>=1e13?1:2)+'T';
+ if(a>=1e9)return sign+'$'+(a/1e9).toFixed(a>=1e10?1:2)+'B';
+ if(a>=1e6)return sign+'$'+(a/1e6).toFixed(a>=1e7?1:2)+'M';
+ if(a>=1e3)return sign+'$'+(a/1e3).toFixed(1)+'K';
+ return sign+'$'+Math.round(a).toLocaleString('en-US');
+}
+function colorFor(abbr){
+ const key=FEDERAL_STATE_PALETTE[abbr]||'neutral3';
+ const fill=SHADE_HEX[key]||'#8da1ad';
+ return {fill,hover:mix(fill,'#ffffff',.18),glow:mix(fill,'#ffffff',.05),key};
+}
+function mix(a,b,t){
+ const parse=x=>x.replace('#','').match(/.{2}/g).map(v=>parseInt(v,16));
+ const [ar,ag,ab]=parse(a),[br,bg,bb]=parse(b);
+ return '#'+[ar+(br-ar)*t,ag+(bg-ag)*t,ab+(bb-ab)*t].map(v=>Math.round(v).toString(16).padStart(2,'0')).join('');
+}
+function countyColor(abbr,fips){
+ const base=colorFor(abbr).fill;
+ const seed=Number(String(fips).slice(-3))||0;
+ const amount=.04+((seed%7)/100);
+ return {fill:mix(base,'#ffffff',amount),hover:mix(base,'#ffffff',.24),glow:mix(base,'#ffffff',.06)};
+}
+function fiscalYear(){return $('fiscalYear')?.value||'all';}
+function awardType(){return $('awardType')?.value||'all';}
+function filterLabel(){
+ const fy=fiscalYear()==='all'?'FY2024–Present':'FY'+fiscalYear();
+ const type=$('awardType')?.selectedOptions?.[0]?.textContent||'All awards';
+ return fy+' · '+type;
+}
+function apiUrl(params){
+ const u=new URL(GATEWAY+'/api/usaspending');
+ for(const [k,v] of Object.entries(params))if(v!==undefined&&v!==null&&v!=='')u.searchParams.set(k,String(v));
+ return u.toString();
+}
+async function getSpending(params,signal){
+ const res=await fetch(apiUrl(params),{headers:{Accept:'application/json'},signal});
+ if(!res.ok)throw Error('Federal spending service returned '+res.status);
+ const body=await res.json();
+ if(body?.error)throw Error(body.error);
+ return body?.data||{};
+}
+function initGeo(){
+ if(!topo?.objects?.states||!topo?.objects?.counties)throw Error('Map geometry unavailable');
+ stateFeatures=topojson.feature(topo,topo.objects.states).features;
+ countyFeatures=topojson.feature(topo,topo.objects.counties).features;
+ for(const c of countyFeatures){
+  const fips=String(c.id).padStart(5,'0'),prefix=fips.slice(0,2);
+  if(!byState.has(prefix))byState.set(prefix,[]);
+  byState.get(prefix).push(c);
+ }
+ for(const s of stateFeatures){
+  const st=sfips[String(s.id).padStart(2,'0')];
+  if(st)stateShapes.set(st.abbr,s);
+ }
+}
+function resizeMap(){
+ const shell=document.querySelector('.federalMapShell');
+ if(!shell)return;
+ width=Math.max(250,shell.clientWidth);height=Math.max(280,shell.clientHeight);
+ d3.select('#federalMapSvg').attr('viewBox',[0,0,width,height]);
+}
+function usLayout(){
+ const [[x0,y0],[x1,y1]]=d3.geoPath().bounds({type:'FeatureCollection',features:stateFeatures});
+ const k=Math.min((width-46)/(x1-x0),(height-42)/(y1-y0));
+ return {k,tx:width/2-k*(x0+x1)/2,ty:height/2-k*(y0+y1)/2};
+}
+function showTip(e,title,amount,extra=''){
+ const tip=$('federalMapTooltip');
+ tip.innerHTML='<strong>'+esc(title)+'</strong><br>'+esc(formatMoney(amount))+' obligations'+(extra?'<br>'+esc(extra):'');
+ tip.hidden=false;
+ tip.style.left=Math.max(8,Math.min(e.clientX+12,innerWidth-260))+'px';
+ tip.style.top=Math.max(8,Math.min(e.clientY+12,innerHeight-100))+'px';
+}
+function hideTip(){$('federalMapTooltip').hidden=true;}
+function renderUS(){
+ resizeMap();
+ const svg=d3.select('#federalMapSvg');svg.selectAll('*').remove();
+ const L=usLayout(),path=d3.geoPath();
+ const g=svg.append('g').attr('transform','translate('+L.tx+','+L.ty+') scale('+L.k+')');
+ g.selectAll('path').data(stateFeatures).join('path')
+  .attr('class','federalState').attr('d',path)
+  .style('--map-fill',d=>colorFor(sfips[String(d.id).padStart(2,'0')]?.abbr).fill)
+  .style('--map-hover',d=>colorFor(sfips[String(d.id).padStart(2,'0')]?.abbr).hover)
+  .style('--map-glow',d=>colorFor(sfips[String(d.id).padStart(2,'0')]?.abbr).glow)
+  .attr('tabindex',0).attr('role','button')
+  .attr('aria-label',d=>(sfips[String(d.id).padStart(2,'0')]?.name||d.properties?.name||'State')+' federal spending')
+  .on('mousemove',(e,d)=>{
+   const st=sfips[String(d.id).padStart(2,'0')];if(st)showTip(e,st.name,stateTotals.get(st.abbr)||0,filterLabel());
+  })
+  .on('mouseleave',hideTip)
+  .on('click',(e,d)=>{const st=sfips[String(d.id).padStart(2,'0')];if(st)selectState(st.abbr);})
+  .on('keydown',(e,d)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();const st=sfips[String(d.id).padStart(2,'0')];if(st)selectState(st.abbr);}});
+ $('federalMapMode').textContent='United States';
+ $('federalBackBtn').hidden=true;
+ renderSelection();
+}
+function renderState(){
+ const st=sabbr[sel.abbr];if(!st){renderUS();return;}
+ resizeMap();
+ const svg=d3.select('#federalMapSvg');svg.selectAll('*').remove();
+ const features=byState.get(st.fips)||[],outline=stateShapes.get(st.abbr),pad=22;
+ const shape={type:'FeatureCollection',features:outline?[outline]:features};
+ const proj=d3.geoIdentity().reflectY(false).fitSize([Math.max(1,width-pad*2),Math.max(1,height-pad*2)],shape);
+ const path=d3.geoPath(proj);
+ const g=svg.append('g').attr('transform','translate('+pad+','+pad+')');
+ g.selectAll('path').data(features).join('path')
+  .attr('class',d=>'federalCounty'+(String(d.id).padStart(5,'0')===sel.fips?' active':''))
+  .attr('d',path)
+  .style('--map-fill',d=>countyColor(st.abbr,String(d.id).padStart(5,'0')).fill)
+  .style('--map-hover',d=>countyColor(st.abbr,String(d.id).padStart(5,'0')).hover)
+  .style('--map-glow',d=>countyColor(st.abbr,String(d.id).padStart(5,'0')).glow)
+  .attr('tabindex',0).attr('role','button').attr('aria-label',d=>(d.properties?.name||'County')+' County federal spending')
+  .on('mousemove',(e,d)=>{
+   const fips=String(d.id).padStart(5,'0');
+   showTip(e,(d.properties?.name||'County')+' County',countyTotals.get(fips)||0,st.name);
+  })
+  .on('mouseleave',hideTip)
+  .on('click',(e,d)=>selectCounty(String(d.id).padStart(5,'0')))
+  .on('keydown',(e,d)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selectCounty(String(d.id).padStart(5,'0'));}});
+ if(outline)g.append('path').datum(outline).attr('d',path).attr('class','federalStateOutline');
+ $('federalMapMode').textContent=st.name;
+ $('federalBackBtn').hidden=false;
+ renderSelection();
+}
+function renderSelection(){
+ const box=$('federalSelection');
+ if(sel.abbr&&sel.fips){
+  const st=sabbr[sel.abbr],feature=countyFeatures.find(c=>String(c.id).padStart(5,'0')===sel.fips);
+  box.innerHTML='<strong>'+esc(feature?.properties?.name||'County')+' County, '+esc(st?.name||sel.abbr)+'</strong><span>'+
+   esc(formatMoney(countyTotals.get(sel.fips)||0))+' obligations · '+esc(filterLabel())+'</span>';
+ }else if(sel.abbr){
+  const st=sabbr[sel.abbr];
+  box.innerHTML='<strong>'+esc(st?.name||sel.abbr)+'</strong><span>'+esc(formatMoney(stateTotals.get(sel.abbr)||0))+
+   ' obligations statewide · '+esc(filterLabel())+' · select a county for local awards</span>';
+ }else{
+  box.innerHTML='<strong>United States</strong><span>Select a state, then a county, to inspect federal award obligations · '+esc(filterLabel())+'</span>';
+ }
+}
+async function loadStateTotals(signal){
+ const data=await getSpending({mode:'geography',layer:'state',fy:fiscalYear(),award_type:awardType()},signal);
+ const next=new Map();
+ for(const row of data.results||[]){
+  const raw=String(row.shape_code||'').toUpperCase();
+  const st=sabbr[raw]||sfips[raw.padStart(2,'0')];
+  if(st)next.set(st.abbr,Number(row.aggregated_amount)||0);
+ }
+ stateTotals=next;
+}
+async function loadCountyTotals(abbr,signal){
+ const data=await getSpending({mode:'geography',layer:'county',state:abbr,fy:fiscalYear(),award_type:awardType()},signal);
+ const next=new Map();
+ for(const row of data.results||[]){
+  const fips=String(row.shape_code||'').padStart(5,'0');
+  if(/^\d{5}$/.test(fips))next.set(fips,Number(row.aggregated_amount)||0);
+ }
+ countyTotals=next;
+}
+async function selectState(abbr){
+ if(!sabbr[abbr])return;
+ sel.abbr=abbr;sel.fips=null;countyTotals=new Map();
+ $('federalMapStatus').textContent='Loading '+sabbr[abbr].name+' counties…';
+ renderState();
+ try{
+  await loadCountyTotals(abbr);
+  $('federalMapStatus').textContent=(byState.get(sabbr[abbr].fips)||[]).length.toLocaleString()+' county boundaries · '+filterLabel();
+ }catch(e){
+  $('federalMapStatus').textContent='County spending unavailable: '+e.message;
+ }
+ renderState();
+}
+function selectCounty(fips){
+ if(!/^\d{5}$/.test(fips)||fips.slice(0,2)!==sabbr[sel.abbr]?.fips)return;
+ sel.fips=fips;renderState();
+}
+function resetMap(){sel.abbr=null;sel.fips=null;countyTotals=new Map();renderUS();$('federalMapStatus').textContent=filterLabel();}
+
+function logoCandidates(row){
+ const files=[];
+ const add=f=>{if(f&&!files.includes(f))files.push(f);};
+ add(NAME_LOGOS[row.name]);
+ add(LOGO_ALIASES[row.code]);
+ if(row.code)add(String(row.code).toLowerCase()+'.png');
+ add(LOGO_ALIASES[row.parentCode]);
+ if(row.parentCode)add(String(row.parentCode).toLowerCase()+'.png');
+ return files.map(f=>GSA_LOGO_BASE+f);
+}
+function attachLogo(img,row,fallback){
+ const urls=logoCandidates(row);
+ let i=0;
+ const fail=()=>{
+  if(i<urls.length){img.src=urls[i++];return;}
+  img.hidden=true;if(fallback)fallback.hidden=false;
+ };
+ img.addEventListener('error',fail);fail();
+}
+function normalizeAgencyRows(top,sub){
+ const out=[];
+ for(const r of top){
+  const amount=Number(r.amount);
+  if(!r?.name||!Number.isFinite(amount)||amount===0)continue;
+  out.push({type:'agency',name:r.name,code:r.code||'',parent:'',parentCode:'',amount});
+ }
+ for(const r of sub){
+  const amount=Number(r.amount),parent=r.agency_name||'';
+  if(!r?.name||!Number.isFinite(amount)||amount===0)continue;
+  if(parent&&String(r.name).trim().toLowerCase()===String(parent).trim().toLowerCase())continue;
+  out.push({type:'subagency',name:r.name,code:r.code||'',parent,parentCode:r.agency_abbreviation||'',amount});
+ }
+ const seen=new Set();
+ return out.filter(row=>{
+  const key=[row.type,row.name,row.parent].join('|').toLowerCase();
+  if(seen.has(key))return false;seen.add(key);return true;
+ }).sort((a,b)=>Math.abs(b.amount)-Math.abs(a.amount)||a.name.localeCompare(b.name));
+}
+async function loadAgencyPages(mode,signal){
+ const rows=[];
+ for(let page=1;page<=10;page++){
+  const data=await getSpending({mode,fy:fiscalYear(),award_type:awardType(),page},signal);
+  rows.push(...(data.results||[]));
+  if(!data.page_metadata?.hasNext)break;
+ }
+ return rows;
+}
+async function loadAgencies(signal){
+ const [top,sub]=await Promise.all([loadAgencyPages('agency',signal),loadAgencyPages('subagency',signal)]);
+ agencyRows=normalizeAgencyRows(top,sub);
+ renderAgencyDirectory();
+}
+function renderAgencyDirectory(){
+ const root=$('agencyDirectory'),q=String($('agencySearch').value||'').trim().toLowerCase();
+ const filtered=agencyRows.filter(row=>{
+  if(agencyFilter!=='all'&&row.type!==agencyFilter)return false;
+  return !q||row.name.toLowerCase().includes(q)||row.parent.toLowerCase().includes(q)||(row.code||'').toLowerCase().includes(q);
+ });
+ $('agencyCount').textContent=filtered.length.toLocaleString()+' shown';
+ root.innerHTML='';
+ if(!filtered.length){root.innerHTML='<div class="agencyEmpty">No agencies match these filters.</div>';return;}
+ const frag=document.createDocumentFragment();
+ for(const row of filtered){
+  const btn=document.createElement('button');btn.type='button';btn.className='agencyCard';
+  const logoWrap=document.createElement('span');logoWrap.className='agencyLogoWrap';
+  const img=document.createElement('img');img.className='agencyLogo';img.alt='';
+  const mono=document.createElement('span');mono.className='agencyMonogram';mono.textContent=(row.code||row.name.split(/\s+/).slice(0,2).map(x=>x[0]).join('')).slice(0,5).toUpperCase();mono.hidden=true;
+  logoWrap.append(img,mono);
+  const text=document.createElement('span');text.className='agencyCardText';
+  text.innerHTML='<span class="agencyCardName">'+esc(row.name)+'</span><span class="agencyCardParent">'+esc(row.type==='subagency'?(row.parent||'Federal sub-agency'):'Department / independent agency')+'</span>';
+  const amt=document.createElement('span');amt.className='agencyCardAmount';amt.innerHTML='<strong>'+esc(formatMoney(row.amount))+'</strong><span>obligations</span>';
+  btn.append(logoWrap,text,amt);btn.addEventListener('click',()=>openAgencyModal(row));attachLogo(img,row,mono);frag.append(btn);
+ }
+ root.append(frag);
+}
+function openAgencyModal(row){
+ const modal=$('agencyModal'),body=$('agencyModalBody');
+ const children=row.type==='agency'?agencyRows.filter(x=>x.type==='subagency'&&(x.parentCode===row.code||x.parent===row.name)).slice(0,16):[];
+ const childHtml=children.length?'<section class="agencySubtierSection"><h3>Active sub-agencies in this period</h3><div class="agencySubtierList">'+
+  children.map(x=>'<div class="agencySubtierItem">'+esc(x.name)+' · '+esc(formatMoney(x.amount))+'</div>').join('')+'</div></section>':'';
+ body.innerHTML='<div class="agencyModalIdentity"><div class="agencyModalLogo"><img id="agencyModalLogoImg" alt=""><span id="agencyModalMono" class="agencyMonogram" hidden></span></div><div>'+
+  '<span class="paneKicker">'+esc(row.type==='agency'?'Department / independent agency':'Sub-agency')+'</span>'+
+  '<h2 id="agencyModalTitle">'+esc(row.name)+'</h2><p>'+esc(row.parent||'Federal awarding organization')+'</p></div></div>'+
+  '<div class="agencyModalMetrics"><div class="agencyMetric"><span>Award obligations</span><strong>'+esc(formatMoney(row.amount))+'</strong></div>'+
+  '<div class="agencyMetric"><span>Period</span><strong>'+esc(fiscalYear()==='all'?'FY2024–Present':'FY'+fiscalYear())+'</strong></div>'+
+  '<div class="agencyMetric"><span>Award filter</span><strong>'+esc($('awardType').selectedOptions[0]?.textContent||'All awards')+'</strong></div></div>'+
+  childHtml+
+  '<p class="agencySourceNote">Source: USAspending.gov award transactions. Obligations are federal commitments and are not the same as cash outlays or an agency\'s total budget. Logos are loaded from the U.S. General Services Administration federal logo collection when available.</p>';
+ const img=$('agencyModalLogoImg'),mono=$('agencyModalMono');mono.textContent=(row.code||row.name.slice(0,3)).toUpperCase();attachLogo(img,row,mono);
+ modal.hidden=false;document.body.style.overflow='hidden';modal.querySelector('.agencyModalClose')?.focus();
+}
+function closeAgencyModal(){$('agencyModal').hidden=true;document.body.style.overflow='';}
+
+async function refreshAll(){
+ const generation=++loadGeneration;
+ const controller=new AbortController();
+ $('federalMapStatus').textContent='Loading '+filterLabel()+'…';
+ $('agencyDirectory').innerHTML='<div class="agencyLoading">Loading federal agencies…</div>';
+ try{
+  const tasks=[loadStateTotals(controller.signal),loadAgencies(controller.signal)];
+  if(sel.abbr)tasks.push(loadCountyTotals(sel.abbr,controller.signal));
+  await Promise.all(tasks);
+  if(generation!==loadGeneration)return;
+  $('federalMapStatus').textContent=filterLabel();
+  sel.abbr?renderState():renderUS();
+ }catch(e){
+  if(generation!==loadGeneration)return;
+  $('federalMapStatus').textContent='Federal spending data unavailable: '+e.message;
+  if(!agencyRows.length)$('agencyDirectory').innerHTML='<div class="agencyEmpty">Federal agency data could not be loaded.</div>';
+  sel.abbr?renderState():renderUS();
+ }
+}
+
+function bind(){
+ $('federalBackBtn').addEventListener('click',resetMap);
+ $('fiscalYear').addEventListener('change',refreshAll);
+ $('awardType').addEventListener('change',refreshAll);
+ $('agencySearch').addEventListener('input',renderAgencyDirectory);
+ for(const btn of document.querySelectorAll('[data-agency-filter]'))btn.addEventListener('click',()=>{
+  agencyFilter=btn.dataset.agencyFilter;
+  document.querySelectorAll('[data-agency-filter]').forEach(x=>x.classList.toggle('active',x===btn));
+  renderAgencyDirectory();
+ });
+ document.querySelectorAll('[data-close-modal]').forEach(x=>x.addEventListener('click',closeAgencyModal));
+ addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('agencyModal').hidden)closeAgencyModal();});
+ let timer;addEventListener('resize',()=>{clearTimeout(timer);timer=setTimeout(()=>{sel.abbr?renderState():renderUS();},90);});
+}
+function init(){
+ try{initGeo();bind();renderUS();refreshAll();}
+ catch(e){$('federalMapStatus').textContent='Federal Spending could not initialize: '+e.message;}
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+
+window.POLITICS_FEDERAL_SPENDING={MIN_FISCAL_YEAR,FEDERAL_STATE_PALETTE,logoCandidates};
+})();

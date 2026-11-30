@@ -56,12 +56,57 @@ function publicRoute(id,p){
   options.headers['User-Agent']='POLITICS research website contact alex.ayvazian@outlook.com';
   break;}
  case 'usaspending':{
-  if(!county)throw Error('Five-digit county FIPS required for spending geography');
-  u='https://api.usaspending.gov/api/v2/search/spending_by_geography/';
-  const to=new Date().toISOString().slice(0,10),from=String(Number(to.slice(0,4))-2)+to.slice(4);
-  options={method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},
+  /* Preserve the existing County Atlas contract. The new Federal Spending page
+     always sends an explicit mode, so legacy county reads remain unchanged. */
+  if(!p.get('mode')&&county){
+   u='https://api.usaspending.gov/api/v2/search/spending_by_geography/';
+   const to=new Date().toISOString().slice(0,10),from=String(Number(to.slice(0,4))-2)+to.slice(4);
+   options={method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},
     body:JSON.stringify({filter:{time_period:[{start_date:from,end_date:to}]},geo_layer:'county',geo_layer_filters:[county],scope:'place_of_performance',spending_type:'obligation'})};
-  break;}
+   break;
+  }
+  const mode=p.get('mode')||'geography';
+  if(!['geography','agency','subagency'].includes(mode))throw Error('Invalid USAspending mode');
+  const fyRaw=p.get('fy')||'all';
+  if(fyRaw!=='all'&&!/^202[4-7]$/.test(fyRaw))throw Error('USAspending fiscal year must be 2024–2027 or all');
+  const awardType=p.get('award_type')||'all';
+  const awardCodes={
+   all:["02","03","04","05","06","07","08","09","10","11","A","B","C","D","IDV_A","IDV_B","IDV_B_A","IDV_B_B","IDV_B_C","IDV_C","IDV_D","IDV_E"],
+   contracts:["A","B","C","D","IDV_A","IDV_B","IDV_B_A","IDV_B_B","IDV_B_C","IDV_C","IDV_D","IDV_E"],
+   grants:["02","03","04","05"],
+   direct_payments:["06","10"],
+   loans:["07","08"],
+   other:["09","11"]
+  };
+  if(!Object.hasOwn(awardCodes,awardType))throw Error('Invalid USAspending award type');
+  const today=new Date().toISOString().slice(0,10);
+  let startDate='2023-10-01',endDate=today;
+  if(fyRaw!=='all'){
+   const fy=Number(fyRaw);
+   startDate=(fy-1)+'-10-01';
+   const fyEnd=fy+'-09-30';
+   endDate=fyEnd<today?fyEnd:today;
+  }
+  const filters={time_period:[{start_date:startDate,end_date:endDate}],award_type_codes:awardCodes[awardType]};
+  if(mode==='agency'||mode==='subagency'){
+   const page=num('page',1,10);
+   u='https://api.usaspending.gov/api/v2/search/spending_by_category/'+(mode==='agency'?'awarding_agency':'awarding_subagency')+'/';
+   options={method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},
+    body:JSON.stringify({filters,limit:100,page,spending_level:'transactions'})};
+   return {u,options,usaspendingMode:mode};
+  }
+  const layer=p.get('layer')||'state';
+  if(!['state','county'].includes(layer))throw Error('USAspending geography layer must be state or county');
+  if(layer==='county'){
+   const targetState=(p.get('state')||'').toUpperCase();
+   if(!/^[A-Z]{2}$/.test(targetState))throw Error('Two-letter state required for county spending geography');
+   filters.place_of_performance_locations=[{country:'USA',state:targetState}];
+  }
+  u='https://api.usaspending.gov/api/v2/search/spending_by_geography/';
+  options={method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},
+   body:JSON.stringify({scope:'place_of_performance',geo_layer:layer,spending_type:'obligation',filters})};
+  return {u,options,usaspendingMode:'geography'};
+ }
  default:throw Error('Unknown keyless provider');
  }
  return {u,options};
@@ -313,6 +358,26 @@ function clean(obj,depth=0){
   });
  }
  return obj;
+}
+function cleanFederalSpending(body){
+ if(!body||typeof body!=='object')return {};
+ const cap=body.geo_layer==='county'?400:body.geo_layer==='state'?80:100;
+ const results=Array.isArray(body.results)?body.results.slice(0,cap).map(row=>{
+  const out={};
+  for(const key of ['id','code','name','agency_slug','agency_name','agency_abbreviation','amount','total_outlays','shape_code','display_name','aggregated_amount']){
+   const value=row?.[key];
+   if(value!==undefined&&value!==null)out[key]=typeof value==='string'?value.slice(0,240):value;
+  }
+  return out;
+ }):[];
+ const page=body.page_metadata&&typeof body.page_metadata==='object'?{
+  page:Number(body.page_metadata.page)||1,
+  next:body.page_metadata.next??null,
+  previous:body.page_metadata.previous??null,
+  hasNext:!!body.page_metadata.hasNext,
+  hasPrevious:!!body.page_metadata.hasPrevious
+ }:null;
+ return {category:body.category||null,geo_layer:body.geo_layer||null,results,...(page?{page_metadata:page}:{})};
 }
 function cfpbSummary(body){
  const buckets=node=>Array.isArray(node)?node.slice(0,12).map(row=>({
@@ -1145,7 +1210,7 @@ async function handleCore(request,env,ctx={},fetcher=fetch){
  if(!upstream.ok)return json({provider:id,error:'Upstream HTTP '+upstream.status},upstream.status===429?429:502);
  let body;
  try{const raw=await upstream.text();if(raw.length>1400000)throw Error('too large');body=JSON.parse(raw);}catch(_){return json({provider:id,error:'Invalid or oversized provider response'},502);}
- const response=json({provider:id,source:(KEYLESS_SOURCES[id]?.[1]||ACCESS_REQUIRED[id]?.[1]||CATALOG[id][2]),retrievedAt:new Date().toISOString(),data:clean(body),...(id==='cfpb'?{summary:cfpbSummary(body)}:{})},200,(KEYLESS_SOURCES[id]?.[2]||ACCESS_REQUIRED[id]?.[4]||TTL[id]));
+ const response=json({provider:id,source:(KEYLESS_SOURCES[id]?.[1]||ACCESS_REQUIRED[id]?.[1]||CATALOG[id][2]),retrievedAt:new Date().toISOString(),data:(id==='usaspending'&&route?.usaspendingMode?cleanFederalSpending(body):clean(body)),...(id==='cfpb'?{summary:cfpbSummary(body)}:{})},200,(KEYLESS_SOURCES[id]?.[2]||ACCESS_REQUIRED[id]?.[4]||TTL[id]));
  if(cache){try{const p=cache.put(request,response.clone());if(ctx.waitUntil)ctx.waitUntil(p);else await p;}catch{}}
  return response;
 }

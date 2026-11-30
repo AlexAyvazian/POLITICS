@@ -1,0 +1,197 @@
+:root{
+ color-scheme:dark;
+ --fs-bg:#050814;
+ --fs-panel:rgba(9,18,34,.82);
+ --fs-line:rgba(157,207,226,.16);
+ --fs-text:#edf7fb;
+ --fs-muted:#8da7b8;
+ --fs-accent:#8be2e8;
+ --fs-shadow:0 18px 50px rgba(0,0,0,.26);
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:var(--fs-bg);color:var(--fs-text);font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+body[data-view="federal-spending"]{
+ min-height:100dvh;
+ background:
+  radial-gradient(ellipse at 12% 8%,rgba(31,78,122,.46),transparent 34%),
+  radial-gradient(ellipse at 90% 84%,rgba(71,53,111,.25),transparent 42%),
+  #050814;
+}
+button,input,select{font:inherit}
+button{cursor:pointer}
+.glass{
+ background:linear-gradient(145deg,rgba(15,28,50,.84),rgba(6,14,28,.91));
+ border:1px solid var(--fs-line);
+ box-shadow:var(--fs-shadow);
+ backdrop-filter:blur(20px) saturate(120%);
+ -webkit-backdrop-filter:blur(20px) saturate(120%);
+}
+.federalSpendingApp{
+ height:calc(100dvh - 58px);
+ min-height:600px;
+ padding:10px 16px 14px;
+ display:flex;
+ flex-direction:column;
+ gap:10px;
+}
+.federalSpendingHeader{
+ flex:0 0 auto;
+ min-height:72px;
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:20px;
+ padding:5px 4px;
+}
+.federalSpendingHeader h1{font-size:22px;line-height:1.05;margin:1px 0 5px;font-weight:780;letter-spacing:-.025em}
+.federalSpendingHeader p{margin:0;color:var(--fs-muted);font-size:11px;line-height:1.45}
+.federalSpendingHeader .federalEyebrow,.paneKicker{
+ text-transform:uppercase;
+ letter-spacing:.15em;
+ font-size:8px;
+ font-weight:800;
+ color:#7fcbd7;
+}
+.federalControls{display:flex;gap:8px;align-items:end}
+.federalControls label{
+ color:#89a6b7;font-size:8px;text-transform:uppercase;letter-spacing:.11em;font-weight:800;
+}
+.federalControls select{
+ display:block;margin-top:4px;min-width:150px;
+ color:#e9f6fb;background:rgba(4,10,20,.72);border:1px solid rgba(145,199,218,.22);
+ border-radius:10px;padding:8px 30px 8px 10px;outline:none;
+}
+.federalControls select:focus{border-color:rgba(139,226,232,.5);box-shadow:0 0 0 2px rgba(139,226,232,.08)}
+.federalSpendingSplit{
+ flex:1 1 auto;
+ min-height:0;
+ display:grid;
+ grid-template-columns:minmax(0,1.6fr) minmax(320px,1fr);
+ gap:10px;
+}
+.federalMapPane,.agencyDirectoryPane{min-height:0;border-radius:18px;overflow:hidden}
+.federalMapPane{display:flex;flex-direction:column;padding:13px}
+.federalPaneBar,.agencyDirectoryHead{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.federalPaneBar h2,.agencyDirectoryHead h2{margin:2px 0 0;font-size:14px;letter-spacing:-.01em}
+.mapActions{display:flex;align-items:center;gap:7px}
+.mapActions button,.modePill,.agencyTypeTabs button{
+ border:1px solid rgba(139,226,232,.18);background:rgba(7,17,30,.58);color:#a8c1cf;
+ border-radius:999px;font-size:9px;padding:7px 10px;
+}
+.mapActions button:hover,.agencyTypeTabs button:hover,.agencyTypeTabs button.active{
+ color:#f1fcff;border-color:rgba(139,226,232,.42);background:rgba(75,153,174,.14)
+}
+.federalMapStatus{height:22px;padding:6px 2px 0;color:#6f8fa3;font-size:9px}
+.federalMapShell{position:relative;flex:1 1 auto;min-height:300px;border-radius:14px;overflow:hidden;background:rgba(2,7,15,.3)}
+#federalMapSvg{display:block;width:100%;height:100%}
+#federalMapSvg path{vector-effect:non-scaling-stroke;transition:filter .18s ease,opacity .18s ease,fill .18s ease}
+#federalMapSvg .federalState{
+ fill:var(--map-fill);stroke:rgba(239,249,252,.34);stroke-width:.7px;cursor:pointer;
+}
+#federalMapSvg .federalState:hover,#federalMapSvg .federalState:focus-visible{
+ fill:var(--map-hover);filter:drop-shadow(0 0 5px var(--map-glow));outline:none
+}
+#federalMapSvg .federalCounty{
+ fill:var(--map-fill);stroke:rgba(236,248,252,.26);stroke-width:.48px;cursor:pointer;
+}
+#federalMapSvg .federalCounty:hover,#federalMapSvg .federalCounty:focus-visible,#federalMapSvg .federalCounty.active{
+ fill:var(--map-hover);filter:drop-shadow(0 0 4px var(--map-glow));outline:none
+}
+#federalMapSvg .federalStateOutline{fill:none;stroke:rgba(247,252,255,.68);stroke-width:1.15px;pointer-events:none}
+.federalMapTooltip{
+ position:fixed;z-index:600;pointer-events:none;max-width:260px;padding:8px 10px;border-radius:10px;
+ background:rgba(3,9,18,.94);border:1px solid rgba(139,226,232,.24);box-shadow:0 12px 28px rgba(0,0,0,.35);
+ color:#dcecf2;font-size:10px;line-height:1.45;
+}
+.federalMapTooltip strong{color:#fff;font-size:11px}
+.federalSelection{
+ flex:0 0 auto;min-height:48px;margin-top:8px;padding:9px 11px;border-radius:12px;
+ border:1px solid rgba(139,226,232,.1);background:rgba(5,12,23,.46);
+ display:flex;align-items:baseline;gap:10px;
+}
+.federalSelection strong{font-size:11px}
+.federalSelection span{color:#86a2b4;font-size:9px;line-height:1.4}
+.agencyDirectoryPane{
+ display:flex;flex-direction:column;
+ overflow:hidden;
+ padding:13px 10px 10px 13px;
+}
+.agencyDirectoryHead{padding-right:3px}
+.agencyCount{font-size:9px;color:#6f8fa3}
+.agencySearchLabel{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
+.agencySearch{
+ width:calc(100% - 3px);margin-top:10px;padding:9px 11px;border-radius:11px;
+ border:1px solid rgba(151,202,219,.18);background:rgba(3,10,20,.64);color:#f1f8fb;outline:none;
+ font-size:10px;
+}
+.agencySearch:focus{border-color:rgba(139,226,232,.44);box-shadow:0 0 0 2px rgba(139,226,232,.07)}
+.agencySearch::placeholder{color:#607b8d}
+.agencyTypeTabs{display:flex;gap:5px;margin:8px 3px 7px 0;overflow-x:auto;flex:0 0 auto}
+.agencyTypeTabs button{white-space:nowrap;padding:6px 9px}
+.agencyDirectoryList{
+ flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;
+ padding:2px 5px 8px 0;scrollbar-width:thin;scrollbar-color:#29465a transparent;
+}
+.agencyCard{
+ width:100%;display:grid;grid-template-columns:52px minmax(0,1fr) auto;align-items:center;gap:10px;
+ min-height:66px;margin:0 0 6px;padding:7px 8px;border-radius:13px;text-align:left;
+ border:1px solid rgba(146,196,215,.10);background:rgba(3,10,20,.42);color:inherit;
+ transition:transform .15s ease,border-color .15s ease,background .15s ease;
+}
+.agencyCard:hover,.agencyCard:focus-visible{
+ transform:translateY(-1px);border-color:rgba(139,226,232,.30);background:rgba(19,48,66,.42);outline:none
+}
+.agencyLogoWrap{
+ width:48px;height:48px;border-radius:12px;display:grid;place-items:center;padding:5px;
+ background:rgba(245,249,250,.96);overflow:hidden;border:1px solid rgba(255,255,255,.15)
+}
+.agencyLogo{max-width:100%;max-height:100%;object-fit:contain}
+.agencyMonogram{font-size:12px;font-weight:900;letter-spacing:.04em;color:#173546}
+.agencyCardText{min-width:0}
+.agencyCardName{display:block;font-size:10px;font-weight:750;line-height:1.25;color:#e7f4f8}
+.agencyCardParent{display:block;margin-top:3px;color:#6f8fa3;font-size:8px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.agencyCardAmount{text-align:right;white-space:nowrap}
+.agencyCardAmount strong{display:block;color:#d9f6f5;font-size:10px}
+.agencyCardAmount span{display:block;color:#5f7e91;font-size:7px;text-transform:uppercase;letter-spacing:.09em;margin-top:2px}
+.agencyLoading,.agencyEmpty{padding:28px 12px;text-align:center;color:#718ea0;font-size:10px}
+.agencyModal{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:22px}
+.agencyModal[hidden]{display:none}
+.agencyModalBackdrop{position:absolute;inset:0;background:rgba(0,4,11,.72);backdrop-filter:blur(7px)}
+.agencyModalPanel{
+ position:relative;width:min(760px,96vw);max-height:min(760px,88vh);overflow:auto;border-radius:20px;
+ background:linear-gradient(145deg,#0d1d31,#07101f);border:1px solid rgba(139,226,232,.22);
+ box-shadow:0 30px 90px rgba(0,0,0,.55);padding:22px;
+}
+.agencyModalClose{
+ position:absolute;right:12px;top:12px;width:32px;height:32px;border-radius:50%;
+ border:1px solid rgba(139,226,232,.19);background:rgba(4,10,20,.7);color:#b9d0dc;font-size:20px;line-height:1;
+}
+.agencyModalIdentity{display:grid;grid-template-columns:82px minmax(0,1fr);gap:16px;align-items:center;padding-right:38px}
+.agencyModalLogo{width:82px;height:82px;border-radius:17px;background:#f7fafb;padding:8px;display:grid;place-items:center;overflow:hidden}
+.agencyModalLogo img{max-width:100%;max-height:100%;object-fit:contain}
+.agencyModalIdentity h2{margin:3px 0 5px;font-size:22px;line-height:1.08}
+.agencyModalIdentity p{margin:0;color:#89a7b7;font-size:10px}
+.agencyModalMetrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:18px}
+.agencyMetric{padding:12px;border-radius:13px;background:rgba(1,8,16,.43);border:1px solid rgba(139,226,232,.10)}
+.agencyMetric span{display:block;color:#708da0;font-size:8px;text-transform:uppercase;letter-spacing:.1em}
+.agencyMetric strong{display:block;margin-top:5px;font-size:15px}
+.agencySubtierSection{margin-top:18px}
+.agencySubtierSection h3{font-size:11px;margin:0 0 8px}
+.agencySubtierList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.agencySubtierItem{padding:8px 9px;border-radius:9px;background:rgba(8,20,35,.55);color:#a7bdc9;font-size:9px}
+.agencySourceNote{margin:16px 0 0;color:#607f91;font-size:8px;line-height:1.5}
+@media(max-width:980px){
+ .federalSpendingApp{height:auto;min-height:calc(100dvh - 90px)}
+ .federalSpendingSplit{grid-template-columns:1fr;grid-template-rows:minmax(520px,62vh) minmax(500px,70vh)}
+ .agencyDirectoryPane{min-height:500px}
+}
+@media(max-width:650px){
+ .federalSpendingApp{padding:8px}
+ .federalSpendingHeader{align-items:flex-start;flex-direction:column}
+ .federalControls{width:100%}
+ .federalControls label{flex:1}
+ .federalControls select{min-width:0;width:100%}
+ .federalSpendingSplit{grid-template-rows:minmax(470px,58vh) minmax(500px,70vh)}
+ .agencyModalMetrics{grid-template-columns:1fr}
+ .agencySubtierList{grid-template-columns:1fr}
+}

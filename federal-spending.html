@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1">
+ <meta name="theme-color" content="#050814">
+ <title>POLITICS · Federal Spending</title>
+ <link rel="stylesheet" href="assets/css/unified-nav.css?v=20261130fs1">
+ <link rel="stylesheet" href="assets/css/federal-spending.css?v=20261130fs1">
+</head>
+<body data-view="federal-spending">
+<header class="unifiedTopNav">
+ <a class="unifiedBrand" href="index.html#map"><span class="unifiedBrandMark" aria-hidden="true"></span><span>POLITICS</span></a>
+ <nav class="unifiedTabs" aria-label="POLITICS sections">
+  <a href="index.html#map">County Atlas</a>
+  <a href="congressional.html">Congressional Atlas</a>
+  <a href="records.html">Congressional Records</a>
+  <a href="federal-spending.html" aria-current="page">Federal Spending</a>
+  <a href="foreign-influence.html">Foreign Influence</a>
+  <a href="foreign-agents.html">Foreign Agents</a>
+  <a href="issues.html">Issue Stances</a>
+ </nav>
+ <div class="unifiedNavSpacer" aria-hidden="true"></div>
+</header>
+
+<main class="federalSpendingApp">
+ <section class="federalSpendingHeader" aria-labelledby="federalSpendingTitle">
+  <div>
+   <p class="federalEyebrow">FY2024 → present</p>
+   <h1 id="federalSpendingTitle">Federal Spending</h1>
+   <p>Explore federal award obligations by place of performance and by awarding agency.</p>
+  </div>
+  <div class="federalControls" aria-label="Federal spending filters">
+   <label>Period
+    <select id="fiscalYear">
+     <option value="all">2024–Present</option>
+     <option value="2024">FY2024</option>
+     <option value="2025">FY2025</option>
+     <option value="2026">FY2026</option>
+     <option value="2027">FY2027</option>
+    </select>
+   </label>
+   <label>Award type
+    <select id="awardType">
+     <option value="all">All awards</option>
+     <option value="contracts">Contracts</option>
+     <option value="grants">Grants</option>
+     <option value="direct_payments">Direct payments</option>
+     <option value="loans">Loans</option>
+     <option value="other">Other awards</option>
+    </select>
+   </label>
+  </div>
+ </section>
+
+ <section class="federalSpendingSplit">
+  <section class="federalMapPane glass" aria-labelledby="mapPaneTitle">
+   <div class="federalPaneBar">
+    <div>
+     <span class="paneKicker">Place of performance</span>
+     <h2 id="mapPaneTitle">Where federal awards go</h2>
+    </div>
+    <div class="mapActions">
+     <button id="federalBackBtn" type="button" hidden>← U.S. map</button>
+     <span id="federalMapMode" class="modePill">United States</span>
+    </div>
+   </div>
+   <div class="federalMapStatus" id="federalMapStatus" aria-live="polite">Loading federal spending…</div>
+   <div class="federalMapShell">
+    <svg id="federalMapSvg" role="img" aria-label="Federal spending map of United States states and counties"></svg>
+    <div id="federalMapTooltip" class="federalMapTooltip" hidden></div>
+   </div>
+   <div class="federalSelection" id="federalSelection">
+    <strong>United States</strong>
+    <span>Select a state, then a county, to inspect federal award obligations.</span>
+   </div>
+  </section>
+
+  <aside class="agencyDirectoryPane glass" aria-labelledby="agencyDirectoryTitle">
+   <div class="agencyDirectoryHead">
+    <div>
+     <span class="paneKicker">Awarding organizations</span>
+     <h2 id="agencyDirectoryTitle">Federal agencies</h2>
+    </div>
+    <span id="agencyCount" class="agencyCount"></span>
+   </div>
+   <label class="agencySearchLabel" for="agencySearch">Search agencies and sub-agencies</label>
+   <input id="agencySearch" class="agencySearch" type="search" autocomplete="off" placeholder="Search FEMA, National Parks, IRS…">
+   <div class="agencyTypeTabs" role="group" aria-label="Agency directory type">
+    <button type="button" class="active" data-agency-filter="all">All</button>
+    <button type="button" data-agency-filter="agency">Departments & agencies</button>
+    <button type="button" data-agency-filter="subagency">Sub-agencies</button>
+   </div>
+   <div id="agencyDirectory" class="agencyDirectoryList" aria-live="polite">
+    <div class="agencyLoading">Loading federal agencies…</div>
+   </div>
+  </aside>
+ </section>
+</main>
+
+<div id="agencyModal" class="agencyModal" hidden>
+ <div class="agencyModalBackdrop" data-close-modal></div>
+ <section class="agencyModalPanel" role="dialog" aria-modal="true" aria-labelledby="agencyModalTitle">
+  <button class="agencyModalClose" type="button" data-close-modal aria-label="Close agency details">×</button>
+  <div id="agencyModalBody"></div>
+ </section>
+</div>
+
+<script src="assets/vendor/d3.min.js"></script>
+<script src="assets/vendor/topojson-client.min.js"></script>
+<script src="assets/vendor/us-atlas-counties-albers-10m.js"></script>
+<script src="assets/js/states.js"></script>
+<script src="assets/js/federal-spending.js?v=20261130fs1"></script>
+</body>
+</html>
