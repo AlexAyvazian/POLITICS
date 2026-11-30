@@ -237,3 +237,42 @@ button{cursor:pointer}
  .detailAwardRow{grid-template-columns:1fr}
  .detailAwardAmount{margin-top:4px}
 }
+
+.federalIntelligence{margin:14px 16px 28px;padding:16px;border:1px solid rgba(139,226,232,.14);border-radius:20px;background:linear-gradient(145deg,rgba(10,22,39,.9),rgba(5,12,24,.96));box-shadow:0 22px 70px rgba(0,0,0,.25)}
+.federalIntelligenceHead{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin-bottom:13px}
+.federalIntelligenceHead h2{margin:3px 0 0;font-size:20px;letter-spacing:-.02em}
+.federalIntelTabs{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.federalIntelTabs button{border:1px solid rgba(139,226,232,.15);background:rgba(4,12,23,.58);color:#8da8b8;border-radius:999px;padding:7px 10px;font-size:9px}
+.federalIntelTabs button.active,.federalIntelTabs button:hover{color:#f2fcff;border-color:rgba(139,226,232,.42);background:rgba(53,132,150,.16)}
+.federalIntelPanel[hidden]{display:none}.federalIntelPanel{min-height:210px}
+.nationalMetricGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:10px}
+.nationalMetric,.intelCard{border:1px solid rgba(139,226,232,.09);background:rgba(3,10,20,.42);border-radius:14px;padding:13px}
+.nationalMetric span{display:block;color:#718fa0;font-size:8px;text-transform:uppercase;letter-spacing:.09em}
+.nationalMetric strong{display:block;margin-top:6px;font-size:20px;color:#edfafa}
+.nationalMetric small{display:block;margin-top:5px;color:#607d8d;font-size:8px;line-height:1.35}
+.intelTwoCol{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.intelCard h3{margin:0 0 8px;font-size:11px;color:#dceef2}
+.intelExplainer{margin:0 0 10px;color:#7895a5;font-size:9px;line-height:1.5}
+.intelStatus{color:#8aa4b2;font-size:9px;line-height:1.55}
+.intelStatus strong{color:#e9f7f8;font-size:17px}
+.intelBars{display:flex;flex-direction:column;gap:8px}
+.intelBarRow{min-width:0}
+.intelBarLabel{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.intelBarLabel span{min-width:0;color:#a9c0cb;font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.intelBarLabel strong{color:#edf9fa;font-size:9px;white-space:nowrap}
+.intelBarTrack{height:5px;margin-top:4px;border-radius:99px;background:rgba(132,168,184,.09);overflow:hidden}
+.intelBarTrack i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,rgba(85,177,194,.55),rgba(139,226,232,.9))}
+.intelBarRow small{display:block;margin-top:3px;color:#5f7c8d;font-size:7px}
+.recipientDirectoryControls{display:grid;grid-template-columns:minmax(180px,.7fr) minmax(260px,1.3fr) auto;gap:8px;align-items:end;margin-bottom:10px}
+.recipientDirectoryControls label{color:#7894a4;font-size:8px;text-transform:uppercase;letter-spacing:.08em}
+.recipientDirectoryControls input,.recipientDirectoryControls select{display:block;width:100%;margin-top:5px;border:1px solid rgba(139,226,232,.15);background:#071321;color:#eaf7fa;border-radius:9px;padding:9px 10px;font-size:10px}
+.recipientDirectoryControls button,.intelMore{border:1px solid rgba(139,226,232,.25);background:rgba(22,70,85,.36);color:#e7f8f9;border-radius:9px;padding:9px 12px;font-size:9px}
+.recipientDirectoryResults,.samOpportunityResults{display:flex;flex-direction:column;gap:6px}
+.recipientDirectoryRow,.samOpportunityRow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 11px;border:1px solid rgba(139,226,232,.08);border-radius:10px;background:rgba(3,10,19,.34);text-decoration:none;color:inherit}
+.recipientDirectoryRow:hover,.samOpportunityRow:hover{border-color:rgba(139,226,232,.25);background:rgba(17,43,58,.42)}
+.recipientDirectoryRow span,.samOpportunityRow div{min-width:0}.recipientDirectoryRow strong,.samOpportunityRow strong{display:block;color:#e7f4f7;font-size:9.5px}
+.recipientDirectoryRow small,.samOpportunityRow span,.samOpportunityRow small{display:block;margin-top:3px;color:#7190a2;font-size:8px;line-height:1.35}
+.recipientDirectoryRow b,.samOpportunityRow b{color:#dff7f6;font-size:9px;white-space:nowrap}
+.intelMore{display:block;margin:10px auto 0}
+@media(max-width:900px){.nationalMetricGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.federalIntelligenceHead{align-items:flex-start;flex-direction:column}.federalIntelTabs{justify-content:flex-start}.recipientDirectoryControls{grid-template-columns:1fr}}
+@media(max-width:640px){.federalIntelligence{margin:10px 8px 20px;padding:11px}.intelTwoCol{grid-template-columns:1fr}.nationalMetricGrid{grid-template-columns:1fr 1fr}.nationalMetric strong{font-size:16px}}

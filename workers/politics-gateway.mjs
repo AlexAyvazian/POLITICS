@@ -1190,6 +1190,50 @@ async function fetchVoteristPublic(u,request,ctx,fetcher){
 
 const US_STATE_ABBRS_FIPS=new Set('01 02 04 05 06 08 09 10 11 12 13 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 44 45 46 47 48 49 50 51 53 54 55 56'.split(' '));
 
+async function fetchSamOpportunities(u,request,ctx,fetcher){
+ const q=String(u.searchParams.get('q')||'').trim();
+ if(q.length>70||!/^[\p{L}\p{N}\s,.'()&\-\/]*$/u.test(q))return json({error:'Invalid SAM.gov search'},400);
+ const requested=Number(u.searchParams.get('limit')||25);
+ const limit=Number.isInteger(requested)&&requested>=1&&requested<=50?requested:25;
+ const upstreamUrl=new URL('https://sam.gov/api/prod/sgs/v1/search/');
+ for(const [k,v] of Object.entries({index:'opp',q,qMode:'ALL',page:0,sort:'-modifiedDate',mode:'search',is_active:'true',size:limit}))upstreamUrl.searchParams.set(k,String(v));
+ let upstream;
+ try{
+  upstream=await fetcher(upstreamUrl.toString(),{headers:{Accept:'application/hal+json','User-Agent':'POLITICS federal spending research','Referer':'https://sam.gov/search/'}});
+ }catch{return json({error:'SAM.gov opportunities service unreachable'},502);}
+ if(!upstream.ok)return json({error:'SAM.gov opportunities HTTP '+upstream.status},502);
+ let raw;
+ try{const text=await upstream.text();if(text.length>1800000)throw Error('oversized');raw=JSON.parse(text);}
+ catch{return json({error:'Invalid SAM.gov opportunities response'},502);}
+ const rows=raw?._embedded?.results||raw?.results||[];
+ const cleanRows=Array.isArray(rows)?rows.slice(0,limit).map(item=>{
+  const noticeId=String(item?.noticeId||item?._id||item?.id||'').replace(/[^a-zA-Z0-9-]/g,'').slice(0,80);
+  const hierarchy=Array.isArray(item?.organizationHierarchy)?item.organizationHierarchy:[];
+  const organization=hierarchy.map(x=>String(x?.name||'').trim()).filter(Boolean).slice(0,6).join(' → ').slice(0,500);
+  const dates=item?.dates||{};
+  const place=item?.placeOfPerformance||null;
+  const code=item?.naics||item?.naicsCode||null;
+  return {
+   noticeId,
+   title:String(item?.title||'Untitled procurement notice').slice(0,300),
+   solicitationNumber:String(item?.solicitationNumber||'').slice(0,120),
+   organization,
+   modifiedDate:String(dates.modifiedDate||item?.modifiedDate||'').slice(0,40),
+   publishDate:String(dates.publishDate||item?.publishDate||'').slice(0,40),
+   responseDate:String(dates.responseDateActual||dates.responseDate||item?.responseDate||'').slice(0,40),
+   naics:code?String(code).slice(0,30):null,
+   setAside:item?.setAside?String(item.setAside).slice(0,160):null,
+   placeOfPerformance:place&&typeof place==='object'?{
+    city:String(place?.city?.name||place?.city||'').slice(0,100),
+    state:String(place?.state?.code||place?.state||'').slice(0,30),
+    zip:String(place?.zip||'').slice(0,20)
+   }:null,
+   url:noticeId?'https://sam.gov/opp/'+noticeId+'/view':'https://sam.gov/opportunities'
+  };
+ }).filter(x=>x.noticeId||x.title):[];
+ return json({source:'SAM.gov Contract Opportunities',retrievedAt:new Date().toISOString(),query:q,total:Number(raw?.page?.totalElements||raw?.totalElements||cleanRows.length),data:cleanRows},200,900);
+}
+
 async function handleCore(request,env,ctx={},fetcher=fetch){
  const u=new URL(request.url),path=u.pathname.replace(/\/+$/,'');
  if(request.method==='OPTIONS')return new Response(null,{status:204,headers:CORS});
@@ -1198,6 +1242,7 @@ async function handleCore(request,env,ctx={},fetcher=fetch){
  if(path==='/api/county-snapshot')return getSnapshot(env);
  if(path==='/api/district-geometry')return fetchDistrictGeometry(u,request,ctx,fetcher);
  if(path==='/api/voterist')return fetchVoteristPublic(u,request,ctx,fetcher);
+ if(path==='/api/sam-opportunities')return fetchSamOpportunities(u,request,ctx,fetcher);
  if(path==='/api/catalog')return json({providers:[...Object.entries(CATALOG).map(([id,[binding,category,description]])=>({id,category,description,configured:!!key(env,binding),access:'cloudflare-variable'})),...Object.entries(KEYLESS_SOURCES).map(([id,[category,description]])=>({id,category,description,configured:true,access:'keyless-public'})),...Object.entries(ACCESS_REQUIRED).map(([id,[category,description,keyName,userName]])=>({id,category,description,configured:!!key(env,keyName)&&!!key(env,userName),access:'requires-provider-credentials'}))]},200,600);
  const id=path.startsWith('/api/')?path.slice(5):'';
  if(!Object.hasOwn(CATALOG,id)&&!Object.hasOwn(KEYLESS_SOURCES,id)&&!Object.hasOwn(ACCESS_REQUIRED,id))return json({error:'Unknown endpoint'},404);

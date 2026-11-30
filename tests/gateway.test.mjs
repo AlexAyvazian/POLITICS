@@ -171,3 +171,32 @@ test('USAspending county geography preserves all 254 Texas counties',async()=>{
  const body=await res.json();
  assert.equal(body.data.results.length,254);
 });
+
+
+test('SAM opportunities gateway uses the public SAM search backend and sanitizes results',async()=>{
+ const seen=[];
+ const fetcher=async(url,options)=>{
+  seen.push({url:new URL(url),options});
+  return new Response(JSON.stringify({
+   page:{totalElements:1},
+   _embedded:{results:[{
+    noticeId:'abc123',
+    title:'Software support',
+    solicitationNumber:'TEST-001',
+    organizationHierarchy:[{name:'DEPT OF TEST'},{name:'TEST AGENCY'}],
+    dates:{modifiedDate:'2026-11-29T12:00:00Z',responseDate:'2026-12-15T12:00:00Z'}
+   }]}
+  }),{status:200,headers:{'Content-Type':'application/hal+json'}});
+ };
+ const res=await handle(req('/api/sam-opportunities?q=software&limit=10'),{}, {},fetcher);
+ assert.equal(res.status,200);
+ assert.equal(seen.length,1);
+ assert.equal(seen[0].url.hostname,'sam.gov');
+ assert.equal(seen[0].url.searchParams.get('index'),'opp');
+ assert.equal(seen[0].url.searchParams.get('q'),'software');
+ assert.equal(seen[0].options.headers.Accept,'application/hal+json');
+ const body=await res.json();
+ assert.equal(body.data[0].noticeId,'abc123');
+ assert.equal(body.data[0].organization,'DEPT OF TEST → TEST AGENCY');
+ assert.equal(body.data[0].url,'https://sam.gov/opp/abc123/view');
+});
