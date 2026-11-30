@@ -31,9 +31,12 @@ test('Issue Stances uses the requested two hallway scopes and door labels',()=>{
  assert.doesNotMatch(js,/Candidate for State (?:House|Senate)/);
 });
 
-test('Issue Stances lobby uses the current patriotic wallpaper and circular portal selectors',()=>{
+test('Issue Stances lobby uses the requested American Eagle patriotic wallpaper and circular portal selectors',()=>{
  const css=read('assets/css/issue-stances.css');
- assert.match(css,/23 - Capitol and Windswept American Flag\.png/);
+ const lobbyImage='wallpaper/American-Eagle-Flag-Patriotic-4th-png-Graphics-113400236-1.jpeg';
+ assert.ok(existsSync(new URL('../'+lobbyImage,import.meta.url)),'Lobby wallpaper asset must exist');
+ assert.match(css,/American-Eagle-Flag-Patriotic-4th-png-Graphics-113400236-1\.jpeg/);
+ assert.doesNotMatch(css,/23 - Capitol and Windswept American Flag\.png/);
  assert.match(css,/\.issueDoor\{[\s\S]*aspect-ratio:1[\s\S]*border-radius:50%/);
  assert.match(css,/@keyframes portalShimmer/);
  assert.match(css,/@keyframes portalGlow/);
