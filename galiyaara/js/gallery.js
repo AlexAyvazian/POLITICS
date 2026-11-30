@@ -511,13 +511,6 @@ function nebulaCloudTex(seed, colors, lowPower = false) {
       g.restore();
     }
     g.globalCompositeOperation = 'source-over';
-    const dust = lowPower ? 180 : 420;
-    for (let i = 0; i < dust; i++) {
-      const a = .22 + rand() * .55;
-      g.fillStyle = rand() > .8 ? `rgba(255,230,210,${a})` : `rgba(210,225,255,${a})`;
-      const size = .45 + rand() * 1.5;
-      g.fillRect(rand() * w, rand() * h, size, size);
-    }
   });
 }
 
@@ -563,9 +556,46 @@ function spiralGalaxyTex(seed, lowPower = false, warm = false) {
   });
 }
 
+function buildDeepSpaceStarfield(lowPower = false) {
+  const rand = seededRandom(1742);
+  const count = lowPower ? 520 : 1200;
+  const positions = new Float32Array(count * 3);
+  const colors = new Float32Array(count * 3);
+  const color = new THREE.Color();
+  for (let i = 0; i < count; i++) {
+    const i3 = i * 3;
+    positions[i3] = (rand() - .5) * 17;
+    positions[i3 + 1] = (rand() - .5) * 11;
+    positions[i3 + 2] = 1 + rand() * 14;
+    const warm = rand() > .84;
+    if (warm) color.setRGB(.95 + rand() * .05, .72 + rand() * .20, .56 + rand() * .22);
+    else color.setRGB(.62 + rand() * .33, .72 + rand() * .25, .90 + rand() * .10);
+    colors[i3] = color.r;
+    colors[i3 + 1] = color.g;
+    colors[i3 + 2] = color.b;
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  const material = new THREE.PointsMaterial({
+    size: lowPower ? .045 : .038,
+    vertexColors: true,
+    transparent: true,
+    opacity: .72,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    fog: false,
+    toneMapped: false,
+  });
+  const points = new THREE.Points(geometry, material);
+  points.name = 'Deep-space starfield';
+  return points;
+}
+
 function buildEntranceWindowDeepSpace(lowPower = false, reduced = false) {
   const group = new THREE.Group();
   group.name = 'Entrance-window galaxies and nebulae';
+  group.add(buildDeepSpaceStarfield(lowPower));
 
   const nebulaSpecs = [
     {seed:511, colors:['rgba(67,104,255,ALPHA)','rgba(140,77,255,ALPHA)','rgba(61,207,224,ALPHA)'], x:-1.7, y:.35, z:3, sx:18, sy:12, opacity:.72, rotation:-.18},
@@ -576,7 +606,7 @@ function buildEntranceWindowDeepSpace(lowPower = false, reduced = false) {
     const material = new THREE.SpriteMaterial({
       map:nebulaCloudTex(spec.seed, spec.colors, lowPower),
       transparent:true, opacity:spec.opacity, blending:THREE.AdditiveBlending,
-      depthWrite:false, fog:false, toneMapped:false, rotation:spec.rotation
+      depthWrite:false, fog:false, toneMapped:false, alphaTest:.002, rotation:spec.rotation
     });
     const sprite = new THREE.Sprite(material);
     sprite.name = `Nebula ${index + 1}`;
@@ -596,7 +626,7 @@ function buildEntranceWindowDeepSpace(lowPower = false, reduced = false) {
     const material = new THREE.SpriteMaterial({
       map:spiralGalaxyTex(spec.seed, lowPower, spec.warm),
       transparent:true, opacity:spec.opacity, blending:THREE.AdditiveBlending,
-      depthWrite:false, fog:false, toneMapped:false, rotation:spec.rotation
+      depthWrite:false, fog:false, toneMapped:false, alphaTest:.002, rotation:spec.rotation
     });
     const sprite = new THREE.Sprite(material);
     sprite.name = index === 0 ? 'Primary spiral galaxy' : `Distant galaxy ${index}`;
@@ -741,30 +771,42 @@ export function createGallery(canvas, photos, hooks = {}, options = {}) {
     wall.position.z = z;
     wall.rotation.y = rotationY;
     const windowWidth = 4.6, windowBottom = 0.95, windowTop = 6.1, wallHeight = 7.4;
+    const terminalMaskWidth = 42;
+    const terminalMaskHeight = 26;
+    const mullion = 0.075;
     const windowPanel = (width, height, x, y, material, depth = 0) => {
       const panel = new THREE.Mesh(new THREE.PlaneGeometry(width, height), material);
       panel.position.set(x, y, depth);
       wall.add(panel);
     };
-    const surround = new THREE.MeshStandardMaterial({ color: 0xa4adb5, roughness: 0.9, side: THREE.DoubleSide });
-    const pierWidth = HALF_W - windowWidth / 2;
+    const surround = new THREE.MeshStandardMaterial({
+      color: 0x26384b, roughness: .96, metalness: 0, side: THREE.DoubleSide
+    });
+    const windowFrame = new THREE.MeshStandardMaterial({
+      color: 0xd0d5d8, roughness: .72, metalness: .04,
+      emissive: 0x6d7378, emissiveIntensity: .12, side: THREE.DoubleSide
+    });
+    const maskBottom = wallHeight / 2 - terminalMaskHeight / 2;
+    const maskTop = wallHeight / 2 + terminalMaskHeight / 2;
+    const sideWidth = (terminalMaskWidth - windowWidth) / 2;
     for (const side of [-1, 1]) {
-      windowPanel(pierWidth, wallHeight, side * (HALF_W - pierWidth / 2), wallHeight / 2, surround);
+      windowPanel(sideWidth, terminalMaskHeight,
+        side * (windowWidth / 2 + sideWidth / 2), wallHeight / 2, surround);
     }
-    windowPanel(windowWidth, windowBottom, 0, windowBottom / 2, surround);
-    windowPanel(windowWidth, wallHeight - windowTop, 0, (wallHeight + windowTop) / 2, surround);
+    windowPanel(windowWidth, windowBottom - maskBottom, 0, (windowBottom + maskBottom) / 2, surround);
+    windowPanel(windowWidth, maskTop - windowTop, 0, (maskTop + windowTop) / 2, surround);
     const glazing = new THREE.MeshBasicMaterial({
-      color: 0x244a73, opacity: 0.11, transparent: true, depthWrite: false,
+      color: 0x294866, opacity: 0.035, transparent: true, depthWrite: false,
       toneMapped: false, side: THREE.DoubleSide,
     });
     const windowHeight = windowTop - windowBottom;
     const windowY = (windowTop + windowBottom) / 2;
     windowPanel(windowWidth, windowHeight, 0, windowY, glazing);
     for (const x of [-windowWidth / 2, 0, windowWidth / 2]) {
-      windowPanel(0.14, windowHeight + 0.16, x, windowY, stone, 0.03);
+      windowPanel(mullion, windowHeight + mullion, x, windowY, windowFrame, 0.03);
     }
     for (const y of [windowBottom, windowY, windowTop]) {
-      windowPanel(windowWidth + 0.14, 0.14, 0, y, stone, 0.03);
+      windowPanel(windowWidth + mullion, mullion, 0, y, windowFrame, 0.03);
     }
     scene.add(wall);
     return wall;

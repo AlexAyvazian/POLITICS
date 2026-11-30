@@ -68,3 +68,14 @@ test('Issue Stances renders a second terminal window with galaxies and nebulae o
  assert.match(corridor,/deepSpace\.group\.position\.set\(0, 3\.55, FRONT_WINDOW_Z \+ 16\)/);
  assert.match(corridor,/deepSpace\.update\(time \* 0\.001\)/);
 });
+
+
+test('galaxy terminal window hides sprite edges and space cannot leak around the frame',()=>{
+ const corridor=read('galiyaara/js/gallery.js');
+ const nebula=corridor.slice(corridor.indexOf('function nebulaCloudTex'),corridor.indexOf('function spiralGalaxyTex'));
+ assert.doesNotMatch(nebula,/const dust =|fillRect\(rand\(\) \* w, rand\(\) \* h/,'nebula sprites must not contain full-canvas star dust that reveals their rectangular bounds');
+ assert.match(corridor,/function buildDeepSpaceStarfield/,'deep-space stars should be geometry, not a rectangular sprite texture');
+ assert.match(corridor,/const terminalMaskWidth = 42/,'terminal wall must mask space outside the actual window opening');
+ assert.match(corridor,/const mullion = 0\.075/,'window mullions should be thin enough not to dominate the view');
+ assert.match(corridor,/const windowFrame = new THREE\.MeshStandardMaterial/,'window frame uses its own softer material instead of glowing corridor stone');
+});
