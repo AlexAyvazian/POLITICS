@@ -167,6 +167,9 @@ async function postUSA(endpoint,payload,signal){
 function baseFilters(extra={}){
  return {...extra,time_period:[spendingPeriod()],award_type_codes:AWARD_CODES[awardType()]||AWARD_CODES.all};
 }
+function privateBusinessFilters(extra={}){
+ return {...extra,time_period:[spendingPeriod()],recipient_type_names:["category_business","sole_proprietorship"],award_type_codes:AWARD_CODES[awardType()]||AWARD_CODES.all};
+}
 function privateContractorFilters(extra={}){
  return {...extra,time_period:[spendingPeriod()],recipient_type_names:["category_business","sole_proprietorship"],award_type_codes:PRIVATE_CONTRACT_AWARD_CODES};
 }
@@ -400,7 +403,7 @@ async function loadPrivateContractors(signal){
   const rows=[];
   for(let page=1;page<=5;page++){
    const data=await postUSA(USA_SPENDING_RECIPIENT_ENDPOINT,{
-    filters:privateContractorFilters(),
+    filters:privateBusinessFilters(),
     limit:100,page,spending_level:'transactions'
    },signal);
    rows.push(...(data.results||[]));
@@ -454,7 +457,7 @@ function renderContractorDirectory(){
   const text=document.createElement('span');text.className='agencyCardText';
   const ident=row.uei?'UEI '+row.uei:(row.code?'DUNS '+row.code:'Private business recipient');
   text.innerHTML='<span class="agencyCardName">'+esc(row.name)+'</span><span class="agencyCardParent">'+esc(ident)+'</span>';
-  const amt=document.createElement('span');amt.className='agencyCardAmount';amt.innerHTML='<strong>'+esc(formatMoney(row.amount))+'</strong><span>contract obligations</span>';
+  const amt=document.createElement('span');amt.className='agencyCardAmount';amt.innerHTML='<strong>'+esc(formatMoney(row.amount))+'</strong><span>business obligations</span>';
   btn.append(mark,text,amt);btn.addEventListener('click',()=>openContractorModal(row));frag.append(btn);
  }
  root.append(frag);
@@ -495,7 +498,7 @@ async function loadTopRecipients(extraFilters,signal){
 }
 async function loadTopPrivateContractors(extraFilters,signal){
  const data=await postUSA(USA_SPENDING_RECIPIENT_ENDPOINT,{
-  filters:privateContractorFilters(extraFilters),limit:15,page:1,spending_level:'transactions'
+  filters:privateBusinessFilters(extraFilters),limit:15,page:1,spending_level:'transactions'
  },signal);
  return normalizeContractorRows(data.results).slice(0,8);
 }
@@ -574,12 +577,13 @@ async function loadLocationDetails(fips,signal){
 }
 async function loadContractorDetails(row,signal){
  const exact=row.recipient_id?{recipient_id:row.recipient_id}:{recipient_search_text:[row.name]};
- const [awardCounts,topAgencies,largestAwards]=await Promise.all([
-  loadContractorAwardCounts(exact,signal),
-  loadContractorAgencies(exact,signal),
+ const [awardCounts,topAgencies,largestAwards,largestContractAwards]=await Promise.all([
+  loadAwardCounts(exact,signal),
+  loadTopAgencies(exact,signal),
+  loadLargestAwards(exact,signal),
   loadContractorAwards(exact,signal)
  ]);
- return {awardCounts,topAgencies,largestAwards};
+ return {awardCounts,topAgencies,largestAwards,largestContractAwards};
 }
 function totalAwardCount(counts){
  return ['contracts','idvs','grants','direct_payments','loans','other'].reduce((sum,key)=>sum+(Number(counts?.[key])||0),0);
@@ -613,7 +617,7 @@ function renderAgencyDetails(row,details,children){
   '<section class="detailSection"><h3>Award mix</h3>'+renderAwardCounts(counts)+'</section>'+
   '<div class="detailTwoCol"><section class="detailSection"><h3>Top recipients</h3>'+renderMoneyList(details.topRecipients)+'</section>'+
   '<section class="detailSection"><h3>Where the money goes</h3>'+renderMoneyList(details.topStates,'display_name','aggregated_amount')+'</section></div>'+
-  '<section class="detailSection contractorDetailSection"><h3>Private companies & contractors</h3><p class="detailSectionNote">Business recipients receiving contract or IDV obligations in this period.</p>'+renderMoneyList(details.topPrivateContractors)+'</section>'+
+  '<section class="detailSection contractorDetailSection"><h3>Private companies & contractors</h3><p class="detailSectionNote">USAspending business recipients under the selected award filter. Select Contracts above to isolate federal contractors.</p>'+renderMoneyList(details.topPrivateContractors)+'</section>'+
   '<section class="detailSection"><h3>Largest awards</h3>'+renderAwardTable(details.largestAwards)+'</section>'+
   childHtml+
   '<p class="agencySourceNote">Live source: USAspending.gov. Amounts shown here are federal award obligations for the selected period and award filter; they are not the same as cash outlays or the agency\'s total budget. Recipient, award-count, geography and award-detail sections are queried from USAspending when this panel opens.</p>';
@@ -628,7 +632,7 @@ function renderLocationDetails(fips,details){
   '<section class="detailSection"><h3>Award mix</h3>'+renderAwardCounts(counts)+'</section>'+
   '<div class="detailTwoCol"><section class="detailSection"><h3>Top awarding agencies</h3>'+renderMoneyList(details.topAgencies)+'</section>'+
   '<section class="detailSection"><h3>Top recipients</h3>'+renderMoneyList(details.topRecipients)+'</section></div>'+
-  '<section class="detailSection contractorDetailSection"><h3>Private companies & contractors</h3><p class="detailSectionNote">Business recipients with federal contract or IDV work reported in this county.</p>'+renderMoneyList(details.topPrivateContractors)+'</section>'+
+  '<section class="detailSection contractorDetailSection"><h3>Private companies & contractors</h3><p class="detailSectionNote">USAspending business recipients with spending reported in this county under the selected award filter.</p>'+renderMoneyList(details.topPrivateContractors)+'</section>'+
   '<section class="detailSection"><h3>Largest awards performed here</h3>'+renderAwardTable(details.largestAwards)+'</section>'+
   '<p class="agencySourceNote">Live source: USAspending.gov · place of performance. County figures reflect where the funded work or activity is reported as taking place, which can differ from a recipient\'s headquarters or mailing address.</p>';
 }
@@ -645,7 +649,7 @@ async function openContractorModal(row){
  const modal=$('agencyModal'),body=$('agencyModalBody'),{generation,signal}=beginModalLoad();
  body.innerHTML='<div class="agencyModalIdentity contractorModalIdentity"><div class="agencyModalLogo contractorModalMark"><span>'+esc(row.name.split(/\s+/).filter(Boolean).slice(0,2).map(x=>x[0]).join('').slice(0,2).toUpperCase()||'CO')+'</span></div><div>'+
   '<span class="paneKicker">Private company / federal contractor</span><h2 id="agencyModalTitle">'+esc(row.name)+'</h2><p>'+esc(row.uei?'UEI '+row.uei:(row.code?'DUNS '+row.code:'USAspending business recipient'))+'</p></div></div>'+
-  '<div class="agencyModalMetrics"><div class="agencyMetric"><span>Contract obligations</span><strong>'+esc(formatMoney(row.amount))+'</strong></div>'+
+  '<div class="agencyModalMetrics"><div class="agencyMetric"><span>Business obligations</span><strong>'+esc(formatMoney(row.amount))+'</strong></div>'+
   '<div class="agencyMetric"><span>Period</span><strong>'+esc(fiscalYear()==='all'?'FY2024–Present':'FY'+fiscalYear())+'</strong></div>'+
   '<div class="agencyMetric"><span>Recipient type</span><strong>Private business</strong></div></div>'+
   '<div id="agencyDetailData">'+modalLoading()+'</div>';
@@ -653,12 +657,14 @@ async function openContractorModal(row){
  try{
   const details=await loadContractorDetails(row,signal);
   if(generation!==detailGeneration||modal.hidden)return;
-  const counts=details.awardCounts||{},contractCount=(Number(counts.contracts)||0)+(Number(counts.idvs)||0);
+  const counts=details.awardCounts||{},awardCount=totalAwardCount(counts);
   $('agencyDetailData').innerHTML=
-   '<div class="detailSummaryLine"><span>'+contractCount.toLocaleString('en-US')+' contract / IDV awards</span><span>Business recipients only</span></div>'+
-   '<section class="detailSection"><h3>Federal agencies paying this contractor</h3>'+renderMoneyList(details.topAgencies)+'</section>'+
-   '<section class="detailSection"><h3>Largest contract awards</h3>'+renderAwardTable(details.largestAwards)+'</section>'+
-   '<p class="agencySourceNote">Live source: USAspending.gov. This view is restricted to recipients classified by USAspending as businesses or sole proprietorships and to federal contract / IDV award types.</p>';
+   '<div class="detailSummaryLine"><span>'+awardCount.toLocaleString('en-US')+' awards in the selected filter</span><span>Private business recipient</span></div>'+
+   '<section class="detailSection"><h3>Award mix</h3>'+renderAwardCounts(counts)+'</section>'+
+   '<section class="detailSection"><h3>Federal agencies paying this company</h3>'+renderMoneyList(details.topAgencies)+'</section>'+
+   '<section class="detailSection"><h3>Largest awards in selected filter</h3>'+renderAwardTable(details.largestAwards)+'</section>'+
+   '<section class="detailSection contractorDetailSection"><h3>Largest contract awards</h3><p class="detailSectionNote">Contracts and IDVs only, regardless of the award-type filter above.</p>'+renderAwardTable(details.largestContractAwards)+'</section>'+
+   '<p class="agencySourceNote">Live source: USAspending.gov. This recipient is included because USAspending classifies it as a business or sole proprietorship. The main totals follow the selected award filter; the final contract section is restricted to federal contracts and IDVs.</p>';
  }catch(e){
   if(e.name==='AbortError'||generation!==detailGeneration)return;
   $('agencyDetailData').innerHTML='<p class="detailError">Contractor spending data could not be loaded: '+esc(e.message)+'</p>';
