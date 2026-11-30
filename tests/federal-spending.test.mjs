@@ -135,3 +135,52 @@ test('contractor directory exposes company recipient identity and contract award
  assert.match(js,/loadContractorAwards/);
  assert.match(js,/Largest contract awards/);
 });
+
+
+test('Federal Spending intelligence adds the six requested expansion areas',()=>{
+ const html=read('federal-spending.html');
+ const js=read('assets/js/federal-spending-intelligence.js');
+ for(const label of ['National Overview','What Government Buys','Procurement & Competition','Recipient Directory','SAM.gov Opportunities']){
+  assert.ok(html.includes(label),'missing '+label);
+ }
+ for(const token of ['TREASURY_MTS_URL','spending_over_time','spending_by_category/naics/','spending_by_category/psc/','extent_competed_type_codes','RECIPIENT_TYPES','sam-opportunities']){
+  assert.ok(js.includes(token),'missing '+token);
+ }
+});
+
+test('Treasury outlays remain distinct from USAspending award obligations and outlays',()=>{
+ const html=read('federal-spending.html');
+ assert.match(html,/id="nationalTreasuryOutlays"/);
+ assert.match(html,/id="nationalAwardObligations"/);
+ assert.match(html,/id="nationalAwardOutlays"/);
+ assert.match(html,/id="nationalAwardCount"/);
+ const js=read('assets/js/federal-spending-intelligence.js');
+ assert.match(js,/current_month_gross_outly_amt/);
+ assert.match(js,/classification_desc==='Year-to-Date'/);
+});
+
+test('recipient directory supports named recipient classes and server-side search',()=>{
+ const js=read('assets/js/federal-spending-intelligence.js');
+ for(const value of ['business','nonprofit','higher_education','regional_and_state_government','local_government','indian_native_american_tribal_government','authorities_and_commissions','hospital','individuals']){
+  assert.ok(js.includes(value),'missing recipient type '+value);
+ }
+ assert.match(js,/recipient_search_text/);
+ assert.match(js,/loadRecipientDirectory/);
+});
+
+test('procurement intelligence includes competition groupings and SAM opportunity context',()=>{
+ const js=read('assets/js/federal-spending-intelligence.js');
+ for(const label of ['Competitive','Noncompetitive','Not available for competition']){
+  assert.ok(js.includes(label),'missing competition group '+label);
+ }
+ assert.match(js,/PRIVATE_CONTRACT_AWARD_CODES/);
+ assert.match(js,/loadSamOpportunities/);
+});
+
+test('gateway exposes a sanitized SAM opportunities endpoint',()=>{
+ const worker=read('workers/politics-gateway.mjs');
+ assert.match(worker,/\/api\/sam-opportunities/);
+ assert.match(worker,/index','opp'/);
+ assert.match(worker,/application\/hal\+json/);
+ assert.match(worker,/noticeId/);
+});
