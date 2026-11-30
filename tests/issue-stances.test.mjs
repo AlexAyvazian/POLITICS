@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
-import {filterCandidates,normalizeIssueSheet,safeImageUrl,normalizeDirectory} from '../assets/js/issue-stances-model.js';
+import {filterCandidates,normalizeIssueSheet,safeImageUrl,normalizeDirectory,attachIssueProfiles} from '../assets/js/issue-stances-model.js';
 import {handle} from '../workers/politics-gateway.mjs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 
@@ -205,4 +205,30 @@ test('Issue Stances wallpaper manifest uses the current numbered assets and no r
  ]){
   assert.equal(manifest.includes('wallpaper/'+retired),false,'Retired wallpaper must not remain in manifest: '+retired);
  }
+});
+
+
+test('current officeholders are matched to Voterist issue profiles across middle initials and office aliases',()=>{
+ const voterist=normalizeDirectory({candidates:[
+  {slug:'hakeem-jeffries-ny-2026-us-house',name:'Hakeem Jeffries',office:'U.S. Representative',state:'NY',published:true},
+  {slug:'other-person-ca-2026-us-house',name:'Other Person',office:'U.S. House',state:'CA'}
+ ]});
+ const [matched,explicit,wrongState]=attachIssueProfiles([
+  {slug:'j000294',name:'Hakeem S. Jeffries',office:'Representative',state:'NY'},
+  {slug:'x',name:'Already Matched',office:'Governor',state:'CA',issueSlug:'already-matched'},
+  {slug:'y',name:'Hakeem S. Jeffries',office:'Representative',state:'CA'}
+ ],voterist);
+ assert.equal(matched.issueSlug,'hakeem-jeffries-ny-2026-us-house');
+ assert.equal(explicit.issueSlug,'already-matched');
+ assert.equal(wrongState.issueSlug,undefined);
+});
+
+test('Issue Stances resolves missing issue slugs from the live Voterist directory before loading a stance sheet',()=>{
+ const js=read('assets/js/issue-stances.js');
+ assert.match(js,/voterist\('candidates'\)/);
+ assert.match(js,/attachIssueProfiles/);
+ assert.match(js,/resolveIssuePerson/);
+ const updater=read('scripts/update_issue_hallways.py');
+ assert.match(updater,/clean_name\(v\["name"\]\)\s*==\s*clean_name\(r\["name"\]\)/);
+ assert.match(updater,/canonical_issue_office/);
 });
