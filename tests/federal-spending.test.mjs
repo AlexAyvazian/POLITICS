@@ -106,3 +106,31 @@ test('FY2024+ filters include USAspending modern F001-F010 award codes',()=>{
   assert.ok(js.includes('"'+code+'"')||js.includes("'"+code+"'"),'missing '+code);
  }
 });
+
+
+test('private companies and contractors are a first-class Federal Spending directory',()=>{
+ const html=read('federal-spending.html');
+ const js=read('assets/js/federal-spending.js');
+ assert.match(html,/Private Companies & Contractors/);
+ for(const token of ['contractorRows','loadPrivateContractors','renderContractorDirectory','openContractorModal']){
+  assert.ok(js.includes(token),'missing '+token);
+ }
+ assert.match(js,/recipient_type_names:\s*\["category_business","sole_proprietorship"\]/);
+ assert.match(js,/PRIVATE_CONTRACT_AWARD_CODES/);
+});
+
+test('agency and county detail panels include dedicated private contractor data',()=>{
+ const js=read('assets/js/federal-spending.js');
+ for(const token of ['topPrivateContractors','loadTopPrivateContractors','Private companies & contractors']){
+  assert.ok(js.includes(token),'missing '+token);
+ }
+ assert.match(js,/award_type_codes:\s*PRIVATE_CONTRACT_AWARD_CODES/);
+});
+
+test('contractor directory exposes company recipient identity and contract awards',()=>{
+ const js=read('assets/js/federal-spending.js');
+ assert.match(js,/recipient_id/);
+ assert.match(js,/uei/);
+ assert.match(js,/loadContractorAwards/);
+ assert.match(js,/Largest contract awards/);
+});
