@@ -104,7 +104,7 @@ const NAME_LOGOS=Object.freeze({
 const sel={abbr:null,fips:null};
 let stateFeatures=[],countyFeatures=[],stateShapes=new Map(),byState=new Map();
 let stateTotals=new Map(),countyTotals=new Map(),agencyRows=[],agencyFilter='all';
-let width=0,height=0,loadGeneration=0;
+let width=0,height=0,loadGeneration=0,detailGeneration=0,modalAbort=null;
 
 function esc(v){return String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');}
 function formatMoney(v){
@@ -315,6 +315,7 @@ async function selectState(abbr){
 function selectCounty(fips){
  if(!/^\d{5}$/.test(fips)||fips.slice(0,2)!==sabbr[sel.abbr]?.fips)return;
  sel.fips=fips;renderState();
+ openLocationModal(fips);
 }
 function resetMap(){sel.abbr=null;sel.fips=null;countyTotals=new Map();renderUS();$('federalMapStatus').textContent=filterLabel();}
 
@@ -393,23 +394,182 @@ function renderAgencyDirectory(){
  }
  root.append(frag);
 }
-function openAgencyModal(row){
- const modal=$('agencyModal'),body=$('agencyModalBody');
- const children=row.type==='agency'?agencyRows.filter(x=>x.type==='subagency'&&(x.parentCode===row.code||x.parent===row.name)).slice(0,16):[];
- const childHtml=children.length?'<section class="agencySubtierSection"><h3>Active sub-agencies in this period</h3><div class="agencySubtierList">'+
+function agencyDetailFilter(row){
+ const agency={type:'awarding',tier:row.type==='subagency'?'subtier':'toptier',name:row.name};
+ if(row.type==='subagency'&&row.parent)agency.toptier_name=row.parent;
+ return {agencies:[agency]};
+}
+function countyDetailFilter(fips){
+ return {place_of_performance_locations:[{country:'USA',state:sel.abbr,county:fips.slice(2)}]};
+}
+function awardSearchGroups(){
+ const type=awardType();
+ if(type==='all')return AWARD_SEARCH_GROUPS;
+ if(type==='contracts')return AWARD_SEARCH_GROUPS.filter(x=>x.key==='contracts'||x.key==='idvs');
+ return AWARD_SEARCH_GROUPS.filter(x=>x.key===type);
+}
+function cleanRecipientRows(rows){
+ const ignored=new Set(['MULTIPLE RECIPIENTS','REDACTED DUE TO PII','REDACTED FOR PRIVACY','MULTIPLE AWARD RECIPIENTS']);
+ return (rows||[]).filter(x=>x?.name&&!ignored.has(String(x.name).trim().toUpperCase())&&Number.isFinite(Number(x.amount)));
+}
+async function loadAwardCounts(extraFilters,signal){
+ const data=await postUSA(USA_SPENDING_AWARD_COUNT_ENDPOINT,{filters:baseFilters(extraFilters),spending_level:'awards'},signal);
+ return data.results||{};
+}
+async function loadTopRecipients(extraFilters,signal){
+ const data=await postUSA(USA_SPENDING_RECIPIENT_ENDPOINT,{filters:baseFilters(extraFilters),limit:15,page:1,spending_level:'transactions'},signal);
+ return cleanRecipientRows(data.results).slice(0,8);
+}
+async function loadTopAgencies(extraFilters,signal){
+ const data=await postUSA(USA_SPENDING_AGENCY_ENDPOINT,{filters:baseFilters(extraFilters),limit:10,page:1,spending_level:'transactions'},signal);
+ return (data.results||[]).filter(x=>x?.name&&Number.isFinite(Number(x.amount))).slice(0,8);
+}
+async function loadTopStates(extraFilters,signal){
+ const data=await postUSA(USA_SPENDING_GEOGRAPHY_ENDPOINT,{scope:'place_of_performance',geo_layer:'state',spending_type:'obligation',filters:baseFilters(extraFilters)},signal);
+ return (data.results||[]).filter(x=>x?.display_name&&Number.isFinite(Number(x.aggregated_amount))).sort((a,b)=>Number(b.aggregated_amount)-Number(a.aggregated_amount)).slice(0,8);
+}
+async function loadLargestAwards(extraFilters,signal){
+ const groups=awardSearchGroups();
+ const batches=await Promise.all(groups.map(async group=>{
+  const filters={...extraFilters,time_period:[spendingPeriod()],award_type_codes:group.codes};
+  const fields=['Award ID','Recipient Name','Awarding Agency','Awarding Sub Agency','Description','Base Obligation Date','generated_internal_id',group.amountField];
+  const data=await postUSA(USA_SPENDING_AWARD_ENDPOINT,{filters,fields,limit:5,page:1,sort:group.amountField,order:'desc',spending_level:'awards'},signal);
+  return (data.results||[]).map(x=>({
+   group:group.label,
+   awardId:x['Award ID']||'',
+   recipient:x['Recipient Name']||'Unknown recipient',
+   agency:x['Awarding Agency']||'',
+   subagency:x['Awarding Sub Agency']||'',
+   description:x.Description||'',
+   date:x['Base Obligation Date']||'',
+   internalId:x.generated_internal_id||x.award_unique_id||'',
+   amount:Number(x[group.amountField])
+  })).filter(x=>Number.isFinite(x.amount));
+ }));
+ return batches.flat().sort((a,b)=>b.amount-a.amount).slice(0,10);
+}
+async function loadAgencyDetails(row,signal){
+ const filter=agencyDetailFilter(row);
+ const [awardCounts,topRecipients,largestAwards,topStates]=await Promise.all([
+  loadAwardCounts(filter,signal),
+  loadTopRecipients(filter,signal),
+  loadLargestAwards(filter,signal),
+  loadTopStates(filter,signal)
+ ]);
+ return {awardCounts,topRecipients,largestAwards,topStates};
+}
+async function loadLocationDetails(fips,signal){
+ const filter=countyDetailFilter(fips);
+ const [awardCounts,topAgencies,topRecipients,largestAwards]=await Promise.all([
+  loadAwardCounts(filter,signal),
+  loadTopAgencies(filter,signal),
+  loadTopRecipients(filter,signal),
+  loadLargestAwards(filter,signal)
+ ]);
+ return {awardCounts,topAgencies,topRecipients,largestAwards};
+}
+function totalAwardCount(counts){
+ return ['contracts','idvs','grants','direct_payments','loans','other'].reduce((sum,key)=>sum+(Number(counts?.[key])||0),0);
+}
+function renderAwardCounts(counts){
+ const labels={contracts:'Contracts',idvs:'IDVs',grants:'Grants',direct_payments:'Direct payments',loans:'Loans',other:'Other assistance'};
+ return '<div class="detailCountGrid">'+Object.entries(labels).map(([key,label])=>
+  '<div class="detailCountItem"><span>'+esc(label)+'</span><strong>'+Number(counts?.[key]||0).toLocaleString('en-US')+'</strong></div>'
+ ).join('')+'</div>';
+}
+function renderMoneyList(rows,nameKey='name',amountKey='amount'){
+ if(!rows?.length)return '<p class="detailEmpty">No matching records were returned for this filter.</p>';
+ return '<div class="detailMoneyList">'+rows.map((row,i)=>
+  '<div class="detailMoneyRow"><span class="detailRank">'+(i+1)+'</span><span class="detailMoneyName">'+esc(row[nameKey]||'Unknown')+'</span><strong>'+esc(formatMoney(row[amountKey]))+'</strong></div>'
+ ).join('')+'</div>';
+}
+function renderAwardTable(rows){
+ if(!rows?.length)return '<p class="detailEmpty">No matching awards were returned for this filter.</p>';
+ return '<div class="detailAwardTable">'+rows.map(row=>{
+  const href=row.internalId?'https://www.usaspending.gov/award/'+encodeURIComponent(row.internalId):'';
+  const title='<strong>'+esc(row.recipient)+'</strong><span>'+esc(row.group+(row.awardId?' · '+row.awardId:''))+'</span>';
+  const content='<div class="detailAwardMain">'+title+'<p>'+esc(row.description||'No description reported')+'</p></div><div class="detailAwardAmount">'+esc(formatMoney(row.amount))+'</div>';
+  return href?'<a class="detailAwardRow" href="'+href+'" target="_blank" rel="noopener noreferrer">'+content+'</a>':'<div class="detailAwardRow">'+content+'</div>';
+ }).join('')+'</div>';
+}
+function renderAgencyDetails(row,details,children){
+ const counts=details.awardCounts||{},awards=totalAwardCount(counts);
+ const childHtml=children.length?'<section class="agencySubtierSection detailSection"><h3>Active sub-agencies</h3><div class="agencySubtierList">'+
   children.map(x=>'<div class="agencySubtierItem">'+esc(x.name)+' · '+esc(formatMoney(x.amount))+'</div>').join('')+'</div></section>':'';
+ return '<div class="detailSummaryLine"><span>'+awards.toLocaleString('en-US')+' awards in this filter</span><span>'+esc(filterLabel())+'</span></div>'+
+  '<section class="detailSection"><h3>Award mix</h3>'+renderAwardCounts(counts)+'</section>'+
+  '<div class="detailTwoCol"><section class="detailSection"><h3>Top recipients</h3>'+renderMoneyList(details.topRecipients)+'</section>'+
+  '<section class="detailSection"><h3>Where the money goes</h3>'+renderMoneyList(details.topStates,'display_name','aggregated_amount')+'</section></div>'+
+  '<section class="detailSection"><h3>Largest awards</h3>'+renderAwardTable(details.largestAwards)+'</section>'+
+  childHtml+
+  '<p class="agencySourceNote">Live source: USAspending.gov. Amounts shown here are federal award obligations for the selected period and award filter; they are not the same as cash outlays or the agency\'s total budget. Recipient, award-count, geography and award-detail sections are queried from USAspending when this panel opens.</p>';
+}
+function renderLocationDetails(fips,details){
+ const feature=countyFeatures.find(c=>String(c.id).padStart(5,'0')===fips),st=sabbr[sel.abbr],counts=details.awardCounts||{};
+ const awards=totalAwardCount(counts),name=(feature?.properties?.name||'County')+' County, '+(st?.name||sel.abbr);
+ return '<div class="agencyModalMetrics"><div class="agencyMetric"><span>Award obligations</span><strong>'+esc(formatMoney(countyTotals.get(fips)||0))+'</strong></div>'+
+  '<div class="agencyMetric"><span>Awards</span><strong>'+awards.toLocaleString('en-US')+'</strong></div>'+
+  '<div class="agencyMetric"><span>Period</span><strong>'+esc(fiscalYear()==='all'?'FY2024–Present':'FY'+fiscalYear())+'</strong></div></div>'+
+  '<div class="detailSummaryLine"><span>'+esc(name)+'</span><span>'+esc($('awardType').selectedOptions[0]?.textContent||'All awards')+'</span></div>'+
+  '<section class="detailSection"><h3>Award mix</h3>'+renderAwardCounts(counts)+'</section>'+
+  '<div class="detailTwoCol"><section class="detailSection"><h3>Top awarding agencies</h3>'+renderMoneyList(details.topAgencies)+'</section>'+
+  '<section class="detailSection"><h3>Top recipients</h3>'+renderMoneyList(details.topRecipients)+'</section></div>'+
+  '<section class="detailSection"><h3>Largest awards performed here</h3>'+renderAwardTable(details.largestAwards)+'</section>'+
+  '<p class="agencySourceNote">Live source: USAspending.gov · place of performance. County figures reflect where the funded work or activity is reported as taking place, which can differ from a recipient\'s headquarters or mailing address.</p>';
+}
+function modalLoading(){
+ return '<div class="detailLoading"><span></span><p>Loading recipients, award counts, geography and award records from USAspending…</p></div>';
+}
+function beginModalLoad(){
+ detailGeneration++;
+ modalAbort?.abort();
+ modalAbort=new AbortController();
+ return {generation:detailGeneration,signal:modalAbort.signal};
+}
+async function openAgencyModal(row){
+ const modal=$('agencyModal'),body=$('agencyModalBody'),{generation,signal}=beginModalLoad();
+ const children=row.type==='agency'?agencyRows.filter(x=>x.type==='subagency'&&(x.parentCode===row.code||x.parent===row.name)).slice(0,16):[];
  body.innerHTML='<div class="agencyModalIdentity"><div class="agencyModalLogo"><img id="agencyModalLogoImg" alt=""><span id="agencyModalMono" class="agencyMonogram" hidden></span></div><div>'+
   '<span class="paneKicker">'+esc(row.type==='agency'?'Department / independent agency':'Sub-agency')+'</span>'+
   '<h2 id="agencyModalTitle">'+esc(row.name)+'</h2><p>'+esc(row.parent||'Federal awarding organization')+'</p></div></div>'+
   '<div class="agencyModalMetrics"><div class="agencyMetric"><span>Award obligations</span><strong>'+esc(formatMoney(row.amount))+'</strong></div>'+
   '<div class="agencyMetric"><span>Period</span><strong>'+esc(fiscalYear()==='all'?'FY2024–Present':'FY'+fiscalYear())+'</strong></div>'+
   '<div class="agencyMetric"><span>Award filter</span><strong>'+esc($('awardType').selectedOptions[0]?.textContent||'All awards')+'</strong></div></div>'+
-  childHtml+
-  '<p class="agencySourceNote">Source: USAspending.gov award transactions. Obligations are federal commitments and are not the same as cash outlays or an agency\'s total budget. Logos are loaded from the U.S. General Services Administration federal logo collection when available.</p>';
+  '<div id="agencyDetailData">'+modalLoading()+'</div>';
  const img=$('agencyModalLogoImg'),mono=$('agencyModalMono');mono.textContent=(row.code||row.name.slice(0,3)).toUpperCase();attachLogo(img,row,mono);
  modal.hidden=false;document.body.style.overflow='hidden';modal.querySelector('.agencyModalClose')?.focus();
+ try{
+  const details=await loadAgencyDetails(row,signal);
+  if(generation!==detailGeneration||modal.hidden)return;
+  $('agencyDetailData').innerHTML=renderAgencyDetails(row,details,children);
+ }catch(e){
+  if(e.name==='AbortError'||generation!==detailGeneration)return;
+  $('agencyDetailData').innerHTML='<p class="detailError">Detailed USAspending data could not be loaded: '+esc(e.message)+'</p>';
+ }
 }
-function closeAgencyModal(){$('agencyModal').hidden=true;document.body.style.overflow='';}
+async function openLocationModal(fips){
+ const modal=$('agencyModal'),body=$('agencyModalBody'),{generation,signal}=beginModalLoad();
+ const feature=countyFeatures.find(c=>String(c.id).padStart(5,'0')===fips),st=sabbr[sel.abbr];
+ const countyName=(feature?.properties?.name||'County')+' County';
+ body.innerHTML='<div class="agencyModalIdentity locationModalIdentity"><div class="agencyModalLogo locationModalMark"><span>'+esc(sel.abbr)+'</span></div><div>'+
+  '<span class="paneKicker">County place of performance</span><h2 id="agencyModalTitle">'+esc(countyName)+'</h2><p>'+esc(st?.name||sel.abbr)+' · '+esc(filterLabel())+'</p></div></div>'+
+  '<div id="agencyDetailData">'+modalLoading()+'</div>';
+ modal.hidden=false;document.body.style.overflow='hidden';modal.querySelector('.agencyModalClose')?.focus();
+ try{
+  const details=await loadLocationDetails(fips,signal);
+  if(generation!==detailGeneration||modal.hidden)return;
+  $('agencyDetailData').innerHTML=renderLocationDetails(fips,details);
+ }catch(e){
+  if(e.name==='AbortError'||generation!==detailGeneration)return;
+  $('agencyDetailData').innerHTML='<p class="detailError">Detailed county spending data could not be loaded: '+esc(e.message)+'</p>';
+ }
+}
+function closeAgencyModal(){
+ detailGeneration++;
+ modalAbort?.abort();
+ modalAbort=null;
+ $('agencyModal').hidden=true;document.body.style.overflow='';
+}
 
 async function refreshAll(){
  const generation=++loadGeneration;
