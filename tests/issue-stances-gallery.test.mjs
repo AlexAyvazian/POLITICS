@@ -56,3 +56,14 @@ test('no portraits are invented and verified Congress members may reuse existing
  assert.match(js,/https:\/\/unitedstates\.github\.io\/images\/congress\/225x275\//);
  assert.doesNotMatch(js,/pravatar\.cc|randomuser\.me|unsplash\.com\/.*person/);
 });
+
+
+test('Issue Stances renders a second terminal window with galaxies and nebulae opposite the solar system',()=>{
+ const corridor=read('galiyaara/js/gallery.js');
+ assert.match(corridor,/function buildEntranceWindowDeepSpace/);
+ assert.match(corridor,/Entrance-window galaxies and nebulae/);
+ assert.match(corridor,/const FRONT_Z = 10/);
+ assert.match(corridor,/createTerminalWindow\(FRONT_Z, Math\.PI\)/);
+ assert.match(corridor,/deepSpace\.group\.position\.set\(0, 3\.55, FRONT_Z \+ 16\)/);
+ assert.match(corridor,/deepSpace\.update\(time \* 0\.001\)/);
+});
