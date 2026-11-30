@@ -7,7 +7,7 @@ const TREASURY_MTS_URL='https://api.fiscaldata.treasury.gov/services/api/fiscal_
 const GATEWAY='https://crimson-mud-d254.alxayvazian.workers.dev';
 const AWARD_CODES={
  all:["02","03","04","05","06","07","08","09","10","11","-1","F001","F002","F003","F004","F005","F006","F007","F008","F009","F010","A","B","C","D","IDV_A","IDV_B","IDV_B_A","IDV_B_B","IDV_B_C","IDV_C","IDV_D","IDV_E"],
- contracts:["A","B","C","D","IDV_A","IDV_B","IDV_B_A","IDV_B_B","IDV_B_C","IDV_D","IDV_E"],
+ contracts:["A","B","C","D","IDV_A","IDV_B","IDV_B_A","IDV_B_B","IDV_B_C","IDV_C","IDV_D","IDV_E"],
  grants:["02","03","04","05","F001","F002"],
  direct_payments:["06","10","F006","F007"],
  loans:["07","08","F003","F004"],
