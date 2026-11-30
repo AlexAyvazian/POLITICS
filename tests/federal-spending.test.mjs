@@ -61,3 +61,40 @@ test('Federal Spending browser calls the official USAspending API directly',()=>
  assert.match(js,/USA_SPENDING_GEOGRAPHY_ENDPOINT/);
  assert.doesNotMatch(js,/crimson-mud-d254\.alxayvazian\.workers\.dev/);
 });
+
+
+test('live Federal Spending page uses the tested data script',()=>{
+ const html=read('federal-spending.html');
+ assert.match(html,/assets\/js\/federal-spending\.js/);
+ assert.doesNotMatch(html,/federal-spending-muted\.js/);
+});
+
+test('agency detail modal loads real recipients, award counts, awards, and geography',()=>{
+ const js=read('assets/js/federal-spending.js');
+ for(const endpoint of [
+  'spending_by_category/recipient/',
+  'spending_by_award_count/',
+  'spending_by_award/',
+  'spending_by_geography/'
+ ]) assert.ok(js.includes(endpoint),'missing '+endpoint);
+ for(const token of ['loadAgencyDetails','renderAgencyDetails','topRecipients','largestAwards','topStates','awardCounts']){
+  assert.ok(js.includes(token),'missing '+token);
+ }
+});
+
+test('county selection loads real county agencies, recipients, award counts, and awards',()=>{
+ const js=read('assets/js/federal-spending.js');
+ for(const token of ['openLocationModal','loadLocationDetails','topAgencies','topRecipients','largestAwards','awardCounts']){
+  assert.ok(js.includes(token),'missing '+token);
+ }
+ assert.match(js,/place_of_performance_locations/);
+ assert.match(js,/county:\s*fips\.slice\(2\)/);
+});
+
+test('mixed award search queries are split by award-type group before merging',()=>{
+ const js=read('assets/js/federal-spending.js');
+ assert.match(js,/AWARD_SEARCH_GROUPS/);
+ assert.match(js,/Promise\.all\(groups\.map/);
+ assert.match(js,/Loan Value/);
+ assert.match(js,/Award Amount/);
+});
