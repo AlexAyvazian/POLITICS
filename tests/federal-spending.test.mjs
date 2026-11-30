@@ -53,3 +53,11 @@ test('state palette is independent from County Atlas palette',()=>{
  assert.match(js,/CA:\s*'blue6'/);
  assert.match(js,/UT:\s*'nude3'/);
 });
+
+
+test('Federal Spending browser calls the official USAspending API directly',()=>{
+ const js=read('assets/js/federal-spending.js');
+ assert.match(js,/fetch\(endpoint,/);
+ assert.match(js,/USA_SPENDING_GEOGRAPHY_ENDPOINT/);
+ assert.doesNotMatch(js,/crimson-mud-d254\.alxayvazian\.workers\.dev/);
+});
