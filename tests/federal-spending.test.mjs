@@ -180,7 +180,7 @@ test('procurement intelligence includes competition groupings and SAM opportunit
 test('gateway exposes a sanitized SAM opportunities endpoint',()=>{
  const worker=read('workers/politics-gateway.mjs');
  assert.match(worker,/\/api\/sam-opportunities/);
- assert.match(worker,/index','opp'/);
+ assert.match(worker,/index:'opp'/);
  assert.match(worker,/application\/hal\+json/);
  assert.match(worker,/noticeId/);
 });
