@@ -630,8 +630,8 @@ export function createGallery(canvas, photos, hooks = {}, options = {}) {
   scene.add(solarSystem.group);
 
   // The original Galiyaara corridor carries a continuous wallpaper gallery.
-  // Reuse the 25 existing textures across the *entire* hallway rather than
-  // showing each once, leaving the remainder as bare plaster.
+  // Reuse the current uploaded wallpaper collection across the *entire* hallway
+  // rather than showing each once and leaving the remainder as bare plaster.
   const wallpaperImages = Array.isArray(options.wallpapers)
     ? options.wallpapers.filter(path => typeof path === 'string' && path.startsWith('wallpaper/') && /\.(jpe?g|png|webp|avif)$/i.test(path))
     : [];
