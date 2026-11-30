@@ -24,7 +24,8 @@ const EYE = 1.62;
 const ART_Y = 2.05;      // centre height of a hung photograph
 const ART_H = 2.05;      // nominal height; wide images are capped by ART_MAX_W
 const ART_MAX_W = 3.0;
-const FRONT_Z = 10;       // entrance-side architectural boundary / opposite terminal window
+const FRONT_Z = 10;       // maximum entrance-side walking position
+const FRONT_WINDOW_Z = FRONT_Z + 3; // glass sits beyond the walking limit, mirroring the far end
 
 const LOAD_D = 72;       // metres: pull a photograph's texture in
 const DROP_D = 120;      // metres: let it go again
@@ -723,8 +724,8 @@ export function createGallery(canvas, photos, hooks = {}, options = {}) {
   const wallMat = new THREE.MeshStandardMaterial({ map: plaster, color: 0x50677a, roughness: 0.95, metalness: 0.0 });
 
   const endZ = -(LENGTH - 24) - 3;
-  const builtLength = FRONT_Z - endZ;
-  const midZ = (FRONT_Z + endZ) / 2;
+  const builtLength = FRONT_WINDOW_Z - endZ;
+  const midZ = (FRONT_WINDOW_Z + endZ) / 2;
   for (const s of [-1, 1]) {
     const wall = new THREE.Mesh(new THREE.PlaneGeometry(builtLength, 7.4), wallMat);
     wall.rotation.y = s * Math.PI / -2;
@@ -769,7 +770,7 @@ export function createGallery(canvas, photos, hooks = {}, options = {}) {
     return wall;
   };
   const endWall = createTerminalWindow(endZ);
-  const entranceWindow = createTerminalWindow(FRONT_Z, Math.PI);
+  const entranceWindow = createTerminalWindow(FRONT_WINDOW_Z, Math.PI);
 
   // The windows are literal ends of the gallery. Nothing architectural exists
   // beyond the glass: one side holds the Solar System, the other deep space.
@@ -778,7 +779,7 @@ export function createGallery(canvas, photos, hooks = {}, options = {}) {
   scene.add(solarSystem.group);
 
   const deepSpace = buildEntranceWindowDeepSpace(lowPower, reduced);
-  deepSpace.group.position.set(0, 3.55, FRONT_Z + 16);
+  deepSpace.group.position.set(0, 3.55, FRONT_WINDOW_Z + 16);
   scene.add(deepSpace.group);
 
   // The original Galiyaara corridor carries a continuous wallpaper gallery.
