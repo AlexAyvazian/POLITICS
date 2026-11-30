@@ -513,7 +513,7 @@ function nebulaCloudTex(seed, colors, lowPower = false) {
     const dust = lowPower ? 180 : 420;
     for (let i = 0; i < dust; i++) {
       const a = .22 + rand() * .55;
-      g.fillStyle = rand() > .8 ? \`rgba(255,230,210,\${a})\` : \`rgba(210,225,255,\${a})\`;
+      g.fillStyle = rand() > .8 ? `rgba(255,230,210,${a})` : `rgba(210,225,255,${a})`;
       const size = .45 + rand() * 1.5;
       g.fillRect(rand() * w, rand() * h, size, size);
     }
@@ -548,8 +548,8 @@ function spiralGalaxyTex(seed, lowPower = false, warm = false) {
       const outer = r / (w * .44);
       const size = (.35 + rand() * (outer < .22 ? 2.5 : 1.35)) * (w / 1024);
       const bright = .18 + rand() * .72;
-      if (warm) g.fillStyle = rand() > .72 ? \`rgba(255,214,169,\${bright})\` : \`rgba(220,232,255,\${bright})\`;
-      else g.fillStyle = rand() > .78 ? \`rgba(218,185,255,\${bright})\` : \`rgba(198,224,255,\${bright})\`;
+      if (warm) g.fillStyle = rand() > .72 ? `rgba(255,214,169,${bright})` : `rgba(220,232,255,${bright})`;
+      else g.fillStyle = rand() > .78 ? `rgba(218,185,255,${bright})` : `rgba(198,224,255,${bright})`;
       g.beginPath(); g.arc(x, y, size, 0, Math.PI * 2); g.fill();
     }
 
@@ -578,7 +578,7 @@ function buildEntranceWindowDeepSpace(lowPower = false, reduced = false) {
       depthWrite:false, fog:false, toneMapped:false, rotation:spec.rotation
     });
     const sprite = new THREE.Sprite(material);
-    sprite.name = \`Nebula \${index + 1}\`;
+    sprite.name = `Nebula ${index + 1}`;
     sprite.position.set(spec.x, spec.y, spec.z);
     sprite.scale.set(spec.sx, spec.sy, 1);
     group.add(sprite);
@@ -598,7 +598,7 @@ function buildEntranceWindowDeepSpace(lowPower = false, reduced = false) {
       depthWrite:false, fog:false, toneMapped:false, rotation:spec.rotation
     });
     const sprite = new THREE.Sprite(material);
-    sprite.name = index === 0 ? 'Primary spiral galaxy' : \`Distant galaxy \${index}\`;
+    sprite.name = index === 0 ? 'Primary spiral galaxy' : `Distant galaxy ${index}`;
     sprite.position.set(spec.x, spec.y, spec.z);
     sprite.scale.set(spec.sx, spec.sy, 1);
     group.add(sprite);
