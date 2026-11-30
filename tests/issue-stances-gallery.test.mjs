@@ -63,7 +63,8 @@ test('Issue Stances renders a second terminal window with galaxies and nebulae o
  assert.match(corridor,/function buildEntranceWindowDeepSpace/);
  assert.match(corridor,/Entrance-window galaxies and nebulae/);
  assert.match(corridor,/const FRONT_Z = 10/);
- assert.match(corridor,/createTerminalWindow\(FRONT_Z, Math\.PI\)/);
- assert.match(corridor,/deepSpace\.group\.position\.set\(0, 3\.55, FRONT_Z \+ 16\)/);
+ assert.match(corridor,/const FRONT_WINDOW_Z = FRONT_Z \+ 3/);
+ assert.match(corridor,/createTerminalWindow\(FRONT_WINDOW_Z, Math\.PI\)/);
+ assert.match(corridor,/deepSpace\.group\.position\.set\(0, 3\.55, FRONT_WINDOW_Z \+ 16\)/);
  assert.match(corridor,/deepSpace\.update\(time \* 0\.001\)/);
 });
