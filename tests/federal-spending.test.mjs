@@ -184,3 +184,10 @@ test('gateway exposes a sanitized SAM opportunities endpoint',()=>{
  assert.match(worker,/application\/hal\+json/);
  assert.match(worker,/noticeId/);
 });
+
+
+test('missing USAspending award outlays are not presented as zero',()=>{
+ const js=read('assets/js/federal-spending-intelligence.js');
+ assert.match(js,/outlayValues/);
+ assert.match(js,/outlayValues\.length\?money\(outlays\):'Unavailable'/);
+});
