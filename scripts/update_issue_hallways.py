@@ -321,6 +321,21 @@ CANDIDATE_OFFICES = {
 FEC_OFFICES = {"S": "U.S. Senate", "H": "U.S. House", "P": "President"}
 
 
+def canonical_issue_office(value):
+    office = re.sub(r"[-_]+", " ", str(value or "").lower())
+    office = office.replace("candidate for ", "").replace(" elect", "")
+    if re.search(r"\bpresident\b", office):
+        return "president"
+    if re.search(r"\bgovernor\b", office):
+        return "governor"
+    if re.search(r"\bsenat(?:e|or)\b", office):
+        return "senate"
+    if re.search(r"\b(?:house|representative|delegate|resident commissioner)\b", office):
+        return "house"
+    return ""
+
+
+
 def federal_candidates(today):
     earliest = max(2027, today.year)
     records = {}
@@ -460,10 +475,11 @@ def main():
     by_fec = {key: r for r in serving for key in r.pop("fecIds", [])}
     manifest=json.loads((OUT.parent/"portraits.json").read_text())["candidates"]
     for r in serving+upcoming:
-        office = r["office"].lower().replace("-elect","").removeprefix("candidate for ")
-        office = {"senator":"u.s. senate","representative":"u.s. house"}.get(office,office)
-        matches=[v for v in voters if norm(v["name"])==norm(r["name"]) and state_from(v)==r["state"] and v["office"].lower().removeprefix("candidate for ")==office]
-        if len(matches)==1: r.setdefault("issueSlug",matches[0]["slug"])
+        office = canonical_issue_office(r["office"])
+        matches=[v for v in voters if clean_name(v["name"])==clean_name(r["name"]) and state_from(v)==r["state"] and canonical_issue_office(v.get("office") or v.get("slug"))==office]
+        published=[v for v in matches if v.get("published") is True]
+        chosen=published if len(published)==1 else matches
+        if len(chosen)==1: r.setdefault("issueSlug",chosen[0]["slug"])
         photo=manifest.get(r.get("issueSlug"),{})
         if not r.get("portrait") and photo:
             r.update(portrait=photo.get("localUrl") or photo["url"],portraitCredit=photo["creditUrl"])
