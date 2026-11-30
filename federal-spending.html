@@ -6,7 +6,7 @@
  <meta name="theme-color" content="#050814">
  <title>POLITICS · Federal Spending</title>
  <link rel="stylesheet" href="assets/css/unified-nav.css?v=20261130fs1">
- <link rel="stylesheet" href="assets/css/federal-spending.css?v=20261130fs1">
+ <link rel="stylesheet" href="assets/css/federal-spending.css?v=20261130intel1">
 </head>
 <body data-view="federal-spending">
 <header class="unifiedTopNav">
@@ -99,6 +99,90 @@
  </section>
 </main>
 
+<section class="federalIntelligence" aria-labelledby="federalIntelligenceTitle">
+ <div class="federalIntelligenceHead">
+  <div>
+   <span class="paneKicker">Follow the money</span>
+   <h2 id="federalIntelligenceTitle">Federal Spending Intelligence</h2>
+  </div>
+  <div class="federalIntelTabs" role="tablist" aria-label="Federal spending intelligence">
+   <button type="button" class="active" data-intel-tab="overview">National Overview</button>
+   <button type="button" data-intel-tab="buying">What Government Buys</button>
+   <button type="button" data-intel-tab="procurement">Procurement & Competition</button>
+   <button type="button" data-intel-tab="recipients">Recipient Directory</button>
+   <button type="button" data-intel-tab="sam">SAM.gov Opportunities</button>
+  </div>
+ </div>
+
+ <section class="federalIntelPanel active" data-intel-panel="overview">
+  <div class="nationalMetricGrid">
+   <article class="nationalMetric"><span>Treasury MTS outlays</span><strong id="nationalTreasuryOutlays">—</strong><small id="nationalTreasuryOutlaysNote">Loading actual federal outlays…</small></article>
+   <article class="nationalMetric"><span>Award obligations</span><strong id="nationalAwardObligations">—</strong><small>USAspending prime-award obligations</small></article>
+   <article class="nationalMetric"><span>Reported award outlays</span><strong id="nationalAwardOutlays">—</strong><small>USAspending reported award outlays</small></article>
+   <article class="nationalMetric"><span>Awards</span><strong id="nationalAwardCount">—</strong><small>Prime awards in selected period</small></article>
+  </div>
+  <div class="intelTwoCol">
+   <article class="intelCard"><h3>Federal awards by type</h3><div id="nationalAwardMix" class="intelBars"></div></article>
+   <article class="intelCard"><h3>USAspending vs. Treasury</h3><p class="intelExplainer">Treasury MTS outlays measure government-wide cash outflow. USAspending award obligations and reported award outlays cover federal awards such as contracts, grants, loans, and direct payments, so the totals are intentionally shown separately.</p><div id="nationalOverviewStatus" class="intelStatus"></div></article>
+  </div>
+ </section>
+
+ <section class="federalIntelPanel" data-intel-panel="buying" hidden>
+  <div class="intelTwoCol">
+   <article class="intelCard"><h3>Top industries — NAICS</h3><p class="intelExplainer">Industries receiving federal contract obligations.</p><div id="naicsSpending" class="intelBars"></div></article>
+   <article class="intelCard"><h3>Products & services purchased — PSC</h3><p class="intelExplainer">What agencies are buying, grouped by Product and Service Code.</p><div id="pscSpending" class="intelBars"></div></article>
+  </div>
+ </section>
+
+ <section class="federalIntelPanel" data-intel-panel="procurement" hidden>
+  <div class="intelTwoCol">
+   <article class="intelCard"><h3>Competition</h3><p class="intelExplainer">Contract obligations grouped by extent of competition.</p><div id="competitionSpending" class="intelBars"></div></article>
+   <article class="intelCard"><h3>Procurement context</h3><div id="procurementSummary" class="intelStatus">Loading contract procurement data…</div></article>
+  </div>
+ </section>
+
+ <section class="federalIntelPanel" data-intel-panel="recipients" hidden>
+  <article class="intelCard">
+   <div class="recipientDirectoryControls">
+    <label>Recipient type
+     <select id="recipientType">
+      <option value="">All recipients</option>
+      <option value="business">Businesses</option>
+      <option value="nonprofit">Nonprofits</option>
+      <option value="higher_education">Higher education</option>
+      <option value="regional_and_state_government">State governments</option>
+      <option value="local_government">Local governments</option>
+      <option value="indian_native_american_tribal_government">Tribal governments</option>
+      <option value="authorities_and_commissions">Authorities & commissions</option>
+      <option value="hospital">Hospitals</option>
+      <option value="individuals">Individuals / aggregated individuals</option>
+     </select>
+    </label>
+    <label>Search
+     <input id="recipientDirectorySearch" type="search" placeholder="Recipient name, UEI or DUNS">
+    </label>
+    <button id="recipientDirectorySubmit" type="button">Search recipients</button>
+   </div>
+   <div id="recipientDirectoryResults" class="recipientDirectoryResults"></div>
+   <button id="recipientDirectoryMore" class="intelMore" type="button" hidden>Load more</button>
+  </article>
+ </section>
+
+ <section class="federalIntelPanel" data-intel-panel="sam" hidden>
+  <article class="intelCard">
+   <div class="recipientDirectoryControls">
+    <label>Search active procurement notices
+     <input id="samSearch" type="search" placeholder="software, aircraft, hospital, agency name…">
+    </label>
+    <button id="samSearchSubmit" type="button">Search SAM.gov</button>
+   </div>
+   <p class="intelExplainer">Current solicitations, award notices, sources sought, sole-source notices, and other procurement notices from SAM.gov.</p>
+   <div id="samOpportunityResults" class="samOpportunityResults"></div>
+  </article>
+ </section>
+</section>
+
+
 <div id="agencyModal" class="agencyModal" hidden>
  <div class="agencyModalBackdrop" data-close-modal></div>
  <section class="agencyModalPanel" role="dialog" aria-modal="true" aria-labelledby="agencyModalTitle">
@@ -112,5 +196,6 @@
 <script src="assets/vendor/us-atlas-counties-albers-10m.js"></script>
 <script src="assets/js/states.js"></script>
 <script src="assets/js/federal-spending.js?v=20261130fs5"></script>
+<script src="assets/js/federal-spending-intelligence.js?v=20261130intel1"></script>
 </body>
 </html>
