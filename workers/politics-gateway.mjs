@@ -56,6 +56,15 @@ function publicRoute(id,p){
   options.headers['User-Agent']='POLITICS research website contact alex.ayvazian@outlook.com';
   break;}
  case 'usaspending':{
+  /* Preserve the existing County Atlas contract. The new Federal Spending page
+     always sends an explicit mode, so legacy county reads remain unchanged. */
+  if(!p.get('mode')&&county){
+   u='https://api.usaspending.gov/api/v2/search/spending_by_geography/';
+   const to=new Date().toISOString().slice(0,10),from=String(Number(to.slice(0,4))-2)+to.slice(4);
+   options={method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},
+    body:JSON.stringify({filter:{time_period:[{start_date:from,end_date:to}]},geo_layer:'county',geo_layer_filters:[county],scope:'place_of_performance',spending_type:'obligation'})};
+   break;
+  }
   const mode=p.get('mode')||'geography';
   if(!['geography','agency','subagency'].includes(mode))throw Error('Invalid USAspending mode');
   const fyRaw=p.get('fy')||'all';
