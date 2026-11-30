@@ -7,14 +7,25 @@ const USA_SPENDING_API='https://api.usaspending.gov/api/v2/search/';
 const USA_SPENDING_AGENCY_ENDPOINT=USA_SPENDING_API+'spending_by_category/awarding_agency/';
 const USA_SPENDING_SUBAGENCY_ENDPOINT=USA_SPENDING_API+'spending_by_category/awarding_subagency/';
 const USA_SPENDING_GEOGRAPHY_ENDPOINT=USA_SPENDING_API+'spending_by_geography/';
+const USA_SPENDING_RECIPIENT_ENDPOINT=USA_SPENDING_API+'spending_by_category/recipient/';
+const USA_SPENDING_AWARD_COUNT_ENDPOINT=USA_SPENDING_API+'spending_by_award_count/';
+const USA_SPENDING_AWARD_ENDPOINT=USA_SPENDING_API+'spending_by_award/';
 const AWARD_CODES=Object.freeze({
- all:["02","03","04","05","06","07","08","09","10","11","A","B","C","D","IDV_A","IDV_B","IDV_B_A","IDV_B_B","IDV_B_C","IDV_C","IDV_D","IDV_E"],
+ all:["02","03","04","05","06","07","08","09","10","11","-1","F001","F002","F003","F004","F005","F006","F007","F008","F009","F010","A","B","C","D","IDV_A","IDV_B","IDV_B_A","IDV_B_B","IDV_B_C","IDV_C","IDV_D","IDV_E"],
  contracts:["A","B","C","D","IDV_A","IDV_B","IDV_B_A","IDV_B_B","IDV_B_C","IDV_C","IDV_D","IDV_E"],
- grants:["02","03","04","05"],
- direct_payments:["06","10"],
- loans:["07","08"],
- other:["09","11"]
+ grants:["02","03","04","05","F001","F002"],
+ direct_payments:["06","10","F006","F007"],
+ loans:["07","08","F003","F004"],
+ other:["09","11","-1","F005","F008","F009","F010"]
 });
+const AWARD_SEARCH_GROUPS=Object.freeze([
+ {key:'contracts',label:'Contracts',codes:["A","B","C","D"],amountField:'Award Amount',extraFields:['Contract Award Type','NAICS','PSC']},
+ {key:'idvs',label:'IDVs',codes:["IDV_A","IDV_B","IDV_B_A","IDV_B_B","IDV_B_C","IDV_C","IDV_D","IDV_E"],amountField:'Award Amount',extraFields:['Contract Award Type','NAICS','PSC']},
+ {key:'grants',label:'Grants',codes:["02","03","04","05","F001","F002"],amountField:'Award Amount',extraFields:['Award Type','CFDA Number']},
+ {key:'direct_payments',label:'Direct payments',codes:["06","10","F006","F007"],amountField:'Award Amount',extraFields:['Award Type','CFDA Number']},
+ {key:'loans',label:'Loans',codes:["07","08","F003","F004"],amountField:'Loan Value',extraFields:['Award Type','Subsidy Cost','CFDA Number']},
+ {key:'other',label:'Other assistance',codes:["09","11","-1","F005","F008","F009","F010"],amountField:'Award Amount',extraFields:['Award Type','CFDA Number']}
+]);
 const GSA_LOGO_BASE='https://raw.githubusercontent.com/GSA/logo/master/';
 const $=id=>document.getElementById(id);
 const states=window.GEO_STATES||[];
@@ -137,9 +148,26 @@ function spendingPeriod(){
  const fiscalEnd=n+'-09-30';
  return {start_date:(n-1)+'-10-01',end_date:fiscalEnd<today?fiscalEnd:today};
 }
+async function postUSA(endpoint,payload,signal){
+ const res=await fetch(endpoint,{
+  method:'POST',
+  headers:{'Content-Type':'application/json',Accept:'application/json'},
+  body:JSON.stringify(payload),
+  signal
+ });
+ if(!res.ok){
+  let detail='';
+  try{detail=(await res.json())?.message||'';}catch{}
+  throw Error('USAspending returned '+res.status+(detail?' · '+detail:''));
+ }
+ return res.json();
+}
+function baseFilters(extra={}){
+ return {...extra,time_period:[spendingPeriod()],award_type_codes:AWARD_CODES[awardType()]||AWARD_CODES.all};
+}
 async function getSpending(params,signal){
  const mode=params.mode||'geography';
- const filters={time_period:[spendingPeriod()],award_type_codes:AWARD_CODES[awardType()]||AWARD_CODES.all};
+ const filters=baseFilters();
  let endpoint,payload;
  if(mode==='agency'||mode==='subagency'){
   endpoint=mode==='agency'?USA_SPENDING_AGENCY_ENDPOINT:USA_SPENDING_SUBAGENCY_ENDPOINT;
@@ -153,14 +181,7 @@ async function getSpending(params,signal){
   endpoint=USA_SPENDING_GEOGRAPHY_ENDPOINT;
   payload={scope:'place_of_performance',geo_layer:layer,spending_type:'obligation',filters};
  }
- const res=await fetch(endpoint,{
-  method:'POST',
-  headers:{'Content-Type':'application/json',Accept:'application/json'},
-  body:JSON.stringify(payload),
-  signal
- });
- if(!res.ok)throw Error('USAspending returned '+res.status);
- return res.json();
+ return postUSA(endpoint,payload,signal);
 }
 function initGeo(){
  if(!topo?.objects?.states||!topo?.objects?.counties)throw Error('Map geometry unavailable');
