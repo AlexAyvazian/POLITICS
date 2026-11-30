@@ -68,6 +68,39 @@ export function normalizeIssueSheet(payload,fallback={}){
  }).filter(Boolean);
  return {name,published,positions};
 }
+function identityName(value){
+ const parts=String(value||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').split(/\s+/)
+  .map(v=>v.replace(/[^a-z0-9]/gi,'').toLowerCase())
+  .filter(v=>v&&!['jr','sr','ii','iii','iv'].includes(v));
+ return parts.length>=2?parts[0]+'-'+parts.at(-1):parts.join('');
+}
+export function canonicalIssueOffice(value,slug=''){
+ const office=(String(value||'')+' '+String(slug||'')).toLowerCase().replace(/[-_]+/g,' ');
+ if(/\bpresident\b/.test(office))return 'president';
+ if(/\bgovernor\b/.test(office))return 'governor';
+ if(/\bsenat(?:e|or)\b/.test(office))return 'senate';
+ if(/\b(?:house|representative|delegate|resident commissioner)\b/.test(office))return 'house';
+ return '';
+}
+export function attachIssueProfiles(people,candidates){
+ const index=new Map();
+ for(const candidate of Array.isArray(candidates)?candidates:[]){
+  if(!candidate?.slug)continue;
+  const key=[identityName(candidate.name),String(candidate.state||'').toUpperCase(),canonicalIssueOffice(candidate.office,candidate.slug)].join('|');
+  if(key.startsWith('|')||key.endsWith('|'))continue;
+  if(!index.has(key))index.set(key,[]);
+  index.get(key).push(candidate);
+ }
+ return (Array.isArray(people)?people:[]).map(person=>{
+  if(!person||person.issueSlug)return person;
+  const key=[identityName(person.name),String(person.state||'').toUpperCase(),canonicalIssueOffice(person.office,person.slug)].join('|');
+  const matches=(index.get(key)||[]).filter(row=>row.slug);
+  const published=matches.filter(row=>row.published===true);
+  const pool=published.length===1?published:matches.length===1?matches:[];
+  return pool.length===1?{...person,issueSlug:pool[0].slug}:person;
+ });
+}
+
 export function filterCandidates(entries,{query='',party='',state=''}={}){
  const needle=text(query,100).toLowerCase(),p=text(party,100).toLowerCase(),s=text(state,100).toLowerCase();
  return entries.filter(row=>(!p||row.party.toLowerCase()===p)&&(!s||row.state.toLowerCase()===s)&&(!needle||[row.name,row.office,row.party,row.state].join(' ').toLowerCase().includes(needle)));

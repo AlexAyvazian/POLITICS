@@ -6,8 +6,8 @@
  */
 import {createGallery} from '../../galiyaara/js/gallery.js?v=20261130galaxywindow';
 import {WALLPAPER_IMAGES} from './issue-stances-wallpapers.js?v=20261130wallpapers';
-import {arrangeCorridor} from './issue-stances-layout.js?v=20261123spreadwalls';
-import {normalizeDirectory,normalizeIssueSheet,filterCandidates,safeImageUrl} from './issue-stances-model.js';
+import {arrangeCorridor} from './issue-stances-layout.js?v=20261130officeorder';
+import {normalizeDirectory,normalizeIssueSheet,filterCandidates,safeImageUrl,attachIssueProfiles,canonicalIssueOffice} from './issue-stances-model.js?v=20261130stancesfix';
 
 const $=id=>document.getElementById(id);
 const GATEWAY='https://crimson-mud-d254.alxayvazian.workers.dev';
@@ -15,6 +15,7 @@ const VOTERIST='https://www.voterist.com';
 const READER='https://politics-daily-snapshot.alxayvazian.workers.dev';
 const FALLBACK='assets/img/issue-portrait-unavailable.svg';
 let directory=[],corridor=[],gallery=null,selectedSlug='',selectionCounter=0,resultLimit=45;
+let issueDirectoryPromise=Promise.resolve([]);
 const details=new Map();
 let congressPhotos=new Map();
 let verifiedPortraits=new Map();
@@ -120,13 +121,9 @@ function augmentPortrait(person){
  return person;
 }
 function sortCandidates(list){
- const score=p=>{
-  const office=p.office||'';
-  return (p.portrait?400:0)
-   +(/\b(u\.?s\.?|united states|congressional)\s+(house|senate|representative)/i.test(office)?260:0)
-   +(/\b(senate|governor|representative|house|assembly)\b/i.test(office)?80:0);
- };
- return list.slice().sort((a,b)=>score(b)-score(a)||a.name.localeCompare(b.name));
+ const officeRank=p=>({president:0,governor:1,senate:2,house:3}[canonicalIssueOffice(p.office,p.slug)]??4);
+ const score=p=>(p.portrait?10:0);
+ return list.slice().sort((a,b)=>officeRank(a)-officeRank(b)||score(b)-score(a)||a.name.localeCompare(b.name));
 }
 function officeLabel(person){
  const title=person.former?'Former '+person.office:person.office;
@@ -237,6 +234,16 @@ function renderIssueSheet(person,record){
  if(person.source)content.append(link('View source record',person.source,'issueSheetLink'));
  if(person.issueSlug)content.append(link('Open issue profile',VOTERIST+'/candidate/'+encodeURIComponent(person.issueSlug),'issueSheetLink'));
 }
+async function resolveIssuePerson(person){
+ if(!person||person.issueSlug)return person;
+ const candidates=await issueDirectoryPromise;
+ const [resolved]=attachIssueProfiles([person],candidates);
+ if(resolved?.issueSlug){
+  const directoryIndex=directory.findIndex(row=>row.slug===person.slug);
+  if(directoryIndex>=0)directory[directoryIndex]={...directory[directoryIndex],issueSlug:resolved.issueSlug};
+ }
+ return resolved||person;
+}
 async function focusPerson(photo,index){
  const id=++selectionCounter;
  if(!photo){
@@ -245,13 +252,16 @@ async function focusPerson(photo,index){
   $('issueSheet').setAttribute('aria-hidden','true');
   return;
  }
- const person=corridor[index];
+ let person=corridor[index];
  if(!person||person.slug!==photo.slug)return;
  selectedSlug=person.slug;
  $('issueSheet').hidden=false;
  $('issueSheet').setAttribute('aria-hidden','false');
  $('issueSheetContent').replaceChildren(issueHeader(person),tag('p','issueSheetEmpty','Loading issue positions…'));
  try{
+  person=await resolveIssuePerson(person);
+  if(id!==selectionCounter)return;
+  if(person?.issueSlug) corridor[index]={...corridor[index],issueSlug:person.issueSlug};
   const data=details.has(person.slug)?details.get(person.slug):person.issueSlug?await voterist('candidate',person.issueSlug):{};
   if(id!==selectionCounter)return;
   details.set(person.slug,data);
@@ -399,6 +409,7 @@ async function start(){
  bind();
  setStatus('Opening the gallery…');
  try{
+  issueDirectoryPromise=voterist('candidates').then(normalizeDirectory).catch(()=>[]);
   const [data]=await Promise.all([json('assets/data/issue-stances/hallways.json'),loadVerifiedPortraitIndex()]);
   const allowedOffices=new Set(hall==='upcoming'
    ? ['Candidate for President','Candidate for U.S. Senate','Candidate for U.S. House','Candidate for Governor']
@@ -407,6 +418,12 @@ async function start(){
   if(!directory.length){setStatus('No candidate records were returned by the public directory.');return;}
   buildCorridor(directory);
   fillFilters();
+  void issueDirectoryPromise.then(candidates=>{
+   if(!candidates.length)return;
+   directory=attachIssueProfiles(directory,candidates);
+   const matched=new Map(directory.filter(p=>p.issueSlug).map(p=>[p.slug,p.issueSlug]));
+   corridor=corridor.map(p=>matched.has(p.slug)?{...p,issueSlug:matched.get(p.slug)}:p);
+  });
  }catch(err){
   console.error('Candidate directory unavailable',err);
   setStatus('Unable to load the public candidate directory. Please refresh to try again.');
