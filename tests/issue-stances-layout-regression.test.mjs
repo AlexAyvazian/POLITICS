@@ -74,3 +74,24 @@ test('Voterist issue sheet remains sourced and the shared POLITICS navigation is
  assert.match(html,/href="issues\.html" aria-current="page"/);
  assert.doesNotMatch(html,/Quick Record|Top donor|\bPAC\b/i);
 });
+
+
+test('hallway office sections are contiguous: governors, then senators, then House members',()=>{
+ const result=arrangeCorridor([
+  {slug:'house-d',name:'House D',office:'Representative',party:'Democratic'},
+  {slug:'sen-r',name:'Sen R',office:'Senator',party:'Republican'},
+  {slug:'gov-d',name:'Gov D',office:'Governor',party:'Democratic'},
+  {slug:'house-r',name:'House R',office:'Representative',party:'Republican'},
+  {slug:'sen-d',name:'Sen D',office:'Senator',party:'Democratic'},
+  {slug:'gov-r',name:'Gov R',office:'Governor',party:'Republican'},
+  {slug:'sen-i',name:'Sen I',office:'Senator',party:'Independent'}
+ ]);
+ const byOffice=office=>result.filter(p=>p.office===office).map(p=>p.bay);
+ const governors=byOffice('Governor');
+ const senators=byOffice('Senator');
+ const house=byOffice('Representative');
+ assert.ok(Math.max(...governors)<Math.min(...senators),'every governor must precede every senator');
+ assert.ok(Math.max(...senators)<Math.min(...house),'every senator must precede every House member');
+ assert.equal(result.find(p=>p.slug==='gov-d').side,-1);
+ assert.equal(result.find(p=>p.slug==='gov-r').side,1);
+});
