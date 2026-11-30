@@ -200,17 +200,6 @@ test('Issue Stances wallpaper manifest uses the current numbered assets and no r
   'Statue of Liberty.jpeg',
   'Capitol Hill.jpeg'
  ]){
-  assert.doesNotMatch(manifest,new RegExp('wallpaper/'+retired.replace(/[.*+?^$\{\}()|[\]\\]/g,'\\test('updated .jpeg wallpaper files are present and no old .jpg path is assumed',()=>{
- const manifest=read('assets/js/issue-stances-wallpapers.js');
- for(const jpg of [
-  'wallpaper/American-Eagle-Flag-Patriotic-4th-png-Graphics-113400236-1.jpeg',
-  'wallpaper/Lincoln-Memorial-Painting-by-Borbay-1024x675.jpeg',
-  'wallpaper/White House.jpeg',
-  'wallpaper/Statue of Liberty.jpeg'
- ]){
-  assert.ok(existsSync(new URL('../'+jpg,import.meta.url)),'Image must exist: '+jpg);
-  assert.ok(manifest.includes(jpg),'Image must appear in manifest: '+jpg);
- }
-});')));
+  assert.equal(manifest.includes('wallpaper/'+retired),false,'Retired wallpaper must not remain in manifest: '+retired);
  }
 });
