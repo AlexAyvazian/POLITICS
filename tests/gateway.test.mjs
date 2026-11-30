@@ -157,3 +157,17 @@ test('USAspending county drill-down scopes place of performance to the selected 
  assert.deepEqual(payload.filters.time_period,[{start_date:'2023-10-01',end_date:'2024-09-30'}]);
  assert.deepEqual(payload.filters.award_type_codes,['02','03','04','05']);
 });
+
+
+test('USAspending county geography preserves all 254 Texas counties',async()=>{
+ const results=Array.from({length:254},(_,i)=>({
+  shape_code:'48'+String(i+1).padStart(3,'0'),
+  display_name:'County '+(i+1),
+  aggregated_amount:i+1
+ }));
+ const fetcher=async()=>new Response(JSON.stringify({geo_layer:'county',results}),{status:200,headers:{'Content-Type':'application/json'}});
+ const res=await handle(req('/api/usaspending?mode=geography&layer=county&state=TX&fy=all'),{}, {},fetcher);
+ assert.equal(res.status,200);
+ const body=await res.json();
+ assert.equal(body.data.results.length,254);
+});
