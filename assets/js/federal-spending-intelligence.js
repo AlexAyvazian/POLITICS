@@ -111,13 +111,14 @@ async function loadOverview(){
   ]);
   const rows=overTime.results||[];
   const obligations=rows.reduce((s,x)=>s+(Number(x.aggregated_amount)||0),0);
-  const outlays=rows.reduce((s,x)=>s+(Number(x.total_outlays)||0),0);
+  const outlayValues=rows.map(x=>x.total_outlays).filter(v=>v!==null&&v!==undefined&&Number.isFinite(Number(v)));
+  const outlays=outlayValues.reduce((s,v)=>s+Number(v),0);
   const countObj=counts.results||{};
   const count=['contracts','idvs','grants','direct_payments','loans','other'].reduce((s,k)=>s+(Number(countObj[k])||0),0);
   $('nationalTreasuryOutlays').textContent=money(treasury.amount);
   $('nationalTreasuryOutlaysNote').textContent='Treasury Monthly Treasury Statement · through '+(treasury.date||'latest report');
   $('nationalAwardObligations').textContent=money(obligations);
-  $('nationalAwardOutlays').textContent=money(outlays);
+  $('nationalAwardOutlays').textContent=outlayValues.length?money(outlays):'Unavailable';
   $('nationalAwardCount').textContent=count.toLocaleString('en-US');
   const mix=[
    ['Contracts',rows.reduce((s,x)=>s+(Number(x.Contract_Obligations)||0),0)],
