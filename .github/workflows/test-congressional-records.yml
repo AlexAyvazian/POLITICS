@@ -29,6 +29,9 @@ on:
       - congressional.html
       - foreign-influence.html
       - foreign-agents.html
+      - transparency.html
+      - assets/css/transparency.css
+      - tests/transparency.test.mjs
       - assets/css/unified-nav.css
       - tests/unified-top-nav.test.mjs
       - records.html
@@ -209,7 +212,7 @@ jobs:
       - name: Verify retired Government Action navigation and preserved federal gateway
         run: node --test tests/government-action.test.mjs tests/gateway.test.mjs
       - name: Verify unified top-level navigation, Federal Spending, and Issue Stances
-        run: node --test tests/unified-top-nav.test.mjs tests/federal-spending.test.mjs tests/issue-stances.test.mjs tests/issue-stances-gallery.test.mjs tests/issue-stances-layout-regression.test.mjs tests/issue-stances-navigation.test.mjs tests/roman-corinthian-columns.test.mjs tests/issue-stances-immersive-ui.test.mjs
+        run: node --test tests/unified-top-nav.test.mjs tests/transparency.test.mjs tests/federal-spending.test.mjs tests/issue-stances.test.mjs tests/issue-stances-gallery.test.mjs tests/issue-stances-layout-regression.test.mjs tests/issue-stances-navigation.test.mjs tests/roman-corinthian-columns.test.mjs tests/issue-stances-immersive-ui.test.mjs
       - name: Verify Issue Stances browser JavaScript syntax
         run: |
           node --check galiyaara/js/gallery.js
