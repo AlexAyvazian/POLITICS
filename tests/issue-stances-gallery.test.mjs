@@ -64,7 +64,12 @@ test('Issue Stances renders a second terminal window with galaxies and nebulae o
  assert.match(corridor,/Entrance-window galaxies and nebulae/);
  assert.match(corridor,/const FRONT_Z = 7/,'camera should stop far enough from the entrance window to keep its perimeter visible');
  assert.match(corridor,/const FRONT_WINDOW_Z = 13/,'entrance window stays at the architectural end of the corridor');
- assert.match(corridor,/const windowWidth = 6\.5, windowBottom = 0\.55, windowTop = 6\.65/,'terminal window should be nearly wall-sized, not a small picture-frame opening');
+ assert.match(corridor,/const createTerminalWindow = \(z, rotationY = 0, fullWall = false\) =>/,'terminal window builder should support a full-wall entrance opening');
+ assert.match(corridor,/const windowWidth = fullWall \? HALF_W \* 2 - \.08 : 6\.5/,'entrance galaxy window should fill almost the entire corridor end wall');
+ assert.match(corridor,/const windowBottom = fullWall \? \.04 : \.55/,'full-wall galaxy opening should start essentially at the floor');
+ assert.match(corridor,/const windowTop = fullWall \? wallHeight - \.04 : 6\.65/,'full-wall galaxy opening should extend essentially to the ceiling');
+ assert.match(corridor,/createTerminalWindow\(FRONT_WINDOW_Z, Math\.PI, true\)/,'entrance must use the full-wall terminal window mode');
+ assert.match(corridor,/dust\.material\.opacity = clamp\(\(FRONT_Z - eye\.z\) \* \.12, 0, \.5\)/,'corridor dust should fade away near the galaxy window instead of reading as stars on the walls and floor');
  assert.match(corridor,/createTerminalWindow\(FRONT_WINDOW_Z, Math\.PI\)/);
  assert.match(corridor,/deepSpace\.group\.position\.set\(0, 3\.55, FRONT_WINDOW_Z \+ 16\)/);
  assert.match(corridor,/deepSpace\.update\(time \* 0\.001\)/);
