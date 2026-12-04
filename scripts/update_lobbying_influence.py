@@ -19,6 +19,7 @@ ROOT=Path(__file__).resolve().parents[1]
 OUTPUT=ROOT/"assets/data/lobbying-influence"
 YEAR=int(os.environ.get("LOBBYING_YEAR") or datetime.now(timezone.utc).year)
 BULK_BASE="https://crimson-mud-d254.alxayvazian.workers.dev/api/lobbying-bulk?file="
+GATEWAY_INDEX="https://crimson-mud-d254.alxayvazian.workers.dev/api/lobbying-index-page"
 BULK_FILES=(
     f"{YEAR}_1stQuarter_XML.zip",
     f"{YEAR}_2ndQuarter_XML.zip",
@@ -251,6 +252,38 @@ def parse_house_xml(raw,source_file,bucket):
         "lobbying_activities":activities,
     }
 
+def _request_json(url,attempts=6):
+    delay=1
+    for attempt in range(attempts):
+        try:
+            request=urllib.request.Request(url,headers={"Accept":"application/json","User-Agent":HEADERS["User-Agent"]})
+            with urllib.request.urlopen(request,timeout=180) as response:
+                return json.load(response)
+        except Exception:
+            if attempt==attempts-1:
+                raise
+            time.sleep(delay)
+            delay=min(delay*2,20)
+    raise RuntimeError("Lobbying index request failed")
+
+def iter_gateway_filings(year):
+    page=1
+    while page:
+        url=GATEWAY_INDEX+"?"+urllib.parse.urlencode({"year":year,"page":page})
+        payload=_request_json(url)
+        rows=payload.get("results") or []
+        if not isinstance(rows,list):
+            raise ValueError("Unexpected lobbying index payload")
+        for row in rows:
+            if isinstance(row,dict):
+                yield row
+        next_page=payload.get("nextPage")
+        page=int(next_page) if next_page else 0
+        if page>5000:
+            raise ValueError("Lobbying index pagination exceeded safety limit")
+        if page and page%10==0:
+            print("Fetched through LDA page",page-1,flush=True)
+
 def _download_zip(filename,attempts=4):
     url=BULK_BASE+urllib.parse.quote(filename,safe="")
     delay=2
@@ -399,19 +432,19 @@ def build_index(filings,year):
 
     return {
         "schemaVersion":2,
-        "source":"Office of the Clerk, U.S. House of Representatives — quarterly LD-2 XML bulk files",
+        "source":"LDA.gov official filings via authenticated POLITICS gateway",
         "year":year,
         "retrievedAt":datetime.now(timezone.utc).isoformat(),
         "totalFilings":total_filings,
         "totalClients":len(clients),
         "skippedFilings":skipped,
         "categories":output_categories,
-        "notice":"Official LD-1/LD-2 bulk disclosure files. POLITICS classifies clients into the four Lobbying Influence sections.",
+        "notice":"Official LDA.gov filing data. POLITICS classifies clients into the four Lobbying Influence sections.",
     }
 
 def main():
     OUTPUT.mkdir(parents=True,exist_ok=True)
-    data=build_index(iter_bulk_filings(),YEAR)
+    data=build_index(iter_gateway_filings(YEAR),YEAR)
     if data["totalFilings"]<1000 or data["totalClients"]<100:
         raise RuntimeError(
             f"Refusing to publish suspiciously small lobbying index: "
