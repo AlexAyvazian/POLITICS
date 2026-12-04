@@ -1,7 +1,12 @@
+import base64
+import gzip
+import io
+import json
 import unittest
+import zipfile
 from unittest.mock import patch
 
-from scripts.update_lobbying_influence import classify_client, parse_house_xml
+from scripts.update_lobbying_influence import classify_client, parse_house_xml, iter_context_batch_bytes
 
 
 class LobbyingInfluenceClassifierTests(unittest.TestCase):
@@ -77,6 +82,25 @@ class LobbyingInfluenceClassifierTests(unittest.TestCase):
         self.assertEqual(row["filing_type"],"Q1")
         self.assertEqual(row["lobbying_activities"][0]["general_issue_code"],"HOM")
         self.assertIn("Homeland Security - Dept of (DHS)",row["lobbying_activities"][0]["government_entities"])
+
+
+    def test_context_batch_bootstrap_decodes_full_zip_records(self):
+        xml=b"""<?xml version="1.0"?><filing><organizationName>TEST FIRM LLC</organizationName><clientName>TEST CLIENT INC</clientName><reportYear>2026</reportYear><reportType>Q1</reportType></filing>"""
+        zip_buffer=io.BytesIO()
+        with zipfile.ZipFile(zip_buffer,"w",zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("123.xml",xml)
+        record={
+            "itemId":"q1",
+            "status":"ok",
+            "url":"https://disclosurespreview.house.gov/data/LD/2026_1stQuarter_XML.zip",
+            "result":{"bytes":{"requested":True,"success":True,"data":{"contentType":"application/x-zip-compressed","base64":base64.b64encode(zip_buffer.getvalue()).decode()}}}
+        }
+        packed=gzip.compress((json.dumps(record)+"\n").encode())
+        rows=list(iter_context_batch_bytes(packed))
+        self.assertEqual(len(rows),1)
+        self.assertEqual(rows[0]["client"]["name"],"TEST CLIENT INC")
+        self.assertEqual(rows[0]["registrant"]["name"],"TEST FIRM LLC")
+        self.assertEqual(rows[0]["filing_year"],2026)
 
 
 if __name__ == "__main__":
