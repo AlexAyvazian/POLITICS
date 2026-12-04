@@ -9,6 +9,7 @@ import re
 import time
 import unicodedata
 import urllib.request
+import urllib.parse
 import zipfile
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
@@ -17,7 +18,7 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 OUTPUT=ROOT/"assets/data/lobbying-influence"
 YEAR=int(os.environ.get("LOBBYING_YEAR") or datetime.now(timezone.utc).year)
-BULK_BASE="https://disclosurespreview.house.gov/data/LD/"
+BULK_BASE="https://crimson-mud-d254.alxayvazian.workers.dev/api/lobbying-bulk?file="
 BULK_FILES=(
     f"{YEAR}_1stQuarter_XML.zip",
     f"{YEAR}_2ndQuarter_XML.zip",
@@ -251,7 +252,7 @@ def parse_house_xml(raw,source_file,bucket):
     }
 
 def _download_zip(filename,attempts=4):
-    url=BULK_BASE+filename
+    url=BULK_BASE+urllib.parse.quote(filename,safe="")
     delay=2
     for attempt in range(attempts):
         try:
