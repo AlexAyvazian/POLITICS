@@ -64,3 +64,27 @@ test('LDA gateway preserves up to 100 filing rows instead of generic 35-row clea
  const body=await r.json();
  assert.equal(body.data.results.length,100);
 });
+
+
+test('lobbying bulk proxy only forwards whitelisted official House LD ZIPs',async()=>{
+ let called='';
+ const fake=async (url,opts)=>{
+  called=String(url);
+  return new Response(new Uint8Array([0x50,0x4b,0x03,0x04]),{
+   status:200,
+   headers:{'Content-Type':'application/x-zip-compressed'}
+  });
+ };
+ const r=await handle(req('/api/lobbying-bulk?file=2026_1stQuarter_XML.zip'),{}, {}, fake);
+ assert.equal(r.status,200);
+ assert.equal(called,'https://disclosurespreview.house.gov/data/LD/2026_1stQuarter_XML.zip');
+ const bytes=new Uint8Array(await r.arrayBuffer());
+ assert.deepEqual([...bytes],[0x50,0x4b,0x03,0x04]);
+});
+
+test('lobbying bulk proxy rejects arbitrary paths without fetching them',async()=>{
+ let calls=0;
+ const r=await handle(req('/api/lobbying-bulk?file=../../secret'),{}, {},async()=>{calls++;return new Response('bad');});
+ assert.equal(r.status,400);
+ assert.equal(calls,0);
+});
