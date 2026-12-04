@@ -70,7 +70,6 @@ test('Issue Stances renders a second terminal window with galaxies and nebulae o
  assert.match(corridor,/const windowTop = fullWall \? wallHeight - \.04 : 6\.65/,'full-wall galaxy opening should extend essentially to the ceiling');
  assert.match(corridor,/createTerminalWindow\(FRONT_WINDOW_Z, Math\.PI, true\)/,'entrance must use the full-wall terminal window mode');
  assert.match(corridor,/dust\.material\.opacity = clamp\(\(FRONT_Z - eye\.z\) \* \.12, 0, \.5\)/,'corridor dust should fade away near the galaxy window instead of reading as stars on the walls and floor');
- assert.match(corridor,/createTerminalWindow\(FRONT_WINDOW_Z, Math\.PI\)/);
  assert.match(corridor,/deepSpace\.group\.position\.set\(0, 3\.55, FRONT_WINDOW_Z \+ 16\)/);
  assert.match(corridor,/deepSpace\.update\(time \* 0\.001\)/);
 });
