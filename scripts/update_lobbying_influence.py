@@ -34,7 +34,7 @@ HEADERS={
     "Accept":"application/zip,application/octet-stream",
 }
 MAX_ZIP_BYTES=250_000_000
-CLASSIFICATION_VERSION=4
+CLASSIFICATION_VERSION=5
 
 CATEGORIES=(
     "foreign-governments",
@@ -58,11 +58,14 @@ STATE_LOCAL_AGENCY_RE=re.compile(
 )
 COUNTY_END_RE=re.compile(r"\bCOUNTY\b(?:$|,\s*[A-Z]{2}$)",re.I)
 ON_BEHALF_RE=re.compile(r"\b(?:OBO|O/B/O|ON BEHALF OF)\b",re.I)
-SPECIAL_INTEREST_RE=re.compile(
-    r"\b(?:ASSOCIATION|UNION|AFL-CIO|BENEVOLENT ASSOCIATION|INSTITUTE|COUNCIL|FUND|FOUNDATION|"
-    r"ALLIANCE|COALITION|FEDERATION|SOCIETY|LEAGUE|UNIVERSITY|COLLEGE|SCHOOL|TRUST|"
-    r"CONSERVANCY|CHAMBER(?: OF COMMERCE)?|CENTER|CENTRE|PROJECT|NETWORK|ACTION|ADVOCACY|"
-    r"COMMITTEE|ROUNDTABLE|TRIBE|TRIBAL|CHARITABLE)\b",
+STRONG_SPECIAL_INTEREST_RE=re.compile(
+    r"\b(?:ASSOCIATION|UNION|AFL-CIO|COALITION|FEDERATION|COUNCIL|SOCIETY|"
+    r"CHAMBER(?: OF COMMERCE)?|COMMITTEE|ROUNDTABLE|ADVOCACY)\b",
+    re.I,
+)
+WEAK_SPECIAL_INTEREST_RE=re.compile(
+    r"\b(?:INSTITUTE|FUND|FOUNDATION|ALLIANCE|LEAGUE|UNIVERSITY|COLLEGE|SCHOOL|TRUST|"
+    r"CONSERVANCY|CENTER|CENTRE|PROJECT|NETWORK|ACTION|TRIBE|TRIBAL|CHARITABLE)\b",
     re.I,
 )
 SPECIAL_INTEREST_EXACT={
@@ -114,8 +117,18 @@ def _country(client):
 def _is_us(country):
     return country in {"US","USA","UNITED STATES","UNITED STATES OF AMERICA"}
 
+def _subject_name(name):
+    """Use the represented client when a disclosure name embeds OBO/on-behalf-of text."""
+    text=_text(name)
+    matches=list(re.finditer(r"\b(?:OBO|O/B/O|ON BEHALF OF)\b",text,re.I))
+    if not matches:
+        return text
+    subject=text[matches[-1].end():].strip(" ()-,:;")
+    return subject or text
+
 def classify_client(client,foreign_government_names=None):
-    name=_text(client.get("name"))
+    raw_name=_text(client.get("name"))
+    name=_subject_name(raw_name)
     desc=_text(client.get("general_description"))
     country=_country(client)
     haystack=(name+" "+desc).strip()
@@ -138,23 +151,29 @@ def classify_client(client,foreign_government_names=None):
         or STATE_LOCAL_AGENCY_RE.search(name)
         or COUNTY_END_RE.search(name)
     )
-    if can_be_us and looks_public and not ON_BEHALF_RE.search(name):
-        if not SPECIAL_INTEREST_RE.search(name) or STATE_LOCAL_START_RE.search(name):
+    if can_be_us and looks_public:
+        if not STRONG_SPECIAL_INTEREST_RE.search(name) or STATE_LOCAL_START_RE.search(name):
             return "state-local-governments"
 
     upper_name=name.upper()
-    if upper_name in SPECIAL_INTEREST_EXACT or SPECIAL_INTEREST_RE.search(name):
+    if upper_name in SPECIAL_INTEREST_EXACT:
+        return "special-interest-groups"
+    if STRONG_SPECIAL_INTEREST_RE.search(name):
         return "special-interest-groups"
     if re.match(r"^(?:AMERICANS?|CITIZENS?|FRIENDS?)\s+(?:FOR|AGAINST)\b",name,re.I):
         return "special-interest-groups"
 
+    # A legal corporate marker wins over weaker words such as Network, Institute,
+    # Fund, Trust or Alliance. This keeps DISH Network LLC, SAS Institute Inc.,
+    # BlackRock Fund Services LLC and Western Alliance Bank in Corporations.
     if CORPORATE_NAME_RE.search(name) or CORPORATE_DESC_RE.search(desc):
         return "corporations"
 
-    # The four public buckets are intentionally exhaustive. Once governments
-    # and recognizable organized-interest entities are removed, the remaining
-    # private client is treated as a corporation/business entity even when the
-    # filing omits Inc./LLC from the disclosed client name.
+    if WEAK_SPECIAL_INTEREST_RE.search(name):
+        return "special-interest-groups"
+
+    # The four public buckets are exhaustive. Bare private-company names such as
+    # General Dynamics, AMGEN, Novartis, SpaceX and T-Mobile land here.
     return "corporations"
 
 def load_fara_government_names():
