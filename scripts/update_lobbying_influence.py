@@ -1,307 +1,435 @@
 #!/usr/bin/env python3
-"""Build the four Lobbying Influence client buckets from official LDA filings.
-
-The public site reads the compact generated index instead of crawling lda.gov in
-the browser. Every filing contributes to exactly one client; each client is
-classified once into one of the four public sections.
-"""
+"""Build the four Lobbying Influence buckets from official House Clerk LD XML ZIPs."""
 from __future__ import annotations
 
+import io
 import json
 import os
 import re
 import time
-import urllib.error
-import urllib.parse
+import unicodedata
 import urllib.request
+import zipfile
+import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-OUTPUT = ROOT / "assets/data/lobbying-influence"
-YEAR = int(os.environ.get("LOBBYING_YEAR") or datetime.now(timezone.utc).year)
-GATEWAY_API = "https://crimson-mud-d254.alxayvazian.workers.dev/api/lda"
-PAGE_SIZE = 100
-HEADERS = {
-    "Accept": "application/json",
-    "User-Agent": "POLITICS-Lobbying-Influence/1.0 (public LDA data)",
+ROOT=Path(__file__).resolve().parents[1]
+OUTPUT=ROOT/"assets/data/lobbying-influence"
+YEAR=int(os.environ.get("LOBBYING_YEAR") or datetime.now(timezone.utc).year)
+BULK_BASE="https://disclosurespreview.house.gov/data/LD/"
+BULK_FILES=(
+    f"{YEAR}_Registrations_XML.zip",
+    f"{YEAR}_1stQuarter_XML.zip",
+    f"{YEAR}_2ndQuarter_XML.zip",
+    f"{YEAR}_3rdQuarter_XML.zip",
+    f"{YEAR}_4thQuarter_XML.zip",
+)
+HEADERS={
+    "User-Agent":"POLITICS-Lobbying-Influence/1.0 (official House Clerk public data)",
+    "Accept":"application/zip,application/octet-stream",
 }
+MAX_ZIP_BYTES=250_000_000
 
-CATEGORIES = (
+CATEGORIES=(
     "foreign-governments",
     "corporations",
     "state-local-governments",
     "special-interest-groups",
 )
 
-STATE_LOCAL_RE = re.compile(
+STATE_LOCAL_RE=re.compile(
     r"\b(?:CITY|COUNTY|STATE|TOWN|TOWNSHIP|VILLAGE|BOROUGH|PARISH)\s+OF\b"
     r"|\b(?:MUNICIPAL|MUNICIPALITY|SCHOOL DISTRICT|PUBLIC SCHOOLS?|PORT AUTHORITY|"
     r"TRANSIT AUTHORITY|HOUSING AUTHORITY|WATER DISTRICT|PUBLIC UTILITY|"
-    r"METROPOLITAN GOVERNMENT|REGIONAL AUTHORITY)\b",
+    r"METROPOLITAN GOVERNMENT|REGIONAL AUTHORITY|COUNCIL OF GOVERNMENTS)\b",
     re.I,
 )
-FOREIGN_GOV_RE = re.compile(
+FOREIGN_GOV_RE=re.compile(
     r"\b(?:GOVERNMENT OF|EMBASSY OF|MINISTRY OF|MINISTRY FOR|REPUBLIC OF|"
     r"KINGDOM OF|STATE OF|PROVINCE OF|PARLIAMENT OF|NATIONAL ASSEMBLY OF|"
     r"ROYAL COURT|MUNICIPALITY OF)\b",
     re.I,
 )
-CORPORATE_NAME_RE = re.compile(
+CORPORATE_NAME_RE=re.compile(
     r"\b(?:INC(?:ORPORATED)?|CORP(?:ORATION)?|LLC|L\.L\.C|LTD|LIMITED|PLC|"
     r"COMPANY|CO\.?|HOLDINGS?|BANCORP|BANK|LP|L\.P\.|LLP|GMBH|AG|N\.V\.|B\.V\.)\b",
     re.I,
 )
-CORPORATE_DESC_RE = re.compile(
+CORPORATE_DESC_RE=re.compile(
     r"\b(?:company|corporation|manufacturer|manufacturing|banking|financial services|"
     r"insurance|airline|telecommunications|software|technology company|pharmaceutical|"
-    r"biotechnology|retailer|restaurant|automotive|mining|oil and gas|energy company)\b",
+    r"biotechnology|retailer|restaurant|automotive|mining|oil and gas|energy company|"
+    r"for-profit|business)\b",
     re.I,
 )
 
-
 def _text(value):
-    return re.sub(r"\s+", " ", str(value or "")).strip()
-
+    return re.sub(r"\s+"," ",str(value or "")).strip()
 
 def _norm_name(value):
-    return re.sub(r"[^A-Z0-9]", "", _text(value).upper())
-
+    s=unicodedata.normalize("NFKD",_text(value))
+    s="".join(ch for ch in s if not unicodedata.combining(ch))
+    return re.sub(r"[^A-Z0-9]","",s.upper())
 
 def _country(client):
     return _text(client.get("country") or client.get("country_display")).upper()
 
-
 def _is_us(country):
-    return country in {"US", "USA", "UNITED STATES", "UNITED STATES OF AMERICA"}
+    return country in {"US","USA","UNITED STATES","UNITED STATES OF AMERICA"}
 
-
-def classify_client(client, foreign_government_names=None):
-    """Return exactly one of the four public Lobbying Influence categories."""
-    name = _text(client.get("name"))
-    desc = _text(client.get("general_description"))
-    country = _country(client)
-    haystack = (name + " " + desc).strip()
+def classify_client(client,foreign_government_names=None):
+    name=_text(client.get("name"))
+    desc=_text(client.get("general_description"))
+    country=_country(client)
+    haystack=(name+" "+desc).strip()
 
     if foreign_government_names and _norm_name(name) in foreign_government_names:
         return "foreign-governments"
-
     if _is_us(country) and (
         client.get("client_government_entity") is True or STATE_LOCAL_RE.search(haystack)
     ):
         return "state-local-governments"
-
     if country and not _is_us(country) and FOREIGN_GOV_RE.search(haystack):
         return "foreign-governments"
-
     if CORPORATE_NAME_RE.search(name) or CORPORATE_DESC_RE.search(desc):
         return "corporations"
-
     return "special-interest-groups"
 
-
-
 def load_fara_government_names():
-    folder = ROOT / "assets/data/foreign-influence/countries"
-    names = set()
+    folder=ROOT/"assets/data/foreign-influence/countries"
+    names=set()
     if not folder.exists():
         return names
     for path in folder.glob("*.json"):
         try:
-            data = json.loads(path.read_text())
-        except (OSError, json.JSONDecodeError):
+            data=json.loads(path.read_text())
+        except (OSError,json.JSONDecodeError):
             continue
         for principal in data.get("principals") or []:
-            if not isinstance(principal, dict):
+            if not isinstance(principal,dict):
                 continue
-            name = _text(principal.get("principalName"))
+            name=_text(principal.get("principalName"))
             if name and FOREIGN_GOV_RE.search(name):
                 names.add(_norm_name(name))
     return names
 
-def _request_json(url, attempts=6):
-    delay = 1.0
-    for attempt in range(attempts):
-        req = urllib.request.Request(url, headers=HEADERS)
-        try:
-            with urllib.request.urlopen(req, timeout=90) as response:
-                return json.load(response)
-        except urllib.error.HTTPError as exc:
-            if exc.code not in {429, 500, 502, 503, 504} or attempt == attempts - 1:
-                raise
-        except urllib.error.URLError:
-            if attempt == attempts - 1:
-                raise
-        time.sleep(delay)
-        delay = min(delay * 2, 30)
-    raise RuntimeError("LDA request failed")
+def _tag(element):
+    return re.sub(r"[^a-z0-9]","",element.tag.split("}")[-1].lower())
 
+def _first(root,*names):
+    wanted={re.sub(r"[^a-z0-9]","",name.lower()) for name in names}
+    for element in root.iter():
+        if _tag(element) in wanted and _text(element.text):
+            return _text(element.text)
+    return ""
 
-def iter_filings(year):
-    page = 1
-    while True:
-        query = urllib.parse.urlencode(
-            {
-                "mode": "all",
-                "year": year,
-                "page": page,
-                "limit": PAGE_SIZE,
-            }
+def _all(root,*names):
+    wanted={re.sub(r"[^a-z0-9]","",name.lower()) for name in names}
+    values=[]
+    seen=set()
+    for element in root.iter():
+        if _tag(element) in wanted:
+            value=_text(element.text)
+            if value and value not in seen:
+                seen.add(value)
+                values.append(value)
+    return values
+
+def _nested_first(root,parent_names,child_names):
+    parents={re.sub(r"[^a-z0-9]","",x.lower()) for x in parent_names}
+    children={re.sub(r"[^a-z0-9]","",x.lower()) for x in child_names}
+    for parent in root.iter():
+        if _tag(parent) not in parents:
+            continue
+        for child in parent.iter():
+            if child is parent:
+                continue
+            if _tag(child) in children and _text(child.text):
+                return _text(child.text)
+    return ""
+
+def _truthy(value):
+    return _text(value).lower() in {"1","true","yes","y","checked","x"}
+
+def _activity_nodes(root):
+    nodes=[e for e in root.iter() if _tag(e) in {"aliinfo","lobbyingactivity","activity"}]
+    return nodes or [root]
+
+def parse_house_xml(raw,source_file,bucket):
+    """Normalize one House Clerk XML filing into the shape consumed by build_index."""
+    root=ET.fromstring(raw)
+
+    registrant_name=(
+        _first(root,"organizationName","registrantName")
+        or _nested_first(root,{"registrant"},{"name","registrantName"})
+    )
+    client_name=(
+        _first(root,"clientName")
+        or _nested_first(root,{"client"},{"name","clientName"})
+    )
+    if not client_name:
+        raise ValueError("House filing is missing clientName")
+
+    state=(
+        _first(root,"clientState","clientStateCode")
+        or _nested_first(root,{"client"},{"state","stateCode"})
+    )
+    country=(
+        _first(root,"clientCountry","clientCountryCode")
+        or _nested_first(root,{"client"},{"country","countryCode"})
+    )
+    description=(
+        _first(root,"clientGeneralDescription","generalDescription","clientDescription")
+        or _nested_first(root,{"client"},{"generalDescription","description"})
+    )
+    gov_flag=_first(
+        root,
+        "clientStateOrLocalGov",
+        "clientStateOrLocalGovernment",
+        "clientGovernmentEntity",
+        "stateOrLocalGovernment",
+    )
+
+    year_text=_first(root,"reportYear","filingYear","year")
+    try:
+        filing_year=int(year_text) if year_text else YEAR
+    except ValueError:
+        filing_year=YEAR
+
+    filing_type=_first(root,"reportType","filingType") or bucket
+    house_id=_first(root,"houseID","houseId")
+    senate_id=_first(root,"senateID","senateId")
+    filed=_first(root,"receivedDate","signatureDate","filingDate","registrationDate")
+
+    activities=[]
+    for node in _activity_nodes(root):
+        code=_first(node,"generalIssueCode","issueCode","generalIssueCodeDisplay")
+        specific=_first(node,"specificIssue","specificIssues","description")
+        government_entities=_all(
+            node,
+            "governmentEntity",
+            "governmentEntityName",
+            "housesAndAgencies",
+            "houseOrAgency",
         )
-        payload = _request_json(GATEWAY_API + "?" + query)
-        data = payload.get("data") or {}
-        rows = data.get("results") or []
-        if not isinstance(rows, list):
-            raise ValueError("Unexpected LDA gateway results payload")
-        for row in rows:
-            if isinstance(row, dict):
-                yield row
-        if not data.get("next"):
-            break
-        page += 1
-        if page > 5000:
-            raise ValueError("LDA pagination exceeded safety limit")
-        time.sleep(0.55)
+        if code or specific or government_entities:
+            activities.append({
+                "general_issue_code":code,
+                "general_issue_code_display":code,
+                "description":specific,
+                "government_entities":government_entities,
+            })
 
+    if not activities:
+        codes=_all(root,"generalIssueCode","issueCode","generalIssueCodeDisplay")
+        for code in codes:
+            activities.append({
+                "general_issue_code":code,
+                "general_issue_code_display":code,
+                "description":"",
+                "government_entities":[],
+            })
+
+    return {
+        "filing_uuid":Path(source_file).stem,
+        "filing_type":filing_type,
+        "filing_year":filing_year,
+        "dt_posted":filed,
+        "filing_document_url":"",
+        "registrant":{"name":registrant_name},
+        "client":{
+            "id":None,
+            "house_id":house_id,
+            "senate_id":senate_id,
+            "name":client_name,
+            "general_description":description,
+            "client_government_entity":_truthy(gov_flag) if gov_flag else None,
+            "state":state,
+            "country":country,
+        },
+        "lobbying_activities":activities,
+    }
+
+def _download_zip(filename,attempts=4):
+    url=BULK_BASE+filename
+    delay=2
+    for attempt in range(attempts):
+        try:
+            request=urllib.request.Request(url,headers=HEADERS)
+            with urllib.request.urlopen(request,timeout=180) as response:
+                data=response.read(MAX_ZIP_BYTES+1)
+            if len(data)>MAX_ZIP_BYTES:
+                raise ValueError(filename+" exceeds safety limit")
+            if not zipfile.is_zipfile(io.BytesIO(data)):
+                raise ValueError(filename+" is not a valid ZIP")
+            return data
+        except Exception:
+            if attempt==attempts-1:
+                raise
+            time.sleep(delay)
+            delay*=2
+    raise RuntimeError("unreachable")
+
+def iter_bulk_filings():
+    count=0
+    for filename in BULK_FILES:
+        bucket=(
+            "RR" if "Registrations" in filename else
+            "Q1" if "1stQuarter" in filename else
+            "Q2" if "2ndQuarter" in filename else
+            "Q3" if "3rdQuarter" in filename else
+            "Q4"
+        )
+        print("Downloading",filename,flush=True)
+        raw=_download_zip(filename)
+        with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+            members=[item for item in archive.infolist() if item.filename.lower().endswith(".xml")]
+            print(f"Parsing {len(members)} XML filings from {filename}",flush=True)
+            for item in members:
+                if item.file_size>2_000_000:
+                    continue
+                try:
+                    row=parse_house_xml(archive.read(item),Path(item.filename).name,bucket)
+                except (ET.ParseError,ValueError,UnicodeError):
+                    continue
+                count+=1
+                if count%5000==0:
+                    print("Parsed",count,"filings",flush=True)
+                yield row
 
 def _client_key(client):
-    client_id = client.get("id")
-    if client_id not in (None, ""):
-        return "id:" + str(client_id)
-    return "name:" + re.sub(r"[^A-Z0-9]", "", _text(client.get("name")).upper()) + ":" + _country(client)
-
+    return "name:"+_norm_name(client.get("name"))+":"+_country(client)
 
 def _entity_names(activity):
-    names = []
+    names=[]
     for item in activity.get("government_entities") or []:
-        if isinstance(item, str):
-            name = _text(item)
-        elif isinstance(item, dict):
-            nested = item.get("government_entity")
-            name = _text(
+        if isinstance(item,str):
+            name=_text(item)
+        elif isinstance(item,dict):
+            nested=item.get("government_entity")
+            name=_text(
                 item.get("name")
                 or item.get("government_entity_name")
-                or (nested.get("name") if isinstance(nested, dict) else "")
+                or (nested.get("name") if isinstance(nested,dict) else "")
             )
         else:
-            name = ""
+            name=""
         if name:
             names.append(name)
     return names
 
-
-def build_index(filings, year):
-    clients = {}
-    fara_government_names = load_fara_government_names()
-    total_filings = 0
-    skipped = 0
+def build_index(filings,year):
+    clients={}
+    fara_government_names=load_fara_government_names()
+    total_filings=0
+    skipped=0
 
     for filing in filings:
-        total_filings += 1
-        client = filing.get("client")
-        if not isinstance(client, dict) or not _text(client.get("name")):
-            skipped += 1
+        total_filings+=1
+        client=filing.get("client")
+        if not isinstance(client,dict) or not _text(client.get("name")):
+            skipped+=1
             continue
-
-        key = _client_key(client)
-        row = clients.setdefault(
-            key,
-            {
-                "clientId": client.get("id"),
-                "name": _text(client.get("name")),
-                "description": "",
-                "state": _text(client.get("state")),
-                "country": _text(client.get("country")) or _text(client.get("country_display")),
-                "governmentEntity": client.get("client_government_entity"),
-                "filingCount": 0,
-                "latestFiled": "",
-                "latestFilingUrl": "",
-                "_registrants": set(),
-                "_issues": set(),
-                "_governmentEntities": set(),
-            },
-        )
+        key=_client_key(client)
+        row=clients.setdefault(key,{
+            "clientId":client.get("id"),
+            "name":_text(client.get("name")),
+            "description":"",
+            "state":_text(client.get("state")),
+            "country":_text(client.get("country")),
+            "governmentEntity":client.get("client_government_entity"),
+            "filingCount":0,
+            "latestFiled":"",
+            "latestFilingUrl":"",
+            "_registrants":set(),
+            "_issues":set(),
+            "_governmentEntities":set(),
+        })
 
         if _text(client.get("general_description")):
-            row["description"] = _text(client.get("general_description"))[:400]
-        for field in ("state", "country"):
-            if not row[field]:
-                source = client.get(field) or client.get(field + "_display")
-                row[field] = _text(source)
+            row["description"]=_text(client.get("general_description"))[:400]
+        if not row["state"]:
+            row["state"]=_text(client.get("state"))
+        if not row["country"]:
+            row["country"]=_text(client.get("country"))
         if row["governmentEntity"] is None and client.get("client_government_entity") is not None:
-            row["governmentEntity"] = client.get("client_government_entity")
+            row["governmentEntity"]=client.get("client_government_entity")
 
-        row["filingCount"] += 1
-        posted = _text(filing.get("dt_posted"))
-        if posted and posted > row["latestFiled"]:
-            row["latestFiled"] = posted
-            row["latestFilingUrl"] = _text(filing.get("filing_document_url"))
+        row["filingCount"]+=1
+        filed=_text(filing.get("dt_posted"))
+        if filed and not row["latestFiled"]:
+            row["latestFiled"]=filed
 
-        registrant = filing.get("registrant")
-        if isinstance(registrant, dict):
-            name = _text(registrant.get("name"))
+        registrant=filing.get("registrant")
+        if isinstance(registrant,dict):
+            name=_text(registrant.get("name"))
             if name:
                 row["_registrants"].add(name)
 
         for activity in filing.get("lobbying_activities") or []:
-            if not isinstance(activity, dict):
+            if not isinstance(activity,dict):
                 continue
-            issue = _text(activity.get("general_issue_code_display") or activity.get("general_issue_code"))
+            issue=_text(activity.get("general_issue_code_display") or activity.get("general_issue_code"))
             if issue:
                 row["_issues"].add(issue)
             row["_governmentEntities"].update(_entity_names(activity))
 
-    buckets = {category: [] for category in CATEGORIES}
+    buckets={category:[] for category in CATEGORIES}
     for row in clients.values():
-        category = classify_client(
-            {
-                "name": row["name"],
-                "general_description": row["description"],
-                "country": row["country"],
-                "client_government_entity": row["governmentEntity"],
-            },
-            fara_government_names,
-        )
-        row["category"] = category
-        row["registrants"] = sorted(row.pop("_registrants"))[:12]
-        row["issues"] = sorted(row.pop("_issues"))[:16]
-        row["governmentEntities"] = sorted(row.pop("_governmentEntities"))[:16]
+        category=classify_client({
+            "name":row["name"],
+            "general_description":row["description"],
+            "country":row["country"],
+            "client_government_entity":row["governmentEntity"],
+        },fara_government_names)
+        row["category"]=category
+        row["registrants"]=sorted(row.pop("_registrants"))[:12]
+        row["issues"]=sorted(row.pop("_issues"))[:16]
+        row["governmentEntities"]=sorted(row.pop("_governmentEntities"))[:16]
         buckets[category].append(row)
 
-    output_categories = {}
-    for category, rows in buckets.items():
-        rows.sort(key=lambda x: (-x["filingCount"], x["name"].casefold()))
-        output_categories[category] = {
-            "clientCount": len(rows),
-            "filingCount": sum(x["filingCount"] for x in rows),
-            "clients": rows,
+    output_categories={}
+    for category,rows in buckets.items():
+        rows.sort(key=lambda x:(-x["filingCount"],x["name"].casefold()))
+        output_categories[category]={
+            "clientCount":len(rows),
+            "filingCount":sum(x["filingCount"] for x in rows),
+            "clients":rows,
         }
 
     return {
-        "schemaVersion": 1,
-        "source": "U.S. Lobbying Disclosure Act API (lda.gov)",
-        "year": year,
-        "retrievedAt": datetime.now(timezone.utc).isoformat(),
-        "totalFilings": total_filings,
-        "totalClients": len(clients),
-        "skippedFilings": skipped,
-        "categories": output_categories,
-        "notice": "Senate Office of Public Records cannot vouch for the data or analyses derived from these data after the data have been retrieved from LDA.gov.",
+        "schemaVersion":2,
+        "source":"Office of the Clerk, U.S. House of Representatives — LD XML bulk files",
+        "year":year,
+        "retrievedAt":datetime.now(timezone.utc).isoformat(),
+        "totalFilings":total_filings,
+        "totalClients":len(clients),
+        "skippedFilings":skipped,
+        "categories":output_categories,
+        "notice":"Official LD-1/LD-2 bulk disclosure files. POLITICS classifies clients into the four Lobbying Influence sections.",
     }
 
-
 def main():
-    OUTPUT.mkdir(parents=True, exist_ok=True)
-    data = build_index(iter_filings(YEAR), YEAR)
-    target = OUTPUT / f"{YEAR}.json"
-    temporary = target.with_suffix(".json.tmp")
-    temporary.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n")
+    OUTPUT.mkdir(parents=True,exist_ok=True)
+    data=build_index(iter_bulk_filings(),YEAR)
+    if data["totalFilings"]<1000 or data["totalClients"]<100:
+        raise RuntimeError(
+            f"Refusing to publish suspiciously small lobbying index: "
+            f"{data['totalFilings']} filings / {data['totalClients']} clients"
+        )
+    target=OUTPUT/f"{YEAR}.json"
+    temporary=target.with_suffix(".json.tmp")
+    temporary.write_text(json.dumps(data,ensure_ascii=False,separators=(",",":"))+"\n")
     temporary.replace(target)
     print(
         f"Lobbying Influence {YEAR}: {data['totalFilings']} filings, "
-        f"{data['totalClients']} clients -> {target.relative_to(ROOT)}"
+        f"{data['totalClients']} clients -> {target.relative_to(ROOT)}",
+        flush=True,
     )
+    for category in CATEGORIES:
+        item=data["categories"][category]
+        print(category,item["clientCount"],"clients",item["filingCount"],"filings",flush=True)
 
-
-if __name__ == "__main__":
+if __name__=="__main__":
     main()
