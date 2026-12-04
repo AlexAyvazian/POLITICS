@@ -38,16 +38,30 @@ function render(){
   list.innerHTML='<p class="lobbyingEmpty">No matching clients.</p>';
   return;
  }
- list.innerHTML=rows.map(row=>{
+ list.innerHTML=rows.map((row,index)=>{
   const place=[row.state,row.country].filter(Boolean).join(' · ');
   const issues=(row.issues||[]).slice(0,5);
   const registrants=(row.registrants||[]).slice(0,3);
-  return `<article class="lobbyingClient">
+  const allIssues=row.issues||[];
+  const allRegistrants=row.registrants||[];
+  const governmentEntities=row.governmentEntities||[];
+  return `<article class="lobbyingClient" role="button" tabindex="0" aria-expanded="false" data-client-index="${index}">
     <div class="lobbyingClientHead"><div><h3>${esc(row.name)}</h3>${place?`<p>${esc(place)}</p>`:''}</div><strong>${Number(row.filingCount||0).toLocaleString()} records</strong></div>
     ${row.description?`<p class="lobbyingClientDescription">${esc(row.description)}</p>`:''}
     ${issues.length?`<div class="lobbyingTags">${issues.map(x=>`<span>${esc(x)}</span>`).join('')}</div>`:''}
     ${registrants.length?`<p class="lobbyingClientRegistrant">Registrant${registrants.length>1?'s':''}: ${registrants.map(esc).join(' · ')}</p>`:''}
-    ${row.latestFilingUrl?`<a class="lobbyingFilingLink" href="${esc(row.latestFilingUrl)}" target="_blank" rel="noopener noreferrer">Latest filing</a>`:''}
+    <div class="lobbyingClientOpenHint">View details <span aria-hidden="true">↓</span></div>
+    <div class="lobbyingClientDetails" hidden>
+      <div class="lobbyingDetailGrid">
+        <div><span>Disclosure records</span><strong>${Number(row.filingCount||0).toLocaleString()}</strong></div>
+        ${row.latestFiled?`<div><span>Latest filing date</span><strong>${esc(row.latestFiled)}</strong></div>`:''}
+        ${allRegistrants.length?`<div class="lobbyingDetailWide"><span>Registrant${allRegistrants.length>1?'s':''}</span><p>${allRegistrants.map(esc).join(' · ')}</p></div>`:''}
+        <div class="lobbyingDetailWide"><span>Lobbying issue areas</span><p>${allIssues.length?allIssues.map(esc).join(' · '):'No issue-area labels were captured in the current aggregate.'}</p></div>
+        <div class="lobbyingDetailWide"><span>Federal entities named in filings</span><p>${governmentEntities.length?governmentEntities.map(esc).join(' · '):'No federal entities were captured in the current aggregate.'}</p></div>
+      </div>
+      ${row.latestFilingUrl?`<a class="lobbyingFilingLink" href="${esc(row.latestFilingUrl)}" target="_blank" rel="noopener noreferrer">Open latest filing</a>`:''}
+      <p class="lobbyingDetailSource">Source: official federal Lobbying Disclosure Act filing data used by this 2026 index.</p>
+    </div>
    </article>`;
  }).join('');
 }
@@ -91,6 +105,28 @@ document.querySelectorAll('[data-lobbying-category]').forEach(link=>{
   event.preventDefault();
   openCategory(link.dataset.lobbyingCategory);
  });
+});
+function toggleClientCard(card){
+ const details=card?.querySelector('.lobbyingClientDetails');
+ if(!details)return;
+ const expanded=card.getAttribute('aria-expanded')==='true';
+ card.setAttribute('aria-expanded',expanded?'false':'true');
+ details.hidden=expanded;
+ const hint=card.querySelector('.lobbyingClientOpenHint');
+ if(hint)hint.innerHTML=expanded?'View details <span aria-hidden="true">↓</span>':'Hide details <span aria-hidden="true">↑</span>';
+}
+
+list.addEventListener('click',event=>{
+ if(event.target.closest('a'))return;
+ const card=event.target.closest('.lobbyingClient[role="button"]');
+ if(card&&list.contains(card))toggleClientCard(card);
+});
+list.addEventListener('keydown',event=>{
+ if(event.key!=='Enter'&&event.key!==' ')return;
+ const card=event.target.closest('.lobbyingClient[role="button"]');
+ if(!card||!list.contains(card))return;
+ event.preventDefault();
+ toggleClientCard(card);
 });
 search.addEventListener('input',render);
 back.addEventListener('click',closeCategory);
