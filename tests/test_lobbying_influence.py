@@ -26,6 +26,14 @@ class LobbyingInfluenceClassifierTests(unittest.TestCase):
             "foreign-governments",
         )
 
+        self.assertEqual(
+            classify_client(
+                {"name":"GOVERNMENT OF QATAR","country":"US"},
+                {"GOVERNMENTOFQATAR"},
+            ),
+            "foreign-governments",
+        )
+
     def test_business_suffixes_route_to_corporations(self):
         for name in ["CHEVRON CORPORATION","WAYMO LLC","ACME INC.","EXAMPLE HOLDINGS LTD"]:
             with self.subTest(name=name):
