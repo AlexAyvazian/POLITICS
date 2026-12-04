@@ -6,7 +6,7 @@ import unittest
 import zipfile
 from unittest.mock import patch
 
-from scripts.update_lobbying_influence import classify_client, parse_house_xml, iter_context_batch_bytes
+from scripts.update_lobbying_influence import classify_client, parse_house_xml, iter_context_batch_bytes, reclassify_index
 
 
 class LobbyingInfluenceClassifierTests(unittest.TestCase):
@@ -132,6 +132,32 @@ class LobbyingInfluenceClassifierTests(unittest.TestCase):
         self.assertEqual(rows[0]["client"]["name"],"TEST CLIENT INC")
         self.assertEqual(rows[0]["registrant"]["name"],"TEST FIRM LLC")
         self.assertEqual(rows[0]["filing_year"],2026)
+
+
+    def test_reclassify_index_reuses_existing_clients_without_refetching(self):
+        data={
+            "year":2026,
+            "totalFilings":5,
+            "totalClients":3,
+            "categories":{
+                "foreign-governments":{"clientCount":0,"filingCount":0,"clients":[]},
+                "corporations":{"clientCount":1,"filingCount":1,"clients":[
+                    {"name":"Port Authority Police Benevolent Association, Inc.","description":"","country":"","governmentEntity":None,"filingCount":1,"category":"corporations"}
+                ]},
+                "state-local-governments":{"clientCount":0,"filingCount":0,"clients":[]},
+                "special-interest-groups":{"clientCount":2,"filingCount":4,"clients":[
+                    {"name":"City of Dallas","description":"","country":"","governmentEntity":None,"filingCount":3,"category":"special-interest-groups"},
+                    {"name":"Government of Ontario - Ministry of Intergovernmental Affairs","description":"","country":"","governmentEntity":None,"filingCount":1,"category":"special-interest-groups"}
+                ]}
+            }
+        }
+        updated=reclassify_index(data,set())
+        self.assertEqual(updated["categories"]["state-local-governments"]["clientCount"],1)
+        self.assertEqual(updated["categories"]["foreign-governments"]["clientCount"],1)
+        self.assertEqual(updated["categories"]["special-interest-groups"]["clientCount"],1)
+        self.assertEqual(updated["categories"]["corporations"]["clientCount"],0)
+        self.assertEqual(sum(x["clientCount"] for x in updated["categories"].values()),3)
+        self.assertEqual(sum(x["filingCount"] for x in updated["categories"].values()),5)
 
 
 if __name__ == "__main__":
