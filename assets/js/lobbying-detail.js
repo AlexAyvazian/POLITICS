@@ -1,4 +1,4 @@
-const text=value=>String(value??'').replace(/\s+/g,' ').trim();
+const text=value=>String(value??'').replace(/\s+/g,' ').trim();\nconst narrative=value=>String(value??'').replace(/\r/g,'').replace(/[ \\t]+/g,' ').replace(/ *\\n */g,'\\n').trim();
 
 function lobbyistName(entry){
  const person=entry?.lobbyist&&typeof entry.lobbyist==='object'?entry.lobbyist:entry||{};
