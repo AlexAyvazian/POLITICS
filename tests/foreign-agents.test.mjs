@@ -95,3 +95,12 @@ test('country flags themselves are the unboxed clickable controls',()=>{
  assert.match(css,/\.countryButton:focus-visible\s+\.flag\s+img[\s\S]*drop-shadow/s);
  assert.doesNotMatch(css,/\.countryButton\s*\{[^}]*border-radius:/s);
 });
+
+test('Foreign Agents registrant firms use the shared cached company-logo system',()=>{
+ const html=read('foreign-agents.html');
+ const js=read('assets/js/foreign-agents.js');
+ assert.match(html,/assets\/js\/company-logo\.js/);
+ assert.match(html,/assets\/css\/company-logo\.css/);
+ assert.match(js,/CompanyLogos\.attach/);
+ assert.match(js,/registrantName/);
+});
