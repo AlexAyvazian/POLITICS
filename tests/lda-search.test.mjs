@@ -133,3 +133,47 @@ test('lobbying index page validates year and page before upstream fetch',async()
  }
  assert.equal(calls,0);
 });
+
+
+test('LDA live search preserves filing details needed by the Lobbying Influence modal',async()=>{
+ const results=[{
+  filing_uuid:'aipac-q2',
+  filing_type:'Q2',
+  filing_type_display:'2nd Quarter Report',
+  filing_year:2026,
+  filing_period:'second_quarter',
+  filing_period_display:'2nd Quarter (Apr 1 - Jun 30)',
+  filing_document_url:'https://lda.gov/filings/public/filing/aipac-q2/print/',
+  income:null,
+  expenses:'810990.00',
+  dt_posted:'2026-07-14T10:27:03-04:00',
+  registrant:{id:1,name:'American Israel Public Affairs Committee',contact_name:'Rachel Hirsch'},
+  client:{id:2,name:'AMERICAN ISRAEL PUBLIC AFFAIRS COMMITTEE'},
+  lobbying_activities:[{
+   general_issue_code:'FOR',
+   general_issue_code_display:'Foreign Relations',
+   description:'Issues related to U.S.-Israel relations and H.R. 8800.',
+   foreign_entity_issues:'',
+   government_entities:[{id:1,name:'SENATE'},{id:2,name:'HOUSE OF REPRESENTATIVES'}],
+   lobbyists:[{
+    lobbyist:{id:10,first_name:'Marvin',middle_name:null,last_name:'Feuer',suffix:null},
+    covered_position:null,new:false
+   },{
+    lobbyist:{id:11,first_name:'Lillian',middle_name:null,last_name:'Adelstein',suffix:null},
+    covered_position:'Legislative Correspondent',new:true
+   }]
+  }],
+  foreign_entities:[],
+  affiliated_organizations:[]
+ }];
+ const fake=async()=>new Response(JSON.stringify({count:1,next:null,previous:null,results}),{status:200});
+ const r=await handle(req('/api/lda?mode=client&q=AIPAC&year=2026&limit=10'),{LDA_API_KEY:'key'},{},fake);
+ const body=await r.json();
+ const row=body.data.results[0];
+ assert.equal(row.lobbying_activities[0].description,'Issues related to U.S.-Israel relations and H.R. 8800.');
+ assert.equal(row.lobbying_activities[0].government_entities[0].name,'SENATE');
+ assert.equal(row.lobbying_activities[0].lobbyists[0].lobbyist.first_name,'Marvin');
+ assert.equal(row.lobbying_activities[0].lobbyists[1].covered_position,'Legislative Correspondent');
+ assert.equal(row.expenses,'810990.00');
+ assert.equal(row.filing_document_url,'https://lda.gov/filings/public/filing/aipac-q2/print/');
+});
