@@ -31,3 +31,11 @@ test('Jobs & Economy renders stored BEA county income alongside Census condition
  assert.match(map,/U\.S\. Bureau of Economic Analysis|BEA/);
  assert.match(map,/tab==='economy'[\s\S]*renderBeaIncome/);
 });
+
+
+test('County Atlas selected-card chrome never blocks tab clicks',()=>{
+ const css=read('assets/css/map.css');
+ const match=css.match(/#view-map \.selectedCard:before\{[^}]*\}/s);
+ assert.ok(match,'selected card border pseudo-element should exist');
+ assert.match(match[0],/pointer-events\s*:\s*none/,'decorative selected-card layer must not intercept Housing, Economy, Health, or other tab clicks');
+});
