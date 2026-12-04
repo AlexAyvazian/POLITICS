@@ -145,6 +145,7 @@ test('Lobbying Influence rich filing formatter preserves issue text, agencies an
  assert.equal(filings[0].amount,810990);
  assert.equal(filings[0].amountType,'expenses');
  assert.equal(filings[0].activities[0].description,'Issues related to U.S.-Israel relations and H.R. 8800.');
+ assert.equal(normalizeLdaFilings({data:{results:[{lobbying_activities:[{description:'Bill A\\nBill B'}]}]}})[0].activities[0].description,'Bill A\\nBill B');
  assert.deepEqual(filings[0].activities[0].governmentEntities,['SENATE','HOUSE OF REPRESENTATIVES']);
  assert.equal(filings[0].activities[0].lobbyists[0].name,'Marvin Feuer');
  assert.equal(filings[0].activities[0].lobbyists[1].coveredPosition,'Legislative Correspondent');
