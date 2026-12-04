@@ -34,6 +34,7 @@ HEADERS={
     "Accept":"application/zip,application/octet-stream",
 }
 MAX_ZIP_BYTES=250_000_000
+CLASSIFICATION_VERSION=3
 
 CATEGORIES=(
     "foreign-governments",
@@ -548,20 +549,82 @@ def build_index(filings,year):
         "notice":"Official LDA.gov filing data. POLITICS classifies clients into the four Lobbying Influence sections.",
     }
 
+def reclassify_index(data,foreign_government_names=None):
+    foreign_government_names=foreign_government_names or set()
+    rows=[]
+    for bucket in (data.get("categories") or {}).values():
+        for row in bucket.get("clients") or []:
+            if isinstance(row,dict):
+                rows.append(row)
+
+    buckets={category:[] for category in CATEGORIES}
+    for row in rows:
+        category=classify_client({
+            "name":row.get("name"),
+            "general_description":row.get("description"),
+            "country":row.get("country"),
+            "client_government_entity":row.get("governmentEntity"),
+        },foreign_government_names)
+        row["category"]=category
+        buckets[category].append(row)
+
+    categories={}
+    for category,items in buckets.items():
+        items.sort(key=lambda x:(-int(x.get("filingCount") or 0),str(x.get("name") or "").casefold()))
+        categories[category]={
+            "clientCount":len(items),
+            "filingCount":sum(int(x.get("filingCount") or 0) for x in items),
+            "clients":items,
+        }
+
+    data["categories"]=categories
+    data["classificationVersion"]=CLASSIFICATION_VERSION
+    data["classificationUpdatedAt"]=datetime.now(timezone.utc).isoformat()
+
+    if sum(x["clientCount"] for x in categories.values()) != int(data.get("totalClients") or 0):
+        raise RuntimeError("Client reconciliation failed during lobbying reclassification")
+    if sum(x["filingCount"] for x in categories.values()) != int(data.get("totalFilings") or 0):
+        raise RuntimeError("Filing reconciliation failed during lobbying reclassification")
+    return data
+
 def main():
     OUTPUT.mkdir(parents=True,exist_ok=True)
+    target=OUTPUT/f"{YEAR}.json"
+
+    data=None
+    if target.exists():
+        try:
+            existing=json.loads(target.read_text())
+        except (OSError,json.JSONDecodeError):
+            existing=None
+        if isinstance(existing,dict):
+            retrieved=_text(existing.get("retrievedAt"))[:10]
+            today=datetime.now(timezone.utc).date().isoformat()
+            if (
+                retrieved==today
+                and int(existing.get("totalFilings") or 0)>=1000
+                and int(existing.get("totalClients") or 0)>=100
+                and int(existing.get("classificationVersion") or 0)<CLASSIFICATION_VERSION
+            ):
+                print("Reclassifying today's existing lobbying index without refetching filings",flush=True)
+                data=reclassify_index(existing,load_fara_government_names())
+
     bootstrap=BOOTSTRAP_MANIFEST.exists()
-    filings=iter_context_bootstrap() if bootstrap else iter_gateway_filings(YEAR)
-    data=build_index(filings,YEAR)
-    if bootstrap:
-        data["source"]="Office of the Clerk, U.S. House of Representatives — 2026 quarterly LD XML bulk archives"
-        data["bootstrap"]="Context batch transfer of official House archives"
+    if data is None:
+        filings=iter_context_bootstrap() if bootstrap else iter_gateway_filings(YEAR)
+        data=build_index(filings,YEAR)
+        data["classificationVersion"]=CLASSIFICATION_VERSION
+        data["classificationUpdatedAt"]=datetime.now(timezone.utc).isoformat()
+        if bootstrap:
+            data["source"]="Office of the Clerk, U.S. House of Representatives — 2026 quarterly LD XML bulk archives"
+            data["bootstrap"]="Context batch transfer of official House archives"
+
     if data["totalFilings"]<1000 or data["totalClients"]<100:
         raise RuntimeError(
             f"Refusing to publish suspiciously small lobbying index: "
             f"{data['totalFilings']} filings / {data['totalClients']} clients"
         )
-    target=OUTPUT/f"{YEAR}.json"
+
     temporary=target.with_suffix(".json.tmp")
     temporary.write_text(json.dumps(data,ensure_ascii=False,separators=(",",":"))+"\n")
     temporary.replace(target)
