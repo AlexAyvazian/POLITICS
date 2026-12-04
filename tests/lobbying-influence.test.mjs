@@ -76,3 +76,17 @@ test('Lobbying Influence artwork buttons are slightly smaller and labels are cen
  assert.match(css,/\.lobbyingChoiceLabel\s*\{[^}]*text-align:center/s);
  assert.match(css,/\.lobbyingChoiceLabel\s*\{[^}]*font-size:clamp\(19px,1\.65vw,25px\)/s,'label size should remain unchanged');
 });
+
+
+test('Lobbying Influence category clicks are wired to the generated 2026 LDA client index',()=>{
+ const html=read('lobbying-influence.html');
+ const js=read('assets/js/lobbying-influence.js');
+ for(const id of ['lobbyingDataPanel','lobbyingDataTitle','lobbyingDataMeta','lobbyingClientSearch','lobbyingClientList','lobbyingBack']){
+  assert.match(html,new RegExp('id="'+id+'"'));
+ }
+ assert.match(html,/assets\/js\/lobbying-influence\.js/);
+ assert.match(js,/assets\/data\/lobbying-influence\/2026\.json/);
+ for(const category of ['foreign-governments','corporations','state-local-governments','special-interest-groups']){
+  assert.ok(js.includes("'"+category+"'"),category+' must map to a data view');
+ }
+});
