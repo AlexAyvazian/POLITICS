@@ -267,6 +267,12 @@ test('company logo broker prefers free Brandfetch search and accepts legal-suffi
  assert.equal(body.domain,'boeing.com');
  assert.match(body.logoUrl,/^https:\/\/cdn\.brandfetch\.io\/domain\/boeing\.com\?c=/);
  assert.equal(calls,1);
+ const cachedAlias=await handle(req('/api/company-logo?name=Boeing%20Co.'),{
+  COMPANY_LOGO_CACHE:kv,BRANDFETCH_CLIENT_ID:'public-client'
+ },{},fetcher);
+ assert.equal(cachedAlias.status,200);
+ assert.equal((await cachedAlias.json()).cached,true);
+ assert.equal(calls,1,'legal-suffix aliases must share one cached lookup');
 });
 
 test('company logo broker uses documented Context brand retrieval response before API Ninjas',async()=>{
