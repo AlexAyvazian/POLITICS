@@ -2,6 +2,8 @@
 """Build the four Lobbying Influence buckets from official House Clerk LD XML ZIPs."""
 from __future__ import annotations
 
+import base64
+import gzip
 import io
 import json
 import os
@@ -17,6 +19,7 @@ from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
 OUTPUT=ROOT/"assets/data/lobbying-influence"
+BOOTSTRAP_MANIFEST=OUTPUT/"bootstrap-context-batch.json"
 YEAR=int(os.environ.get("LOBBYING_YEAR") or datetime.now(timezone.utc).year)
 BULK_BASE="https://crimson-mud-d254.alxayvazian.workers.dev/api/lobbying-bulk?file="
 GATEWAY_INDEX="https://crimson-mud-d254.alxayvazian.workers.dev/api/lobbying-index-page"
@@ -284,6 +287,72 @@ def iter_gateway_filings(year):
         if page and page%10==0:
             print("Fetched through LDA page",page-1,flush=True)
 
+def _bucket_from_context_record(record):
+    item=_text(record.get("itemId")).lower()
+    url=_text(record.get("url"))
+    if item in {"q1","q2","q3","q4"}:
+        return item.upper()
+    if "1stQuarter" in url:return "Q1"
+    if "2ndQuarter" in url:return "Q2"
+    if "3rdQuarter" in url:return "Q3"
+    if "4thQuarter" in url:return "Q4"
+    return ""
+
+def _iter_context_records(lines):
+    parsed=0
+    for raw_line in lines:
+        line=raw_line.decode() if isinstance(raw_line,(bytes,bytearray)) else raw_line
+        if not line.strip():
+            continue
+        record=json.loads(line)
+        if record.get("status")!="ok":
+            continue
+        payload=((record.get("result") or {}).get("bytes") or {})
+        data=payload.get("data") or {}
+        encoded=data.get("base64")
+        bucket=_bucket_from_context_record(record)
+        if not encoded or not bucket:
+            continue
+        archive_bytes=base64.b64decode(encoded,validate=True)
+        if not zipfile.is_zipfile(io.BytesIO(archive_bytes)):
+            raise ValueError("Context batch item is not a valid lobbying ZIP")
+        with zipfile.ZipFile(io.BytesIO(archive_bytes)) as archive:
+            members=[item for item in archive.infolist() if item.filename.lower().endswith(".xml")]
+            print(f"Parsing {len(members)} XML filings from {bucket}",flush=True)
+            for item in members:
+                if item.file_size>2_000_000:
+                    continue
+                try:
+                    row=parse_house_xml(archive.read(item),Path(item.filename).name,bucket)
+                except (ET.ParseError,ValueError,UnicodeError):
+                    continue
+                parsed+=1
+                if parsed%5000==0:
+                    print("Parsed",parsed,"bootstrap filings",flush=True)
+                yield row
+
+def iter_context_batch_bytes(packed):
+    with gzip.GzipFile(fileobj=io.BytesIO(packed),mode="rb") as stream:
+        yield from _iter_context_records(stream)
+
+def iter_context_bootstrap(manifest_path=BOOTSTRAP_MANIFEST):
+    manifest=json.loads(Path(manifest_path).read_text())
+    files=manifest.get("files") or []
+    if not files:
+        raise ValueError("Lobbying bootstrap manifest has no files")
+    for entry in files:
+        url=entry.get("url") if isinstance(entry,dict) else entry
+        if not isinstance(url,str) or not url.startswith("https://storage.googleapis.com/context-dev-batches/"):
+            raise ValueError("Unexpected lobbying bootstrap download URL")
+        print("Downloading complete Context lobbying bootstrap",flush=True)
+        request=urllib.request.Request(
+            url,
+            headers={"User-Agent":HEADERS["User-Agent"],"Accept":"application/gzip,application/octet-stream"},
+        )
+        with urllib.request.urlopen(request,timeout=300) as response:
+            with gzip.GzipFile(fileobj=response,mode="rb") as stream:
+                yield from _iter_context_records(stream)
+
 def _download_zip(filename,attempts=4):
     url=BULK_BASE+urllib.parse.quote(filename,safe="")
     delay=2
@@ -444,7 +513,12 @@ def build_index(filings,year):
 
 def main():
     OUTPUT.mkdir(parents=True,exist_ok=True)
-    data=build_index(iter_gateway_filings(YEAR),YEAR)
+    bootstrap=BOOTSTRAP_MANIFEST.exists()
+    filings=iter_context_bootstrap() if bootstrap else iter_gateway_filings(YEAR)
+    data=build_index(filings,YEAR)
+    if bootstrap:
+        data["source"]="Office of the Clerk, U.S. House of Representatives — 2026 quarterly LD XML bulk archives"
+        data["bootstrap"]="Context batch transfer of official House archives"
     if data["totalFilings"]<1000 or data["totalClients"]<100:
         raise RuntimeError(
             f"Refusing to publish suspiciously small lobbying index: "
