@@ -82,10 +82,42 @@ class LobbyingInfluenceClassifierTests(unittest.TestCase):
                 self.assertEqual(classify_client({"name":name,"country":"US"}),"corporations")
 
     def test_associations_and_other_non_government_non_business_clients_route_to_special_interest(self):
-        self.assertEqual(
-            classify_client({"name":"NATIONAL ASSOCIATION OF SOCIAL WORKERS","country":"US"}),
-            "special-interest-groups",
-        )
+        for name in [
+            "NATIONAL ASSOCIATION OF SOCIAL WORKERS",
+            "Business Roundtable",
+            "The Nature Conservancy",
+            "Arizona State University",
+            "Sixteen Thirty Fund",
+            "Crypto Council for Innovation",
+            "AARP",
+            "PhRMA",
+        ]:
+            with self.subTest(name=name):
+                self.assertEqual(
+                    classify_client({"name":name,"country":"US"}),
+                    "special-interest-groups",
+                )
+
+    def test_bare_company_names_route_to_corporations(self):
+        for name in [
+            "General Dynamics",
+            "General Atomics",
+            "AMGEN",
+            "Delta Airlines",
+            "Novartis",
+            "AECOM",
+            "Bristol Myers Squibb",
+            "GE Aerospace",
+            "Leidos",
+            "SpaceX",
+            "T-Mobile",
+            "United Parcel Service",
+        ]:
+            with self.subTest(name=name):
+                self.assertEqual(
+                    classify_client({"name":name,"country":"US"}),
+                    "corporations",
+                )
 
 
 
