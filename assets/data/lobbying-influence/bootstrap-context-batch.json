@@ -1,0 +1,10 @@
+{
+  "source": "Context batch transfer of official House Clerk 2026 quarterly LD XML archives",
+  "batchId": "batch_8eac971d00042042c9c5c3c5449cfc1b",
+  "expiresAt": "2026-12-05T10:58:27.646Z",
+  "files": [
+    {
+      "url": "https://storage.googleapis.com/context-dev-batches/batches/batch_8eac971d00042042c9c5c3c5449cfc1b/output/part-0.ndjson.gz?GoogleAccessId=gcs-brand-dev-accessor%40brand-fd70e.iam.gserviceaccount.com&Expires=1796468307&Signature=uZWkepxA42I9jmd72p%2B2wHFW%2B%2F87WIjUwcv7qM%2FEqN591jt80bBmGjba7wq0yCTp5jnAO3FjFZILA25gqkZLA2e6%2Fv8YrNCbWnwNtq2mpJbILD%2BIdc1RsKOGKgV0ChDaR5nxwUXSKRg3qqpxLr1n427%2FBJ07t8UC6oNHJzxjNufWGGr02nEYfHbtPt5TKv2FpoAGuB%2BxNJcOOQvN2KM8SNDyP8aotfxeNBM22bLRoJFX4kvq%2BklIiBApxnQ41RyIuSPs7eoSQDeVcAbJ%2ByPbF3YHKN0MV6Tqic34otdIf9PHU5JcPjDjnCe%2Fc%2BWuETACsMMRuNYWZ2HSrZGbDJqbxQ%3D%3D"
+    }
+  ]
+}
