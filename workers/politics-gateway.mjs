@@ -1388,6 +1388,134 @@ async function fetchLobbyingBulk(u,fetcher=fetch){
  return new Response(upstream.body,{status:200,headers});
 }
 
+
+const COMPANY_LOGO_MISS_TTL=30*24*60*60;
+const COMPANY_LOGO_TRANSIENT_TTL=6*60*60;
+function companyLogoKey(name){
+ const normalized=String(name||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'')
+  .toLowerCase().replace(/&/g,' and ').replace(/[^a-z0-9]+/g,' ').trim().replace(/\s+/g,'-');
+ return 'company-logo:v1:'+normalized.slice(0,180);
+}
+function companyNameCore(value){
+ let words=String(value||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'')
+  .toUpperCase().replace(/&/g,' AND ').replace(/[^A-Z0-9]+/g,' ').trim().split(/\s+/).filter(Boolean);
+ if(words[0]==='THE')words=words.slice(1);
+ const suffixes=new Set(['INC','INCORPORATED','CORP','CORPORATION','CO','COMPANY','LLC','LTD','LIMITED','PLC','LP','LLP','HOLDING','HOLDINGS']);
+ while(words.length>1&&suffixes.has(words.at(-1)))words.pop();
+ return words.join(' ');
+}
+function companyAcronym(value){
+ const words=companyNameCore(value).split(/\s+/).filter(Boolean);
+ return words.length>1?words.map(x=>x[0]).join(''):'';
+}
+function companyCandidateScore(query,candidate){
+ const q=companyNameCore(query),c=companyNameCore(candidate);
+ if(!q||!c)return 0;
+ if(q===c)return 100;
+ const qa=companyAcronym(query),ca=companyAcronym(candidate);
+ if((qa&&qa===c)||(ca&&ca===q))return 96;
+ const short=q.length<c.length?q:c,long=q.length<c.length?c:q;
+ if(short.length>=6&&long.startsWith(short+' '))return 90;
+ if(short.length>=7&&long.includes(short))return 88;
+ return 0;
+}
+function bestCompanyCandidate(query,rows){
+ let best=null,score=0;
+ for(const row of Array.isArray(rows)?rows:[]){
+  const candidateName=row?.name||row?.brand?.name||row?.company_name||'';
+  const next=companyCandidateScore(query,candidateName);
+  if(next>score){best=row;score=next;}
+ }
+ return score>=88?best:null;
+}
+function safeHttps(value){
+ try{const u=new URL(String(value||''));return u.protocol==='https:'?u.toString():null;}catch{return null;}
+}
+async function logoProviderJson(url,options,fetcher){
+ let response;
+ try{response=await fetcher(url,options);}catch{return {state:'error',data:null};}
+ if(response.status===404||response.status===204)return {state:'miss',data:null};
+ if(!response.ok)return {state:'error',data:null};
+ try{return {state:'ok',data:await response.json()};}catch{return {state:'error',data:null};}
+}
+async function resolveCompanyLogo(name,env,fetcher=fetch){
+ let transient=false;
+ const clientId=key(env,'BRANDFETCH_CLIENT_ID');
+ if(clientId){
+  const url='https://api.brandfetch.io/v2/search/'+encodeURIComponent(name)+'?c='+encodeURIComponent(clientId);
+  const r=await logoProviderJson(url,{headers:{Accept:'application/json'}},fetcher);
+  if(r.state==='error')transient=true;
+  if(r.state==='ok'){
+   const candidate=bestCompanyCandidate(name,Array.isArray(r.data)?r.data:r.data?.results);
+   const domain=String(candidate?.domain||candidate?.brand?.domain||'').trim().toLowerCase();
+   if(/^(?:[a-z0-9-]+\.)+[a-z]{2,}$/i.test(domain)){
+    return {found:true,provider:'brandfetch',name:String(candidate?.name||name),domain,
+     logoUrl:'https://cdn.brandfetch.io/domain/'+encodeURIComponent(domain)+'?c='+encodeURIComponent(clientId)};
+   }
+  }
+ }
+ const logoDev=key(env,'LOGO_DEV_API_KEY');
+ if(logoDev){
+  const url=qs('https://api.logo.dev/v2/search',{q:name});
+  const r=await logoProviderJson(url,{headers:{Accept:'application/json',Authorization:'Bearer '+logoDev}},fetcher);
+  if(r.state==='error')transient=true;
+  if(r.state==='ok'){
+   const candidate=bestCompanyCandidate(name,r.data?.data||r.data?.results);
+   const logoUrl=safeHttps(candidate?.logo_url||candidate?.logoUrl);
+   const domain=String(candidate?.domain||'').trim().toLowerCase();
+   if(logoUrl)return {found:true,provider:'logo.dev',name:String(candidate?.name||name),domain,logoUrl};
+  }
+ }
+ const contextKey=key(env,'CONTEXT_DEV_API_KEY');
+ if(contextKey){
+  const url=qs('https://api.context.dev/v1/brand/search',{query:name});
+  const r=await logoProviderJson(url,{headers:{Accept:'application/json',Authorization:'Bearer '+contextKey}},fetcher);
+  if(r.state==='error')transient=true;
+  if(r.state==='ok'){
+   const candidate=bestCompanyCandidate(name,r.data?.results||r.data?.data);
+   const logoUrl=safeHttps(candidate?.logo||candidate?.logo_url||candidate?.logoUrl);
+   const domain=String(candidate?.domain||'').trim().toLowerCase();
+   if(logoUrl)return {found:true,provider:'context.dev',name:String(candidate?.name||name),domain,logoUrl};
+  }
+ }
+ const ninja=key(env,'NINJA_API_KEY');
+ if(ninja){
+  const url=qs('https://api.api-ninjas.com/v1/logo',{name});
+  const r=await logoProviderJson(url,{headers:{Accept:'application/json','X-Api-Key':ninja}},fetcher);
+  if(r.state==='error')transient=true;
+  if(r.state==='ok'){
+   const candidate=bestCompanyCandidate(name,Array.isArray(r.data)?r.data:r.data?.results);
+   const logoUrl=safeHttps(candidate?.image_thumbnail||candidate?.image);
+   if(logoUrl)return {found:true,provider:'api-ninjas',name:String(candidate?.name||name),domain:'',logoUrl};
+  }
+ }
+ return {found:false,transient};
+}
+async function fetchCompanyLogo(u,env,fetcher=fetch){
+ const name=String(u.searchParams.get('name')||'').trim();
+ if(name.length<2||name.length>180||/[\u0000-\u001f<>]/.test(name))return json({error:'Invalid company name'},400);
+ const cache=env?.COMPANY_LOGO_CACHE;
+ if(!cache||typeof cache.get!=='function'||typeof cache.put!=='function')return json({error:'Company logo cache is not configured'},503);
+ const cacheKey=companyLogoKey(name);
+ let cached=null;
+ try{cached=await cache.get(cacheKey,'json');}catch{}
+ if(cached?.status==='found'&&safeHttps(cached.logoUrl)){
+  return json({found:true,cached:true,provider:cached.provider||'cache',name:cached.name||name,
+   domain:cached.domain||'',logoUrl:cached.logoUrl},200,86400);
+ }
+ if(cached?.status==='miss')return json({found:false,cached:true,name},200,21600);
+ const result=await resolveCompanyLogo(name,env,fetcher);
+ const now=new Date().toISOString();
+ if(result.found){
+  const stored={status:'found',...result,resolvedAt:now};
+  try{await cache.put(cacheKey,JSON.stringify(stored));}catch{}
+  return json({...result,cached:false},200,86400);
+ }
+ const ttl=result.transient?COMPANY_LOGO_TRANSIENT_TTL:COMPANY_LOGO_MISS_TTL;
+ try{await cache.put(cacheKey,JSON.stringify({status:'miss',checkedAt:now,transient:!!result.transient}),{expiration_ttl:ttl});}catch{}
+ return json({found:false,cached:false,name},200,result.transient?900:21600);
+}
+
 async function handleCore(request,env,ctx={},fetcher=fetch){
  const u=new URL(request.url),path=u.pathname.replace(/\/+$/,'');
  if(request.method==='OPTIONS')return new Response(null,{status:204,headers:CORS});
@@ -1399,6 +1527,7 @@ async function handleCore(request,env,ctx={},fetcher=fetch){
  if(path==='/api/sam-opportunities')return fetchSamOpportunities(u,request,ctx,fetcher);
  if(path==='/api/lobbying-bulk')return fetchLobbyingBulk(u,fetcher);
  if(path==='/api/lobbying-index-page')return fetchLobbyingIndexPage(u,env,fetcher);
+ if(path==='/api/company-logo')return fetchCompanyLogo(u,env,fetcher);
  if(path==='/api/catalog')return json({providers:[...Object.entries(CATALOG).map(([id,[binding,category,description]])=>({id,category,description,configured:!!key(env,binding),access:'cloudflare-variable'})),...Object.entries(KEYLESS_SOURCES).map(([id,[category,description]])=>({id,category,description,configured:true,access:'keyless-public'})),...Object.entries(ACCESS_REQUIRED).map(([id,[category,description,keyName,userName]])=>({id,category,description,configured:!!key(env,keyName)&&!!key(env,userName),access:'requires-provider-credentials'}))]},200,600);
  const id=path.startsWith('/api/')?path.slice(5):'';
  if(!Object.hasOwn(CATALOG,id)&&!Object.hasOwn(KEYLESS_SOURCES,id)&&!Object.hasOwn(ACCESS_REQUIRED,id))return json({error:'Unknown endpoint'},404);
