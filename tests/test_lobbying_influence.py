@@ -119,6 +119,37 @@ class LobbyingInfluenceClassifierTests(unittest.TestCase):
                     "corporations",
                 )
 
+        self.assertEqual(
+            classify_client({"name":"DISH Network LLC","country":"US"}),
+            "corporations",
+        )
+        self.assertEqual(
+            classify_client({"name":"SAS Institute Inc.","country":"US"}),
+            "corporations",
+        )
+        self.assertEqual(
+            classify_client({"name":"BlackRock Fund Services Group, LLC","country":"US"}),
+            "corporations",
+        )
+        self.assertEqual(
+            classify_client({"name":"Western Alliance Bank","country":"US"}),
+            "corporations",
+        )
+
+    def test_on_behalf_client_names_classify_the_actual_client(self):
+        self.assertEqual(
+            classify_client({"name":"ACG Advocacy on behalf of Nike, Inc.","country":""}),
+            "corporations",
+        )
+        self.assertEqual(
+            classify_client({"name":"Capitol Counsel LLC on behalf of National Council of Nonprofits","country":""}),
+            "special-interest-groups",
+        )
+        self.assertEqual(
+            classify_client({"name":"Manatt, Phelps & Phillips LLP (OBO City & County of San Francisco)","country":""}),
+            "state-local-governments",
+        )
+
 
 
 
