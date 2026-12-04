@@ -109,18 +109,6 @@ test('Lobbying Influence search resolves AIPAC to the official LDA client name',
 });
 
 
-test('Lobbying Influence client result cards open and close an inline detail view',()=>{
- const js=read('assets/js/lobbying-influence.js');
- const css=read('assets/css/lobbying-influence.css');
- assert.match(js,/data-client-index=/,'rendered client cards need a stable click target');
- assert.match(js,/aria-expanded=/,'client cards must expose expanded state');
- assert.match(js,/lobbyingClientDetails/,'client cards must render a detail section');
- assert.match(js,/list\.addEventListener\(['"]click['"]/,'client list must handle card clicks');
- assert.match(js,/keydown/,'client cards must also work from the keyboard');
- assert.match(css,/\.lobbyingClient\[role="button"\]/,'interactive client cards need button affordance');
- assert.match(css,/\.lobbyingClientDetails/,'expanded detail view must be styled');
-});
-
 
 test('Lobbying Influence opens a modal rather than expanding client cards inline',()=>{
  const html=read('lobbying-influence.html');
