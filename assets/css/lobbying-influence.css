@@ -1,0 +1,175 @@
+:root{
+ --lobby-bg:#050814;
+ --lobby-text:#eef7ff;
+ --lobby-muted:#91a6c8;
+ --lobby-line:rgba(150,190,255,.18);
+ --lobby-accent:#8be2e8;
+ --lobby-violet:#a78bfa;
+}
+html,body{min-height:100%;margin:0}
+body[data-view="lobbying-influence"]{
+ min-height:100dvh;
+ color:var(--lobby-text);
+ font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Helvetica Neue",Arial,sans-serif;
+ background:
+  radial-gradient(circle at 16% 14%,rgba(41,88,143,.28),transparent 34%),
+  radial-gradient(circle at 84% 74%,rgba(90,61,150,.18),transparent 32%),
+  linear-gradient(180deg,#07101f 0%,#050814 68%);
+ overflow-x:hidden;
+}
+.lobbyingAmbient{position:fixed;inset:58px 0 0;pointer-events:none;overflow:hidden;z-index:0}
+.lobbyingAmbient::before,
+.lobbyingAmbient::after{
+ content:"";
+ position:absolute;
+ border-radius:50%;
+ filter:blur(42px);
+ opacity:.28;
+}
+.lobbyingAmbient::before{
+ width:420px;height:420px;left:-150px;top:6vh;
+ background:rgba(92,188,229,.42);
+}
+.lobbyingAmbient::after{
+ width:360px;height:360px;right:-110px;bottom:1vh;
+ background:rgba(145,108,235,.32);
+}
+.lobbyingLanding{
+ position:relative;
+ z-index:1;
+ min-height:calc(100dvh - 58px);
+ width:min(1180px,calc(100% - 40px));
+ margin:0 auto;
+ padding:clamp(54px,8vh,96px) 0 54px;
+ display:flex;
+ flex-direction:column;
+ justify-content:center;
+}
+.lobbyingIntro{max-width:760px;margin-bottom:34px}
+.lobbyingEyebrow{
+ display:block;
+ margin:0 0 12px;
+ color:var(--lobby-accent);
+ font-size:10px;
+ font-weight:800;
+ letter-spacing:.18em;
+ text-transform:uppercase;
+}
+.lobbyingIntro h1{
+ margin:0;
+ font-size:clamp(42px,6vw,76px);
+ line-height:.94;
+ letter-spacing:-.055em;
+ font-weight:760;
+}
+.lobbyingIntro p{
+ max-width:680px;
+ margin:18px 0 0;
+ color:var(--lobby-muted);
+ font-size:clamp(14px,1.35vw,17px);
+ line-height:1.6;
+}
+.lobbyingChoiceGrid{
+ display:grid;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ gap:18px;
+}
+.lobbyingChoice{
+ position:relative;
+ min-height:220px;
+ padding:26px 28px 24px;
+ display:flex;
+ flex-direction:column;
+ justify-content:flex-end;
+ overflow:hidden;
+ color:var(--lobby-text);
+ text-decoration:none;
+ border:1px solid var(--lobby-line);
+ border-radius:28px;
+ background:
+  linear-gradient(145deg,rgba(21,36,70,.74),rgba(8,14,31,.64));
+ box-shadow:
+  0 24px 70px rgba(0,0,0,.28),
+  inset 0 1px 0 rgba(255,255,255,.055);
+ backdrop-filter:blur(18px);
+ -webkit-backdrop-filter:blur(18px);
+ transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease,background .18s ease;
+}
+.lobbyingChoice::before{
+ content:"";
+ position:absolute;
+ inset:auto -16% -48% 36%;
+ height:170px;
+ border-radius:50%;
+ background:radial-gradient(circle,rgba(139,226,232,.18),transparent 68%);
+ opacity:.72;
+ transition:transform .25s ease,opacity .25s ease;
+}
+.lobbyingChoice:nth-child(2)::before,
+.lobbyingChoice:nth-child(4)::before{
+ background:radial-gradient(circle,rgba(167,139,250,.20),transparent 68%);
+}
+.lobbyingChoice:hover,
+.lobbyingChoice:focus-visible{
+ transform:translateY(-3px);
+ border-color:rgba(139,226,232,.42);
+ box-shadow:0 28px 84px rgba(0,0,0,.34),0 0 0 1px rgba(139,226,232,.10),0 0 36px rgba(86,183,221,.10);
+ outline:none;
+}
+.lobbyingChoice:hover::before,
+.lobbyingChoice:focus-visible::before{transform:scale(1.08);opacity:1}
+.lobbyingChoiceIndex{
+ position:absolute;
+ top:22px;
+ right:24px;
+ color:rgba(215,237,247,.42);
+ font-size:11px;
+ font-weight:800;
+ letter-spacing:.12em;
+}
+.lobbyingChoiceLabel{
+ position:relative;
+ z-index:1;
+ display:block;
+ margin:0 0 9px;
+ color:#f4fbff;
+ font-size:clamp(23px,2.2vw,32px);
+ font-weight:730;
+ letter-spacing:-.035em;
+ line-height:1.03;
+}
+.lobbyingChoice p{
+ position:relative;
+ z-index:1;
+ max-width:470px;
+ margin:0;
+ color:var(--lobby-muted);
+ font-size:13px;
+ line-height:1.5;
+}
+.lobbyingChoiceArrow{
+ position:absolute;
+ top:22px;
+ left:26px;
+ color:rgba(139,226,232,.72);
+ font-size:18px;
+ line-height:1;
+ transition:transform .18s ease;
+}
+.lobbyingChoice:hover .lobbyingChoiceArrow,
+.lobbyingChoice:focus-visible .lobbyingChoiceArrow{transform:translateX(4px)}
+@media(max-width:760px){
+ .lobbyingLanding{
+  width:min(100% - 24px,1180px);
+  min-height:calc(100dvh - 98px);
+  padding:42px 0 30px;
+ }
+ .lobbyingIntro{margin-bottom:24px}
+ .lobbyingChoiceGrid{grid-template-columns:1fr;gap:12px}
+ .lobbyingChoice{min-height:176px;border-radius:22px;padding:23px 22px 21px}
+ .lobbyingChoiceArrow{left:21px;top:18px}
+ .lobbyingChoiceIndex{right:21px;top:18px}
+}
+@media(prefers-reduced-motion:reduce){
+ .lobbyingChoice,.lobbyingChoice::before,.lobbyingChoiceArrow{transition:none}
+}
