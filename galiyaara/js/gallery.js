@@ -24,8 +24,8 @@ const EYE = 1.62;
 const ART_Y = 2.05;      // centre height of a hung photograph
 const ART_H = 2.05;      // nominal height; wide images are capped by ART_MAX_W
 const ART_MAX_W = 3.0;
-const FRONT_Z = 10;       // maximum entrance-side walking position
-const FRONT_WINDOW_Z = FRONT_Z + 3; // glass sits beyond the walking limit, mirroring the far end
+const FRONT_Z = 7;        // stop before the entrance window so its perimeter always remains visible
+const FRONT_WINDOW_Z = 13; // architectural end wall; six metres beyond the maximum walking position
 
 const LOAD_D = 72;       // metres: pull a photograph's texture in
 const DROP_D = 120;      // metres: let it go again
@@ -790,10 +790,10 @@ export function createGallery(canvas, photos, hooks = {}, options = {}) {
     const wall = new THREE.Group();
     wall.position.z = z;
     wall.rotation.y = rotationY;
-    const windowWidth = 5.55, windowBottom = 0.72, windowTop = 6.28, wallHeight = 7.4;
+    const windowWidth = 6.5, windowBottom = 0.55, windowTop = 6.65, wallHeight = 7.4;
     const terminalMaskWidth = 42;
     const terminalMaskHeight = 26;
-    const frameThickness = 0.045;
+    const frameThickness = 0.06;
     const windowPanel = (width, height, x, y, material, depth = 0) => {
       const panel = new THREE.Mesh(new THREE.PlaneGeometry(width, height), material);
       panel.position.set(x, y, depth);
@@ -803,8 +803,8 @@ export function createGallery(canvas, photos, hooks = {}, options = {}) {
       color: 0x26384b, roughness: .96, metalness: 0, side: THREE.DoubleSide
     });
     const windowFrame = new THREE.MeshStandardMaterial({
-      color: 0x647487, roughness: .82, metalness: .03,
-      emissive: 0x202a35, emissiveIntensity: .04, side: THREE.DoubleSide
+      color: 0x8290a0, roughness: .78, metalness: .03,
+      emissive: 0x26313d, emissiveIntensity: .035, side: THREE.DoubleSide
     });
     const maskBottom = wallHeight / 2 - terminalMaskHeight / 2;
     const maskTop = wallHeight / 2 + terminalMaskHeight / 2;
