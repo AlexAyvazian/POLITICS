@@ -12,6 +12,8 @@ on:
       - assets/js/lobbying-influence.js
       - assets/js/lobbying-search.js
       - assets/js/lobbying-detail.js
+      - assets/js/company-logo.js
+      - assets/css/company-logo.css
       - assets/css/lobbying-influence.css
       - lobbying-influence.html
       - assets/data/lobbying-influence/bootstrap-context-batch.json
@@ -26,6 +28,8 @@ on:
       - assets/js/lobbying-influence.js
       - assets/js/lobbying-search.js
       - assets/js/lobbying-detail.js
+      - assets/js/company-logo.js
+      - assets/css/company-logo.css
       - assets/css/lobbying-influence.css
       - lobbying-influence.html
       - assets/data/lobbying-influence/bootstrap-context-batch.json
