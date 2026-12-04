@@ -42,17 +42,37 @@ CATEGORIES=(
     "special-interest-groups",
 )
 
-STATE_LOCAL_RE=re.compile(
-    r"\b(?:CITY|COUNTY|STATE|TOWN|TOWNSHIP|VILLAGE|BOROUGH|PARISH)\s+OF\b"
-    r"|\b(?:MUNICIPAL|MUNICIPALITY|SCHOOL DISTRICT|PUBLIC SCHOOLS?|PORT AUTHORITY|"
-    r"TRANSIT AUTHORITY|HOUSING AUTHORITY|WATER DISTRICT|PUBLIC UTILITY|"
-    r"METROPOLITAN GOVERNMENT|REGIONAL AUTHORITY|COUNCIL OF GOVERNMENTS)\b",
+STATE_LOCAL_START_RE=re.compile(
+    r"^(?:CITY(?: AND COUNTY)? OF|COUNTY OF|VILLAGE OF|TOWN OF|TOWNSHIP OF|BOROUGH OF|PARISH OF)\b",
+    re.I,
+)
+STATE_LOCAL_AGENCY_RE=re.compile(
+    r"\b(?:COUNTY (?:COMMISSION|GOVERNMENT|TRANSPORTATION COMMISSION|WATER AGENCY|AIRPORT AUTHORITY|"
+    r"REGIONAL RAILROAD AUTHORITY|METROPOLITAN TRANSPORTATION AUTHORITY)|PARISH (?:GOVERNMENT|POLICE JURY)|"
+    r"UNIFIED GOVERNMENT|CONSOLIDATED GOVERNMENT|METROPOLITAN TRANSPORTATION AUTHORITY|TRANSIT AUTHORITY|"
+    r"TRANSPORTATION DISTRICT|TRANSPORTATION COMMISSION|STATE PORT AUTHORITY|PORT AUTHORITY|AIRPORT AUTHORITY|"
+    r"HOUSING AUTHORITY|WATER DISTRICT|METROPOLITAN WATER DISTRICT|MUNICIPAL WATER DISTRICT|"
+    r"SCHOOL DISTRICT|PUBLIC SCHOOLS|COUNCIL OF GOVERNMENTS)\b",
+    re.I,
+)
+COUNTY_END_RE=re.compile(r"\bCOUNTY\b(?:$|,\s*[A-Z]{2}$)",re.I)
+ON_BEHALF_RE=re.compile(r"\b(?:OBO|O/B/O|ON BEHALF OF)\b",re.I)
+ASSOCIATION_RE=re.compile(r"\b(?:ASSOCIATION|UNION|AFL-CIO|BENEVOLENT ASSOCIATION)\b",re.I)
+US_TERRITORY_GOV_RE=re.compile(
+    r"^GOVERNMENT OF (?:THE )?(?:DISTRICT OF COLUMBIA|U\.?S\.? VIRGIN ISLANDS|"
+    r"UNITED STATES VIRGIN ISLANDS|AMERICAN SAMOA|PUERTO RICO)\b",
     re.I,
 )
 FOREIGN_GOV_RE=re.compile(
     r"\b(?:GOVERNMENT OF|EMBASSY OF|MINISTRY OF|MINISTRY FOR|REPUBLIC OF|"
     r"KINGDOM OF|STATE OF|PROVINCE OF|PARLIAMENT OF|NATIONAL ASSEMBLY OF|"
     r"ROYAL COURT|MUNICIPALITY OF)\b",
+    re.I,
+)
+FOREIGN_GOV_STRONG_RE=re.compile(
+    r"^(?:GOVERNMENT OF|EMBASSY OF|MINISTRY OF|MINISTRY FOR|REPUBLIC OF|KINGDOM OF|"
+    r"PROVINCE OF|PARLIAMENT OF|NATIONAL ASSEMBLY OF|ROYAL COURT|CONSULATE GENERAL OF)\b"
+    r"|^KURDISTAN REGIONAL GOVERNMENT\b",
     re.I,
 )
 CORPORATE_NAME_RE=re.compile(
@@ -90,12 +110,26 @@ def classify_client(client,foreign_government_names=None):
 
     if foreign_government_names and _norm_name(name) in foreign_government_names:
         return "foreign-governments"
-    if _is_us(country) and (
-        client.get("client_government_entity") is True or STATE_LOCAL_RE.search(haystack)
-    ):
+
+    if US_TERRITORY_GOV_RE.search(name):
         return "state-local-governments"
+
     if country and not _is_us(country) and FOREIGN_GOV_RE.search(haystack):
         return "foreign-governments"
+    if not country and FOREIGN_GOV_STRONG_RE.search(name):
+        return "foreign-governments"
+
+    can_be_us=not country or _is_us(country)
+    looks_public=(
+        client.get("client_government_entity") is True
+        or STATE_LOCAL_START_RE.search(name)
+        or STATE_LOCAL_AGENCY_RE.search(name)
+        or COUNTY_END_RE.search(name)
+    )
+    if can_be_us and looks_public and not ON_BEHALF_RE.search(name):
+        if not ASSOCIATION_RE.search(name) or STATE_LOCAL_START_RE.search(name):
+            return "state-local-governments"
+
     if CORPORATE_NAME_RE.search(name) or CORPORATE_DESC_RE.search(desc):
         return "corporations"
     return "special-interest-groups"
