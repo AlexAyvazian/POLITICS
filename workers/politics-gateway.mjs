@@ -1392,9 +1392,8 @@ async function fetchLobbyingBulk(u,fetcher=fetch){
 const COMPANY_LOGO_MISS_TTL=30*24*60*60;
 const COMPANY_LOGO_TRANSIENT_TTL=6*60*60;
 function companyLogoKey(name){
- const normalized=String(name||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'')
-  .toLowerCase().replace(/&/g,' and ').replace(/[^a-z0-9]+/g,' ').trim().replace(/\s+/g,'-');
- return 'company-logo:v1:'+normalized.slice(0,180);
+ const core=companyNameCore(name).toLowerCase().replace(/[^a-z0-9]+/g,' ').trim().replace(/\s+/g,'-');
+ return 'company-logo:v1:'+core.slice(0,180);
 }
 function companyNameCore(value){
  let words=String(value||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'')
