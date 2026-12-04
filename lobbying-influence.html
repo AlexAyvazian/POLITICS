@@ -7,7 +7,7 @@
  <meta name="description" content="Explore federal lobbying influence by the type of entity seeking to shape U.S. policy.">
  <title>Lobbying Influence · POLITICS</title>
  <link rel="stylesheet" href="assets/css/unified-nav.css?v=20261122c">
- <link rel="stylesheet" href="assets/css/lobbying-influence.css?v=20261203d">
+ <link rel="stylesheet" href="assets/css/lobbying-influence.css?v=20261204a">
 </head>
 <body data-view="lobbying-influence">
  <header class="unifiedTopNav">
@@ -55,6 +55,15 @@
     <strong class="lobbyingChoiceLabel">Special Interest Groups</strong>
    </a>
   </section>
+  <section class="lobbyingDataPanel" id="lobbyingDataPanel" hidden>
+   <button class="lobbyingBack" id="lobbyingBack" type="button">← All categories</button>
+   <div class="lobbyingDataHead">
+    <div><span class="lobbyingEyebrow">2026 FEDERAL LOBBYING DISCLOSURES</span><h2 id="lobbyingDataTitle"></h2><p id="lobbyingDataMeta"></p></div>
+    <label class="lobbyingSearch">Search clients<input id="lobbyingClientSearch" type="search" placeholder="Client, issue, registrant…"></label>
+   </div>
+   <div class="lobbyingClientList" id="lobbyingClientList"></div>
+  </section>
  </main>
+ <script type="module" src="assets/js/lobbying-influence.js?v=20261204a"></script>
 </body>
 </html>
