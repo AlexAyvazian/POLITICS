@@ -200,3 +200,13 @@ test('private contractor cards and modal request cached company logos instead of
  assert.match(js,/CompanyLogos\.attach/);
  assert.match(js,/contractorLogoImg/);
 });
+
+
+test('shared company-logo loader keeps pending images observable until lazy resolution starts',()=>{
+ const js=read('assets/js/company-logo.js');
+ const css=read('assets/css/company-logo.css');
+ assert.match(js,/img\.hidden=false/,'attach must unhide the image before IntersectionObserver observes it');
+ assert.match(js,/companyLogoPending/,'pending state must use visibility rather than display:none');
+ assert.match(css,/\.companyLogoPending\s*\{[^}]*visibility:\s*hidden/s);
+ assert.match(css,/\.agencyLogoWrap\s*>\s*\.companyLogoImg[^}]*grid-area:\s*1\s*\/\s*1/s,'contractor fallback and logo must overlap in the same logo slot');
+});
