@@ -108,3 +108,12 @@ test('foreign influence gives the world map more desktop width without collapsin
  assert.match(css,/\.foreignInfluence \.app\s*\{[^}]*grid-template-columns:\s*minmax\(400px,1\.2fr\)\s+minmax\(540px,42vw\)/s);
  assert.match(css,/@media\(max-width:1180px\)[\s\S]*?\.foreignInfluence \.app\{grid-template-columns:minmax\(340px,1fr\) minmax\(500px,45vw\)\}/);
 });
+
+test('Foreign Influence registrant organizations use the shared cached company-logo system',()=>{
+ const html=readFileSync(new URL('../foreign-influence.html',import.meta.url),'utf8');
+ const js=readFileSync(new URL('../assets/js/foreign-influence.js',import.meta.url),'utf8');
+ assert.match(html,/assets\/js\/company-logo\.js/);
+ assert.match(html,/assets\/css\/company-logo\.css/);
+ assert.match(js,/CompanyLogos\.attach/);
+ assert.match(js,/registrantName/);
+});
