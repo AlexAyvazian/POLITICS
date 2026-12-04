@@ -5,12 +5,12 @@ import {filterCandidates,normalizeIssueSheet,safeImageUrl,normalizeDirectory,att
 import {handle} from '../workers/politics-gateway.mjs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 
-test('Issue Stances remains in the seven-section shared navigation',()=>{
- const pages=['index.html','congressional.html','records.html','federal-spending.html','foreign-influence.html','foreign-agents.html','issues.html'];
+test('Issue Stances remains in the eight-section shared navigation',()=>{
+ const pages=['index.html','congressional.html','records.html','federal-spending.html','lobbying-influence.html','foreign-influence.html','foreign-agents.html','issues.html'];
  for(const p of pages) {
   const html=read(p),nav=html.match(/<nav class="unifiedTabs"[\s\S]*?<\/nav>/)?.[0]||'';
   assert.match(nav,/href="issues\.html"/,p);
-  assert.equal((nav.match(/<a /g)||[]).length,7,p);
+  assert.equal((nav.match(/<a /g)||[]).length,8,p);
   assert.equal((nav.match(/aria-current="page"/g)||[]).length,1,p);
  }
  assert.match(read('issues.html'),/href="issues\.html" aria-current="page"/);
