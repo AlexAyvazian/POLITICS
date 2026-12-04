@@ -365,13 +365,71 @@ function clean(obj,depth=0){
  }
  return obj;
 }
+function cleanLdaFiling(row){
+ const safe=(value,max=3000)=>String(value??'').slice(0,max);
+ const party=node=>node&&typeof node==='object'?{
+  id:node.id??null,
+  name:safe(node.name,300),
+  ...(node.general_description?{general_description:safe(node.general_description,1000)}:{}),
+  ...(node.state?{state:safe(node.state,20)}:{}),
+  ...(node.state_display?{state_display:safe(node.state_display,120)}:{}),
+  ...(node.country?{country:safe(node.country,80)}:{}),
+  ...(node.country_display?{country_display:safe(node.country_display,120)}:{})
+ }:null;
+ return {
+  filing_uuid:safe(row?.filing_uuid,80),
+  filing_type:safe(row?.filing_type,30),
+  filing_type_display:safe(row?.filing_type_display,160),
+  filing_year:Number(row?.filing_year)||null,
+  filing_period:safe(row?.filing_period,80),
+  filing_period_display:safe(row?.filing_period_display,160),
+  filing_document_url:safe(row?.filing_document_url,500),
+  income:row?.income??null,
+  expenses:row?.expenses??null,
+  expenses_method:safe(row?.expenses_method,80),
+  expenses_method_display:safe(row?.expenses_method_display,160),
+  dt_posted:safe(row?.dt_posted,80),
+  registrant:party(row?.registrant),
+  client:party(row?.client),
+  lobbying_activities:(Array.isArray(row?.lobbying_activities)?row.lobbying_activities:[]).slice(0,60).map(activity=>({
+   general_issue_code:safe(activity?.general_issue_code,30),
+   general_issue_code_display:safe(activity?.general_issue_code_display,180),
+   description:safe(activity?.description,12000),
+   foreign_entity_issues:safe(activity?.foreign_entity_issues,6000),
+   government_entities:(Array.isArray(activity?.government_entities)?activity.government_entities:[]).slice(0,60).map(entity=>({
+    id:entity?.id??null,
+    name:safe(entity?.name||entity?.government_entity_name||entity?.government_entity?.name,220)
+   })).filter(entity=>entity.name),
+   lobbyists:(Array.isArray(activity?.lobbyists)?activity.lobbyists:[]).slice(0,100).map(entry=>{
+    const person=entry?.lobbyist&&typeof entry.lobbyist==='object'?entry.lobbyist:{};
+    return {
+     lobbyist:{
+      id:person.id??null,
+      prefix:safe(person.prefix,30),
+      prefix_display:safe(person.prefix_display,30),
+      first_name:safe(person.first_name,100),
+      middle_name:safe(person.middle_name,100),
+      last_name:safe(person.last_name,140),
+      suffix:safe(person.suffix,40),
+      suffix_display:safe(person.suffix_display,40)
+     },
+     covered_position:safe(entry?.covered_position,3000),
+     new:entry?.new===true
+    };
+   }).filter(entry=>entry.lobbyist.first_name||entry.lobbyist.last_name)
+  })),
+  foreign_entities:(Array.isArray(row?.foreign_entities)?row.foreign_entities:[]).slice(0,50).map(entity=>clean(entity)),
+  affiliated_organizations:(Array.isArray(row?.affiliated_organizations)?row.affiliated_organizations:[]).slice(0,50).map(org=>clean(org)),
+  conviction_disclosures:(Array.isArray(row?.conviction_disclosures)?row.conviction_disclosures:[]).slice(0,50).map(item=>clean(item))
+ };
+}
 function cleanLda(body){
  if(!body||typeof body!=='object')return {};
  return {
   count:Number(body.count)||0,
   next:typeof body.next==='string'?body.next.slice(0,1000):null,
   previous:typeof body.previous==='string'?body.previous.slice(0,1000):null,
-  results:Array.isArray(body.results)?body.results.slice(0,100).map(row=>clean(row)):[]
+  results:Array.isArray(body.results)?body.results.slice(0,100).map(cleanLdaFiling):[]
  };
 }
 function cleanFederalSpending(body){
