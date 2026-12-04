@@ -260,7 +260,7 @@ function target(id,p,env){
   const pageSize=Number(p.get('limit')||25);
   if(!Number.isInteger(pageSize)||pageSize<1||pageSize>100)throw Error('Invalid LDA page size');
   const field={issue:'filing_specific_lobbying_issues',client:'client_name',registrant:'registrant_name'}[mode];
-  const params={page_size:pageSize,page,filing_year:year,ordering:'dt_posted'};
+  const params={page_size:pageSize,page,filing_year:year,ordering:'-dt_posted'};
   if(field)params[field]=q;
   u=qs('https://lda.gov/api/v1/filings/',params);
   options.headers.Authorization='Token '+k;break;
