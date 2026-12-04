@@ -130,6 +130,9 @@ def classify_client(client,foreign_government_names=None):
         if not ASSOCIATION_RE.search(name) or STATE_LOCAL_START_RE.search(name):
             return "state-local-governments"
 
+    if ASSOCIATION_RE.search(name):
+        return "special-interest-groups"
+
     if CORPORATE_NAME_RE.search(name) or CORPORATE_DESC_RE.search(desc):
         return "corporations"
     return "special-interest-groups"
