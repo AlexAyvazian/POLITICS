@@ -452,8 +452,10 @@ function renderContractorDirectory(){
  for(const row of filtered){
   const btn=document.createElement('button');btn.type='button';btn.className='agencyCard contractorCard';
   const mark=document.createElement('span');mark.className='agencyLogoWrap contractorLogoWrap';
+  const img=document.createElement('img');img.id='';img.className='contractorLogoImg';img.alt='';img.hidden=true;
   const mono=document.createElement('span');mono.className='contractorMonogram';mono.textContent=row.name.split(/\s+/).filter(Boolean).slice(0,2).map(x=>x[0]).join('').slice(0,2).toUpperCase()||'CO';
-  mark.append(mono);
+  mark.append(img,mono);
+  if(window.CompanyLogos)window.CompanyLogos.attach(img,row.name,mono);
   const text=document.createElement('span');text.className='agencyCardText';
   const ident=row.uei?'UEI '+row.uei:(row.code?'DUNS '+row.code:'Private business recipient');
   text.innerHTML='<span class="agencyCardName">'+esc(row.name)+'</span><span class="agencyCardParent">'+esc(ident)+'</span>';
@@ -647,12 +649,14 @@ function beginModalLoad(){
 }
 async function openContractorModal(row){
  const modal=$('agencyModal'),body=$('agencyModalBody'),{generation,signal}=beginModalLoad();
- body.innerHTML='<div class="agencyModalIdentity contractorModalIdentity"><div class="agencyModalLogo contractorModalMark"><span>'+esc(row.name.split(/\s+/).filter(Boolean).slice(0,2).map(x=>x[0]).join('').slice(0,2).toUpperCase()||'CO')+'</span></div><div>'+
+ body.innerHTML='<div class="agencyModalIdentity contractorModalIdentity"><div class="agencyModalLogo contractorModalMark"><img id="contractorLogoImg" class="companyLogoImg companyLogoLarge" alt="" hidden><span id="contractorModalMono">'+esc(row.name.split(/\s+/).filter(Boolean).slice(0,2).map(x=>x[0]).join('').slice(0,2).toUpperCase()||'CO')+'</span></div><div>'+
   '<span class="paneKicker">Private company / federal contractor</span><h2 id="agencyModalTitle">'+esc(row.name)+'</h2><p>'+esc(row.uei?'UEI '+row.uei:(row.code?'DUNS '+row.code:'USAspending business recipient'))+'</p></div></div>'+
   '<div class="agencyModalMetrics"><div class="agencyMetric"><span>Business obligations</span><strong>'+esc(formatMoney(row.amount))+'</strong></div>'+
   '<div class="agencyMetric"><span>Period</span><strong>'+esc(fiscalYear()==='all'?'FY2024–Present':'FY'+fiscalYear())+'</strong></div>'+
   '<div class="agencyMetric"><span>Recipient type</span><strong>Private business</strong></div></div>'+
   '<div id="agencyDetailData">'+modalLoading()+'</div>';
+ const contractorLogoImg=$('contractorLogoImg'),contractorModalMono=$('contractorModalMono');
+ if(contractorLogoImg&&window.CompanyLogos)window.CompanyLogos.attach(contractorLogoImg,row.name,contractorModalMono);
  modal.hidden=false;document.body.style.overflow='hidden';modal.querySelector('.agencyModalClose')?.focus();
  try{
   const details=await loadContractorDetails(row,signal);
