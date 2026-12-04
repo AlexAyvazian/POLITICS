@@ -42,6 +42,14 @@ function el(tag,className='',content=''){
  if(content!==null&&content!==undefined)node.textContent=String(content);
  return node;
 }
+function companyNameLine(name){
+ const line=el('span','companyLogoNameLine');
+ const img=el('img','companyLogoImg companyLogoInline');img.alt='';img.hidden=true;
+ const label=el('strong','',name||'Registrant not listed');
+ line.append(img,label);
+ if(window.CompanyLogos)window.CompanyLogos.attach(img,name);
+ return line;
+}
 function sourceAnchor(url,title){
  const link=document.createElement('a');
  link.href=url;link.textContent=title;link.target='_blank';link.rel='noopener noreferrer';
@@ -224,7 +232,7 @@ function renderRegistrationDirectory(){
   principal.append(el('strong','',row.principalName||'Principal not listed'));
 
   const registrant=el('div','registryCell registrantCell');
-  registrant.append(el('strong','',row.registrantName||'Registrant not listed'));
+  registrant.append(companyNameLine(row.registrantName||'Registrant not listed'));
 
   const registration=el('div','registryCell registrationCell');
   registration.append(el('strong','','DOJ #'+row.registrationNumber));
@@ -313,7 +321,7 @@ function renderMoneyRegistry(){
   const item=el('article','registryRow moneyRegistryRow');
 
   const registrant=el('div','registryCell moneyRegistrantCell');
-  registrant.append(el('strong','',row.registrantName));
+  registrant.append(companyNameLine(row.registrantName));
   registrant.append(el('span','','DOJ #'+row.registrationNumber));
   if(row.periodEnd)registrant.append(el('span','','Period ending '+row.periodEnd));
   registrant.append(sourceAnchor(row.sourceUrl,'DOJ financial source ↗'));
