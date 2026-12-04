@@ -70,7 +70,7 @@ test('Issue Stances renders a second terminal window with galaxies and nebulae o
  assert.match(corridor,/const windowTop = fullWall \? wallHeight - \.04 : 6\.65/,'full-wall galaxy opening should extend essentially to the ceiling');
  assert.match(corridor,/createTerminalWindow\(FRONT_WINDOW_Z, Math\.PI, true\)/,'entrance must use the full-wall terminal window mode');
  assert.match(corridor,/dust\.material\.opacity = clamp\(\(FRONT_Z - eye\.z\) \* \.12, 0, \.5\)/,'corridor dust should fade away near the galaxy window instead of reading as stars on the walls and floor');
- assert.match(corridor,/deepSpace\.group\.position\.set\(0, 3\.55, FRONT_WINDOW_Z \+ 16\)/);
+ assert.match(corridor,/deepSpace\.group\.position\.set\(0, 3\.55, FRONT_WINDOW_Z \+ 2\)/);
  assert.match(corridor,/deepSpace\.update\(time \* 0\.001\)/);
 });
 
@@ -89,6 +89,6 @@ test('galaxy terminal window hides sprite edges and space cannot leak around the
  assert.match(corridor,/const frameThickness = fullWall \? 0\.04 : 0\.06/,'full-wall entrance frame should be especially thin and perimeter-only');
  assert.doesNotMatch(corridor,/\[-windowWidth \/ 2, 0, windowWidth \/ 2\]/,'center vertical mullion must not split the deep-space view');
  assert.doesNotMatch(corridor,/\[windowBottom, windowY, windowTop\]/,'center horizontal mullion must not split the deep-space view');
- assert.match(corridor,/x:-2\.35, y:\.48, z:3\.6/,'primary galaxy should sit off-center instead of being bisected by the window frame');
+ assert.match(corridor,/x:-24, y:5, z:105/,'primary galaxy should sit off-center and far enough away to avoid billboard-like scaling');
  assert.match(corridor,/const windowFrame = new THREE\.MeshStandardMaterial/,'window frame uses its own softer material instead of glowing corridor stone');
 });
