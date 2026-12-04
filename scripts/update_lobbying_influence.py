@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "assets/data/lobbying-influence"
 YEAR = int(os.environ.get("LOBBYING_YEAR") or datetime.now(timezone.utc).year)
 GATEWAY_API = "https://crimson-mud-d254.alxayvazian.workers.dev/api/lda"
-PAGE_SIZE = 25
+PAGE_SIZE = 100
 HEADERS = {
     "Accept": "application/json",
     "User-Agent": "POLITICS-Lobbying-Influence/1.0 (public LDA data)",
