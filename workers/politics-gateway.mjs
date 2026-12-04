@@ -1249,6 +1249,33 @@ async function fetchSamOpportunities(u,request,ctx,fetcher){
  return json({source:'SAM.gov Contract Opportunities',retrievedAt:new Date().toISOString(),query:q,total:Number(raw?.page?.totalElements||raw?.totalElements||cleanRows.length),data:cleanRows},200,900);
 }
 
+async function fetchLobbyingBulk(u,fetcher=fetch){
+ const file=u.searchParams.get('file')||'';
+ if(!/^20\\d{2}_(?:Registrations|1stQuarter|2ndQuarter|3rdQuarter|4thQuarter)_XML\\.zip$/.test(file)){
+  return json({error:'Invalid lobbying bulk file'},400);
+ }
+ const source='https://disclosurespreview.house.gov/data/LD/'+encodeURIComponent(file);
+ let upstream;
+ try{
+  upstream=await fetcher(source,{
+   headers:{
+    Accept:'application/zip,application/octet-stream',
+    'User-Agent':'POLITICS-Lobbying-Influence/1.0 (official House Clerk public data)'
+   }
+  });
+ }catch(_){
+  return json({error:'House lobbying bulk archive unavailable'},502);
+ }
+ if(!upstream.ok)return json({error:'House lobbying bulk HTTP '+upstream.status},502);
+ const headers=new Headers({
+  'Content-Type':upstream.headers.get('Content-Type')||'application/zip',
+  'Cache-Control':'public, max-age=21600'
+ });
+ const length=upstream.headers.get('Content-Length');
+ if(length)headers.set('Content-Length',length);
+ return new Response(upstream.body,{status:200,headers});
+}
+
 async function handleCore(request,env,ctx={},fetcher=fetch){
  const u=new URL(request.url),path=u.pathname.replace(/\/+$/,'');
  if(request.method==='OPTIONS')return new Response(null,{status:204,headers:CORS});
@@ -1258,6 +1285,7 @@ async function handleCore(request,env,ctx={},fetcher=fetch){
  if(path==='/api/district-geometry')return fetchDistrictGeometry(u,request,ctx,fetcher);
  if(path==='/api/voterist')return fetchVoteristPublic(u,request,ctx,fetcher);
  if(path==='/api/sam-opportunities')return fetchSamOpportunities(u,request,ctx,fetcher);
+ if(path==='/api/lobbying-bulk')return fetchLobbyingBulk(u,fetcher);
  if(path==='/api/catalog')return json({providers:[...Object.entries(CATALOG).map(([id,[binding,category,description]])=>({id,category,description,configured:!!key(env,binding),access:'cloudflare-variable'})),...Object.entries(KEYLESS_SOURCES).map(([id,[category,description]])=>({id,category,description,configured:true,access:'keyless-public'})),...Object.entries(ACCESS_REQUIRED).map(([id,[category,description,keyName,userName]])=>({id,category,description,configured:!!key(env,keyName)&&!!key(env,userName),access:'requires-provider-credentials'}))]},200,600);
  const id=path.startsWith('/api/')?path.slice(5):'';
  if(!Object.hasOwn(CATALOG,id)&&!Object.hasOwn(KEYLESS_SOURCES,id)&&!Object.hasOwn(ACCESS_REQUIRED,id))return json({error:'Unknown endpoint'},404);
