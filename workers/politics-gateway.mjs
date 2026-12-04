@@ -1468,14 +1468,22 @@ async function resolveCompanyLogo(name,env,fetcher=fetch){
  }
  const contextKey=key(env,'CONTEXT_DEV_API_KEY');
  if(contextKey){
-  const url=qs('https://api.context.dev/v1/brand/search',{query:name});
-  const r=await logoProviderJson(url,{headers:{Accept:'application/json',Authorization:'Bearer '+contextKey}},fetcher);
+  const r=await logoProviderJson('https://api.context.dev/v1/brand/retrieve',{
+   method:'POST',
+   headers:{Accept:'application/json','Content-Type':'application/json',Authorization:'Bearer '+contextKey},
+   body:JSON.stringify({type:'by_name',name:name.slice(0,30),maxSpeed:true,maxAgeMs:31536000000})
+  },fetcher);
   if(r.state==='error')transient=true;
   if(r.state==='ok'){
-   const candidate=bestCompanyCandidate(name,r.data?.results||r.data?.data);
-   const logoUrl=safeHttps(candidate?.logo||candidate?.logo_url||candidate?.logoUrl);
-   const domain=String(candidate?.domain||'').trim().toLowerCase();
-   if(logoUrl)return {found:true,provider:'context.dev',name:String(candidate?.name||name),domain,logoUrl};
+   const brand=r.data?.brand&&typeof r.data.brand==='object'?r.data.brand:null;
+   if(brand&&companyCandidateScore(name,brand.title||brand.name||name)>=88){
+    const logos=Array.isArray(brand.logos)?brand.logos:[];
+    const picked=logos.find(item=>item?.type==='icon'&&safeHttps(item?.url))||
+      logos.find(item=>safeHttps(item?.url));
+    const logoUrl=safeHttps(picked?.url);
+    const domain=String(brand.domain||'').trim().toLowerCase();
+    if(logoUrl)return {found:true,provider:'context.dev',name:String(brand.title||brand.name||name),domain,logoUrl};
+   }
   }
  }
  const ninja=key(env,'NINJA_API_KEY');
