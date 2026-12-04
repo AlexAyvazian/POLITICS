@@ -528,6 +528,8 @@ def main():
     temporary=target.with_suffix(".json.tmp")
     temporary.write_text(json.dumps(data,ensure_ascii=False,separators=(",",":"))+"\n")
     temporary.replace(target)
+    if bootstrap and BOOTSTRAP_MANIFEST.exists():
+        BOOTSTRAP_MANIFEST.unlink()
     print(
         f"Lobbying Influence {YEAR}: {data['totalFilings']} filings, "
         f"{data['totalClients']} clients -> {target.relative_to(ROOT)}",
