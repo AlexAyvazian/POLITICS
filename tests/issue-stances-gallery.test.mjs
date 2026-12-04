@@ -62,8 +62,9 @@ test('Issue Stances renders a second terminal window with galaxies and nebulae o
  const corridor=read('galiyaara/js/gallery.js');
  assert.match(corridor,/function buildEntranceWindowDeepSpace/);
  assert.match(corridor,/Entrance-window galaxies and nebulae/);
- assert.match(corridor,/const FRONT_Z = 10/);
- assert.match(corridor,/const FRONT_WINDOW_Z = FRONT_Z \+ 3/);
+ assert.match(corridor,/const FRONT_Z = 7/,'camera should stop far enough from the entrance window to keep its perimeter visible');
+ assert.match(corridor,/const FRONT_WINDOW_Z = 13/,'entrance window stays at the architectural end of the corridor');
+ assert.match(corridor,/const windowWidth = 6\.5, windowBottom = 0\.55, windowTop = 6\.65/,'terminal window should be nearly wall-sized, not a small picture-frame opening');
  assert.match(corridor,/createTerminalWindow\(FRONT_WINDOW_Z, Math\.PI\)/);
  assert.match(corridor,/deepSpace\.group\.position\.set\(0, 3\.55, FRONT_WINDOW_Z \+ 16\)/);
  assert.match(corridor,/deepSpace\.update\(time \* 0\.001\)/);
