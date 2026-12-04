@@ -67,6 +67,10 @@ def _text(value):
     return re.sub(r"\s+", " ", str(value or "")).strip()
 
 
+def _norm_name(value):
+    return re.sub(r"[^A-Z0-9]", "", _text(value).upper())
+
+
 def _country(client):
     return _text(client.get("country") or client.get("country_display")).upper()
 
