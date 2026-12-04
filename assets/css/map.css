@@ -50,7 +50,7 @@
 #view-map h2{margin:0;font-size:28px;letter-spacing:-.03em}
 #view-map .muted{color:var(--muted);font-size:13px;line-height:1.45}
 #view-map .selectedCard{position:relative;padding:16px;border-radius:22px;background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.1);overflow:hidden}
-#view-map .selectedCard:before{content:"";position:absolute;inset:-1px;border-radius:22px;padding:1px;background:linear-gradient(135deg,rgba(125,211,252,.8),transparent 45%,rgba(167,139,250,.7));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;opacity:.65}
+#view-map .selectedCard:before{content:"";position:absolute;inset:-1px;border-radius:22px;padding:1px;background:linear-gradient(135deg,rgba(125,211,252,.8),transparent 45%,rgba(167,139,250,.7));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;opacity:.65;pointer-events:none}
 #view-map .countyName{font-size:22px;font-weight:900;margin-bottom:10px}
 #view-map .contact{padding:10px 0;border-top:1px solid rgba(255,255,255,.08)}
 #view-map .contact label{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.11em;color:var(--hot);font-weight:800;margin-bottom:4px}
