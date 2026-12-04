@@ -52,7 +52,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
-      LDA_API_KEY: ${{ secrets.LDA_API_KEY }}
       LOBBYING_YEAR: "2026"
     steps:
       - uses: actions/checkout@v4
