@@ -200,3 +200,105 @@ test('SAM opportunities gateway uses the public SAM search backend and sanitizes
  assert.equal(body.data[0].organization,'DEPT OF TEST → TEST AGENCY');
  assert.equal(body.data[0].url,'https://sam.gov/opp/abc123/view');
 });
+
+
+function memoryKv(){
+ const map=new Map();
+ return {
+  async get(key,type){
+   const value=map.get(key);
+   if(value===undefined)return null;
+   return type==='json'?JSON.parse(value):value;
+  },
+  async put(key,value,options){map.set(key,String(value));this.lastPut={key,value:String(value),options};},
+  map
+ };
+}
+
+test('company logo broker resolves once through provider fallback and reuses Cloudflare KV cache',async()=>{
+ const kv=memoryKv();
+ const calls=[];
+ const fetcher=async(url,options={})=>{
+  const u=new URL(url);calls.push({url:u,options});
+  if(u.hostname==='api.brandfetch.io')return new Response('[]',{status:200,headers:{'Content-Type':'application/json'}});
+  if(u.hostname==='api.logo.dev')return new Response(JSON.stringify({data:[]}),{status:200,headers:{'Content-Type':'application/json'}});
+  if(u.hostname==='api.context.dev')return new Response(JSON.stringify({results:[]}),{status:200,headers:{'Content-Type':'application/json'}});
+  if(u.hostname==='api.api-ninjas.com')return new Response(JSON.stringify([{name:'Acme Corporation',ticker:'',image_thumbnail:'https://cdn.example.test/acme.png'}]),{status:200,headers:{'Content-Type':'application/json'}});
+  throw Error('unexpected upstream '+u.hostname);
+ };
+ const logoEnv={
+  COMPANY_LOGO_CACHE:kv,
+  BRANDFETCH_CLIENT_ID:'public-client',
+  LOGO_DEV_API_KEY:'logo-secret',
+  CONTEXT_DEV_API_KEY:'context-secret',
+  NINJA_API_KEY:'ninja-secret'
+ };
+ const first=await handle(req('/api/company-logo?name=Acme%20Corporation'),logoEnv,{},fetcher);
+ assert.equal(first.status,200);
+ const firstBody=await first.json();
+ assert.equal(firstBody.found,true);
+ assert.equal(firstBody.provider,'api-ninjas');
+ assert.equal(firstBody.logoUrl,'https://cdn.example.test/acme.png');
+ assert.equal(calls.length,4);
+ const second=await handle(req('/api/company-logo?name=Acme%20Corporation'),logoEnv,{},fetcher);
+ assert.equal(second.status,200);
+ const secondBody=await second.json();
+ assert.equal(secondBody.found,true);
+ assert.equal(secondBody.cached,true);
+ assert.equal(secondBody.logoUrl,'https://cdn.example.test/acme.png');
+ assert.equal(calls.length,4,'cached lookup must not spend another provider request');
+});
+
+test('company logo broker prefers free Brandfetch search and accepts legal-suffix name variants',async()=>{
+ const kv=memoryKv();let calls=0;
+ const fetcher=async(url)=>{
+  calls++;
+  const u=new URL(url);
+  assert.equal(u.hostname,'api.brandfetch.io');
+  return new Response(JSON.stringify([{name:'Boeing',domain:'boeing.com'}]),{status:200,headers:{'Content-Type':'application/json'}});
+ };
+ const res=await handle(req('/api/company-logo?name=THE%20BOEING%20COMPANY'),{
+  COMPANY_LOGO_CACHE:kv,BRANDFETCH_CLIENT_ID:'public-client'
+ },{},fetcher);
+ assert.equal(res.status,200);
+ const body=await res.json();
+ assert.equal(body.found,true);
+ assert.equal(body.provider,'brandfetch');
+ assert.equal(body.domain,'boeing.com');
+ assert.match(body.logoUrl,/^https:\/\/cdn\.brandfetch\.io\/domain\/boeing\.com\?c=/);
+ assert.equal(calls,1);
+});
+
+test('company logo broker negative-caches a confirmed miss so unknown companies do not repeatedly consume credits',async()=>{
+ const kv=memoryKv();let calls=0;
+ const fetcher=async(url)=>{
+  calls++;
+  const host=new URL(url).hostname;
+  if(host==='api.brandfetch.io')return new Response('[]',{status:200});
+  if(host==='api.logo.dev')return new Response(JSON.stringify({data:[]}),{status:200});
+  if(host==='api.context.dev')return new Response(JSON.stringify({results:[]}),{status:200});
+  if(host==='api.api-ninjas.com')return new Response('[]',{status:200});
+  throw Error('unexpected upstream');
+ };
+ const logoEnv={
+  COMPANY_LOGO_CACHE:kv,BRANDFETCH_CLIENT_ID:'public-client',
+  LOGO_DEV_API_KEY:'logo-secret',CONTEXT_DEV_API_KEY:'context-secret',NINJA_API_KEY:'ninja-secret'
+ };
+ const a=await handle(req('/api/company-logo?name=No%20Such%20Company%20XYZ'),logoEnv,{},fetcher);
+ assert.equal(a.status,200);
+ assert.equal((await a.json()).found,false);
+ assert.equal(calls,4);
+ const b=await handle(req('/api/company-logo?name=No%20Such%20Company%20XYZ'),logoEnv,{},fetcher);
+ assert.equal(b.status,200);
+ const body=await b.json();
+ assert.equal(body.found,false);
+ assert.equal(body.cached,true);
+ assert.equal(calls,4,'negative cache must prevent repeated provider calls');
+});
+
+test('company logo broker refuses to spend provider calls when persistent cache binding is missing',async()=>{
+ let calls=0;
+ const res=await handle(req('/api/company-logo?name=Microsoft'),{BRANDFETCH_CLIENT_ID:'public-client'}, {},async()=>{calls++;return new Response('[]');});
+ assert.equal(res.status,503);
+ assert.equal(calls,0);
+});
