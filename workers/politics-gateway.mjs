@@ -257,8 +257,10 @@ function target(id,p,env){
   if(!Number.isInteger(year)||year<1999||year>2026)throw Error('Invalid LDA filing year');
   const page=Number(p.get('page')||1);
   if(!Number.isInteger(page)||page<1||page>5000)throw Error('Invalid LDA page');
+  const pageSize=Number(p.get('limit')||25);
+  if(!Number.isInteger(pageSize)||pageSize<1||pageSize>100)throw Error('Invalid LDA page size');
   const field={issue:'filing_specific_lobbying_issues',client:'client_name',registrant:'registrant_name'}[mode];
-  const params={page_size:n,page,filing_year:year,ordering:'dt_posted'};
+  const params={page_size:pageSize,page,filing_year:year,ordering:'dt_posted'};
   if(field)params[field]=q;
   u=qs('https://lda.gov/api/v1/filings/',params);
   options.headers.Authorization='Token '+k;break;
@@ -362,6 +364,15 @@ function clean(obj,depth=0){
   });
  }
  return obj;
+}
+function cleanLda(body){
+ if(!body||typeof body!=='object')return {};
+ return {
+  count:Number(body.count)||0,
+  next:typeof body.next==='string'?body.next.slice(0,1000):null,
+  previous:typeof body.previous==='string'?body.previous.slice(0,1000):null,
+  results:Array.isArray(body.results)?body.results.slice(0,100).map(row=>clean(row)):[]
+ };
 }
 function cleanFederalSpending(body){
  if(!body||typeof body!=='object')return {};
@@ -1259,7 +1270,7 @@ async function handleCore(request,env,ctx={},fetcher=fetch){
  if(!upstream.ok)return json({provider:id,error:'Upstream HTTP '+upstream.status},upstream.status===429?429:502);
  let body;
  try{const raw=await upstream.text();if(raw.length>1400000)throw Error('too large');body=JSON.parse(raw);}catch(_){return json({provider:id,error:'Invalid or oversized provider response'},502);}
- const response=json({provider:id,source:(KEYLESS_SOURCES[id]?.[1]||ACCESS_REQUIRED[id]?.[1]||CATALOG[id][2]),retrievedAt:new Date().toISOString(),data:(id==='usaspending'&&route?.usaspendingMode?cleanFederalSpending(body):clean(body)),...(id==='cfpb'?{summary:cfpbSummary(body)}:{})},200,(KEYLESS_SOURCES[id]?.[2]||ACCESS_REQUIRED[id]?.[4]||TTL[id]));
+ const response=json({provider:id,source:(KEYLESS_SOURCES[id]?.[1]||ACCESS_REQUIRED[id]?.[1]||CATALOG[id][2]),retrievedAt:new Date().toISOString(),data:(id==='usaspending'&&route?.usaspendingMode?cleanFederalSpending(body):id==='lda'?cleanLda(body):clean(body)),...(id==='cfpb'?{summary:cfpbSummary(body)}:{})},200,(KEYLESS_SOURCES[id]?.[2]||ACCESS_REQUIRED[id]?.[4]||TTL[id]));
  if(cache){try{const p=cache.put(request,response.clone());if(ctx.waitUntil)ctx.waitUntil(p);else await p;}catch{}}
  return response;
 }
