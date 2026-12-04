@@ -88,3 +88,48 @@ test('lobbying bulk proxy rejects arbitrary paths without fetching them',async()
  assert.equal(r.status,400);
  assert.equal(calls,0);
 });
+
+
+test('lobbying index page fetches 1000 official LDA filings and returns only compact fields',async()=>{
+ let called;
+ const results=Array.from({length:1000},(_,i)=>({
+  filing_uuid:'f-'+i,
+  filing_type:'Q1',
+  filing_year:2026,
+  dt_posted:'2026-01-01T00:00:00Z',
+  filing_document_url:'https://lda.gov/filings/'+i,
+  registrant:{name:'Firm '+i,contact_name:'private detail'},
+  client:{id:i,name:'Client '+i,general_description:'Business',client_government_entity:null,state:'CA',country:'US',country_display:'United States of America',address_1:'omit me'},
+  lobbying_activities:[{general_issue_code:'TAX',general_issue_code_display:'Taxation/Internal Revenue Code',description:'omit long text',government_entities:[{name:'HOUSE OF REPRESENTATIVES'}]}],
+  foreign_entities:[{name:'omit'}]
+ }));
+ const fake=async (url,opts)=>{
+  called={url:new URL(url),opts};
+  return new Response(JSON.stringify({count:84271,next:'https://lda.gov/api/v1/filings/?page=2',results}),{status:200});
+ };
+ const r=await handle(req('/api/lobbying-index-page?year=2026&page=1'),{LDA_API_KEY:'test-key'},{},fake);
+ assert.equal(r.status,200);
+ assert.equal(called.url.hostname,'lda.gov');
+ assert.equal(called.url.searchParams.get('page_size'),'1000');
+ assert.equal(called.url.searchParams.get('page'),'1');
+ assert.equal(called.opts.headers.Authorization,'Token test-key');
+ const body=await r.json();
+ assert.equal(body.count,84271);
+ assert.equal(body.nextPage,2);
+ assert.equal(body.results.length,1000);
+ assert.deepEqual(body.results[0].registrant,{name:'Firm 0'});
+ assert.equal(body.results[0].client.name,'Client 0');
+ assert.equal(body.results[0].client.address_1,undefined);
+ assert.equal(body.results[0].lobbying_activities[0].description,undefined);
+ assert.deepEqual(body.results[0].lobbying_activities[0].government_entities,['HOUSE OF REPRESENTATIVES']);
+ assert.equal(body.results[0].foreign_entities,undefined);
+});
+
+test('lobbying index page validates year and page before upstream fetch',async()=>{
+ let calls=0;
+ for(const path of ['/api/lobbying-index-page?year=1998&page=1','/api/lobbying-index-page?year=2026&page=0']){
+  const r=await handle(req(path),{LDA_API_KEY:'key'},{},async()=>{calls++;return new Response('{}');});
+  assert.equal(r.status,400);
+ }
+ assert.equal(calls,0);
+});
