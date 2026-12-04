@@ -151,3 +151,12 @@ test('Lobbying Influence rich filing formatter preserves issue text, agencies an
  assert.equal(filings[0].activities[0].lobbyists[1].coveredPosition,'Legislative Correspondent');
  assert.equal(filings[0].activities[0].lobbyists[1].isNew,true);
 });
+
+test('Lobbying Influence corporation results use the shared cached company-logo system',()=>{
+ const html=read('lobbying-influence.html');
+ const js=read('assets/js/lobbying-influence.js');
+ assert.match(html,/assets\/js\/company-logo\.js/);
+ assert.match(html,/assets\/css\/company-logo\.css/);
+ assert.match(js,/CompanyLogos\.attach/);
+ assert.match(js,/activeCategory==='corporations'/);
+});
