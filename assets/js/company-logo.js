@@ -27,6 +27,7 @@ async function lookup(name){
 }
 
 function showFallback(img,fallback){
+ img.classList.remove('companyLogoPending');
  img.hidden=true;
  img.removeAttribute('src');
  if(fallback)fallback.hidden=false;
@@ -36,6 +37,7 @@ async function resolve(img,name,fallback){
  if(!result.found){showFallback(img,fallback);return;}
  img.onerror=()=>showFallback(img,fallback);
  img.onload=()=>{
+  img.classList.remove('companyLogoPending');
   img.hidden=false;
   if(fallback)fallback.hidden=true;
  };
@@ -60,7 +62,8 @@ function attach(img,name,fallback=null){
  img.alt='';
  img.loading='lazy';
  img.decoding='async';
- img.hidden=true;
+ img.hidden=false;
+ img.classList.add('companyLogoPending');
  if(fallback)fallback.hidden=false;
  img.__companyLogoState={name:clean,fallback};
  if(observer)observer.observe(img);else resolve(img,clean,fallback);
