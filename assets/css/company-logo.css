@@ -1,0 +1,10 @@
+.companyLogoImg{
+ width:38px;height:38px;box-sizing:border-box;flex:0 0 auto;object-fit:contain;
+ padding:4px;border-radius:9px;background:#fff;border:1px solid rgba(150,190,255,.16);
+ box-shadow:0 4px 14px rgba(0,0,0,.18)
+}
+.companyLogoImg[hidden]{display:none!important}
+.companyLogoImg.companyLogoInline{width:24px;height:24px;padding:3px;border-radius:6px}
+.companyLogoImg.companyLogoLarge{width:52px;height:52px;padding:6px;border-radius:12px}
+.companyLogoNameLine{display:flex;align-items:center;gap:9px;min-width:0}
+.companyLogoNameLine>span,.companyLogoNameLine>strong{min-width:0}
