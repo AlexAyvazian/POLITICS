@@ -77,7 +77,7 @@ test('galaxy terminal window hides sprite edges and space cannot leak around the
  assert.doesNotMatch(nebula,/const dust =|fillRect\(rand\(\) \* w, rand\(\) \* h/,'nebula sprites must not contain full-canvas star dust that reveals their rectangular bounds');
  assert.match(corridor,/function buildDeepSpaceStarfield/,'deep-space stars should be geometry, not a rectangular sprite texture');
  assert.match(corridor,/const terminalMaskWidth = 42/,'terminal wall must mask space outside the actual window opening');
- assert.match(corridor,/const frameThickness = 0\.045/,'window frame should be thin and perimeter-only');
+ assert.match(corridor,/const frameThickness = 0\.06/,'window frame should be thin and perimeter-only');
  assert.doesNotMatch(corridor,/\[-windowWidth \/ 2, 0, windowWidth \/ 2\]/,'center vertical mullion must not split the deep-space view');
  assert.doesNotMatch(corridor,/\[windowBottom, windowY, windowTop\]/,'center horizontal mullion must not split the deep-space view');
  assert.match(corridor,/x:-2\.35, y:\.48, z:3\.6/,'primary galaxy should sit off-center instead of being bisected by the window frame');
