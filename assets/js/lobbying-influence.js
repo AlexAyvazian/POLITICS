@@ -1,3 +1,5 @@
+import {matchesClientSearch} from './lobbying-search.js';
+
 const CATEGORY_LABELS={
   'foreign-governments':'Foreign Governments',
   'corporations':'Corporations',
@@ -29,12 +31,8 @@ async function loadData(){
 function render(){
  const bucket=data?.categories?.[activeCategory];
  if(!bucket)return;
- const q=(search.value||'').trim().toLowerCase();
- const rows=(bucket.clients||[]).filter(row=>{
-  if(!q)return true;
-  return [row.name,row.description,row.state,row.country,...(row.issues||[]),...(row.registrants||[])]
-   .some(value=>String(value||'').toLowerCase().includes(q));
- });
+ const q=(search.value||'').trim();
+ const rows=(bucket.clients||[]).filter(row=>matchesClientSearch(row,q));
  meta.textContent=`${bucket.clientCount.toLocaleString()} clients · ${bucket.filingCount.toLocaleString()} disclosure records · ${data.year}`;
  if(!rows.length){
   list.innerHTML='<p class="lobbyingEmpty">No matching clients.</p>';
