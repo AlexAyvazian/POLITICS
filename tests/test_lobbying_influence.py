@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from scripts.update_lobbying_influence import classify_client, iter_filings
+from scripts.update_lobbying_influence import classify_client, parse_house_xml
 
 
 class LobbyingInfluenceClassifierTests(unittest.TestCase):
@@ -47,16 +47,36 @@ class LobbyingInfluenceClassifierTests(unittest.TestCase):
         )
 
 
-    def test_iter_filings_pages_through_authenticated_politics_gateway(self):
-        first={"data":{"results":[{"id":1},{"id":2}],"next":"https://lda.gov/api/v1/filings/?page=2"}}
-        second={"data":{"results":[{"id":3}],"next":None}}
-        with patch("scripts.update_lobbying_influence._request_json",side_effect=[first,second]) as request_json, \
-             patch("scripts.update_lobbying_influence.time.sleep"):
-            rows=list(iter_filings(2026))
-        self.assertEqual([row["id"] for row in rows],[1,2,3])
-        self.assertIn("crimson-mud-d254.alxayvazian.workers.dev/api/lda",request_json.call_args_list[0].args[0])
-        self.assertIn("mode=all",request_json.call_args_list[0].args[0])
-        self.assertIn("page=2",request_json.call_args_list[1].args[0])
+
+
+    def test_parse_house_xml_extracts_core_client_and_activity_fields(self):
+        xml=b"""<?xml version="1.0"?>
+<filing>
+  <organizationName>CONTINENTAL STRATEGY, LLC</organizationName>
+  <clientName>GEO Group</clientName>
+  <senateID>401106285-63121</senateID>
+  <houseID>453570018</houseID>
+  <reportYear>2026</reportYear>
+  <reportType>Q1</reportType>
+  <clientState>FL</clientState>
+  <clientCountry>US</clientCountry>
+  <clientGeneralDescription>Corrections and rehabilitation company</clientGeneralDescription>
+  <alis><ali_info>
+    <generalIssueCode>HOM</generalIssueCode>
+    <specificIssue>Rehabilitation programs</specificIssue>
+    <governmentEntities><governmentEntity>Homeland Security - Dept of (DHS)</governmentEntity></governmentEntities>
+    <lobbyists><lobbyist><lobbyistFirstName>Alejandro</lobbyistFirstName><lobbyistLastName>Garcia</lobbyistLastName></lobbyist></lobbyists>
+  </ali_info></alis>
+</filing>"""
+        row=parse_house_xml(xml,"301855528.xml","Q1")
+        self.assertEqual(row["client"]["name"],"GEO Group")
+        self.assertEqual(row["registrant"]["name"],"CONTINENTAL STRATEGY, LLC")
+        self.assertEqual(row["client"]["state"],"FL")
+        self.assertEqual(row["client"]["country"],"US")
+        self.assertEqual(row["filing_year"],2026)
+        self.assertEqual(row["filing_type"],"Q1")
+        self.assertEqual(row["lobbying_activities"][0]["general_issue_code"],"HOM")
+        self.assertIn("Homeland Security - Dept of (DHS)",row["lobbying_activities"][0]["government_entities"])
 
 
 if __name__ == "__main__":
