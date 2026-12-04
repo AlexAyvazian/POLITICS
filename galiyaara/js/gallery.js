@@ -786,14 +786,17 @@ export function createGallery(canvas, photos, hooks = {}, options = {}) {
   // Both ends of the corridor terminate in the same glazed architectural window.
   // The far end looks onto the full Solar System; the entrance-side end looks
   // outward into deep space with galaxies and nebulae.
-  const createTerminalWindow = (z, rotationY = 0) => {
+  const createTerminalWindow = (z, rotationY = 0, fullWall = false) => {
     const wall = new THREE.Group();
     wall.position.z = z;
     wall.rotation.y = rotationY;
-    const windowWidth = 6.5, windowBottom = 0.55, windowTop = 6.65, wallHeight = 7.4;
+    const wallHeight = 7.4;
+    const windowWidth = fullWall ? HALF_W * 2 - .08 : 6.5;
+    const windowBottom = fullWall ? .04 : .55;
+    const windowTop = fullWall ? wallHeight - .04 : 6.65;
     const terminalMaskWidth = 42;
     const terminalMaskHeight = 26;
-    const frameThickness = 0.06;
+    const frameThickness = fullWall ? 0.04 : 0.06;
     const windowPanel = (width, height, x, y, material, depth = 0) => {
       const panel = new THREE.Mesh(new THREE.PlaneGeometry(width, height), material);
       panel.position.set(x, y, depth);
@@ -816,7 +819,7 @@ export function createGallery(canvas, photos, hooks = {}, options = {}) {
     windowPanel(windowWidth, windowBottom - maskBottom, 0, (windowBottom + maskBottom) / 2, surround);
     windowPanel(windowWidth, maskTop - windowTop, 0, (maskTop + windowTop) / 2, surround);
     const glazing = new THREE.MeshBasicMaterial({
-      color: 0x294866, opacity: 0.035, transparent: true, depthWrite: false,
+      color: 0x294866, opacity: fullWall ? 0.012 : 0.035, transparent: true, depthWrite: false,
       toneMapped: false, side: THREE.DoubleSide,
     });
     const windowHeight = windowTop - windowBottom;
@@ -835,7 +838,7 @@ export function createGallery(canvas, photos, hooks = {}, options = {}) {
     return wall;
   };
   const endWall = createTerminalWindow(endZ);
-  const entranceWindow = createTerminalWindow(FRONT_WINDOW_Z, Math.PI);
+  const entranceWindow = createTerminalWindow(FRONT_WINDOW_Z, Math.PI, true);
 
   // The windows are literal ends of the gallery. Nothing architectural exists
   // beyond the glass: one side holds the Solar System, the other deep space.
@@ -1454,6 +1457,9 @@ export function createGallery(canvas, photos, hooks = {}, options = {}) {
     sky.position.copy(eye);
     stars.position.copy(eye);
     shootingStar?.update(time * 0.001 + 5, eye, yaw);
+    // Near the entrance window, floating corridor dust looks like stars leaking
+    // onto the walls/floor. Fade it out completely as the camera approaches.
+    dust.material.opacity = clamp((FRONT_Z - eye.z) * .12, 0, .5);
     moonDisc.position.set(eye.x - 130, 220, eye.z + 90);
     solarSystem.update(time * 0.001);
     deepSpace.update(time * 0.001);
