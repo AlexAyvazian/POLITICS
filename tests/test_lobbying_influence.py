@@ -22,6 +22,23 @@ class LobbyingInfluenceClassifierTests(unittest.TestCase):
             "state-local-governments",
         )
 
+        for name in [
+            "City of Dallas",
+            "Miami-Dade County",
+            "Los Angeles County Metropolitan Transportation Authority",
+            "Government of the U.S. Virgin Islands",
+        ]:
+            with self.subTest(name=name):
+                self.assertEqual(
+                    classify_client({"name":name,"country":"","client_government_entity":None}),
+                    "state-local-governments",
+                )
+
+        self.assertEqual(
+            classify_client({"name":"Port Authority Police Benevolent Association, Inc.","country":""}),
+            "special-interest-groups",
+        )
+
     def test_foreign_government_requires_foreign_country_and_government_identity(self):
         self.assertEqual(
             classify_client({"name":"GOVERNMENT OF QATAR","country":"QA","general_description":"Government"}),
@@ -29,6 +46,15 @@ class LobbyingInfluenceClassifierTests(unittest.TestCase):
         )
         self.assertEqual(
             classify_client({"name":"EMBASSY OF JAPAN","country":"JP","general_description":"Diplomatic mission"}),
+            "foreign-governments",
+        )
+
+        self.assertEqual(
+            classify_client({"name":"Government of Ontario - Ministry of Intergovernmental Affairs","country":""}),
+            "foreign-governments",
+        )
+        self.assertEqual(
+            classify_client({"name":"Kurdistan Regional Government","country":""}),
             "foreign-governments",
         )
 
