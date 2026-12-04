@@ -120,3 +120,45 @@ test('Lobbying Influence client result cards open and close an inline detail vie
  assert.match(css,/\.lobbyingClient\[role="button"\]/,'interactive client cards need button affordance');
  assert.match(css,/\.lobbyingClientDetails/,'expanded detail view must be styled');
 });
+
+
+test('Lobbying Influence opens a modal rather than expanding client cards inline',()=>{
+ const html=read('lobbying-influence.html');
+ const js=read('assets/js/lobbying-influence.js');
+ const css=read('assets/css/lobbying-influence.css');
+ for(const id of ['lobbyingClientModal','lobbyingModalBackdrop','lobbyingModalPanel','lobbyingModalClose','lobbyingModalTitle','lobbyingModalBody'])
+  assert.match(html,new RegExp('id="'+id+'"'));
+ assert.match(js,/openClientModal/);
+ assert.match(js,/closeClientModal/);
+ assert.match(js,/\/api\/lda\?/,'modal must request official live LDA filing details');
+ assert.doesNotMatch(js,/lobbyingClientDetails/,'client cards must not contain inline expanded details');
+ assert.match(css,/\.lobbyingClientModal/);
+ assert.match(css,/\.lobbyingModalPanel/);
+});
+
+test('Lobbying Influence rich filing formatter preserves issue text, agencies and named lobbyists',async()=>{
+ const {normalizeLdaFilings}=await import('../assets/js/lobbying-detail.js');
+ const payload={data:{count:1,results:[{
+  filing_uuid:'abc',filing_type_display:'2nd Quarter Report',filing_period_display:'2nd Quarter',
+  filing_document_url:'https://lda.gov/filings/public/filing/abc/print/',
+  income:null,expenses:'810990.00',dt_posted:'2026-07-14T10:27:03-04:00',
+  registrant:{name:'American Israel Public Affairs Committee'},
+  client:{name:'AMERICAN ISRAEL PUBLIC AFFAIRS COMMITTEE'},
+  lobbying_activities:[{
+   general_issue_code:'FOR',general_issue_code_display:'Foreign Relations',
+   description:'Issues related to U.S.-Israel relations and H.R. 8800.',
+   government_entities:[{name:'SENATE'},{name:'HOUSE OF REPRESENTATIVES'}],
+   lobbyists:[{lobbyist:{first_name:'Marvin',last_name:'Feuer'},covered_position:null,new:false},
+              {lobbyist:{first_name:'Lillian',last_name:'Adelstein'},covered_position:'Legislative Correspondent',new:true}]
+  }]
+ }]}}
+ const filings=normalizeLdaFilings(payload);
+ assert.equal(filings.length,1);
+ assert.equal(filings[0].amount,810990);
+ assert.equal(filings[0].amountType,'expenses');
+ assert.equal(filings[0].activities[0].description,'Issues related to U.S.-Israel relations and H.R. 8800.');
+ assert.deepEqual(filings[0].activities[0].governmentEntities,['SENATE','HOUSE OF REPRESENTATIVES']);
+ assert.equal(filings[0].activities[0].lobbyists[0].name,'Marvin Feuer');
+ assert.equal(filings[0].activities[0].lobbyists[1].coveredPosition,'Legislative Correspondent');
+ assert.equal(filings[0].activities[0].lobbyists[1].isNew,true);
+});
