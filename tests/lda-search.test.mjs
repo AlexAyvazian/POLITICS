@@ -34,3 +34,24 @@ test('LDA search validates mode, year, and query before upstream fetch',async()=
  }
  assert.equal(calls,0);
 });
+
+
+test('LDA all-filings mode supports pagination without a search query',async()=>{
+ let called;
+ const fake=async (url,opts)=>{called={url:new URL(url),opts};return new Response(JSON.stringify({count:50,next:null,results:[]}),{status:200});};
+ const r=await handle(req('/api/lda?mode=all&year=2026&page=3&limit=25'),{LDA_API_KEY:'test-key'},{},fake);
+ assert.equal(r.status,200);
+ assert.equal(called.url.searchParams.get('filing_year'),'2026');
+ assert.equal(called.url.searchParams.get('page'),'3');
+ assert.equal(called.url.searchParams.get('page_size'),'25');
+ assert.equal(called.url.searchParams.has('filing_specific_lobbying_issues'),false);
+ assert.equal(called.url.searchParams.has('client_name'),false);
+ assert.equal(called.url.searchParams.has('registrant_name'),false);
+});
+
+test('LDA all-filings mode rejects invalid page values',async()=>{
+ let calls=0;
+ const r=await handle(req('/api/lda?mode=all&year=2026&page=0'),{LDA_API_KEY:'key'},{},async()=>{calls++;return new Response('{}');});
+ assert.equal(r.status,400);
+ assert.equal(calls,0);
+});
