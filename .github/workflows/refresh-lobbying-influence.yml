@@ -11,6 +11,7 @@ on:
       - tests/lobbying-influence.test.mjs
       - assets/js/lobbying-influence.js
       - lobbying-influence.html
+      - workers/politics-gateway.mjs
       - .github/workflows/refresh-lobbying-influence.yml
   push:
     branches: [main]
