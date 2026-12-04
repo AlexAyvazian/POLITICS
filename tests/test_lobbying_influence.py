@@ -91,6 +91,13 @@ class LobbyingInfluenceClassifierTests(unittest.TestCase):
             "Crypto Council for Innovation",
             "AARP",
             "PhRMA",
+            "Pharmaceutical Research and Manufacturers of America",
+            "Biotechnology Innovation Organization",
+            "Victims of Terrorism - East Africa",
+            "ClearPath Action for Conservative Clean Energy, Inc.",
+            "Action Now Initiative, LLC",
+            "National Shooting Sports Foundation Inc.",
+            "Environmental Defense Fund, Incorporated",
         ]:
             with self.subTest(name=name):
                 self.assertEqual(
