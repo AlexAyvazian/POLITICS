@@ -19,7 +19,6 @@ OUTPUT=ROOT/"assets/data/lobbying-influence"
 YEAR=int(os.environ.get("LOBBYING_YEAR") or datetime.now(timezone.utc).year)
 BULK_BASE="https://disclosurespreview.house.gov/data/LD/"
 BULK_FILES=(
-    f"{YEAR}_Registrations_XML.zip",
     f"{YEAR}_1stQuarter_XML.zip",
     f"{YEAR}_2ndQuarter_XML.zip",
     f"{YEAR}_3rdQuarter_XML.zip",
@@ -275,7 +274,6 @@ def iter_bulk_filings():
     count=0
     for filename in BULK_FILES:
         bucket=(
-            "RR" if "Registrations" in filename else
             "Q1" if "1stQuarter" in filename else
             "Q2" if "2ndQuarter" in filename else
             "Q3" if "3rdQuarter" in filename else
@@ -400,7 +398,7 @@ def build_index(filings,year):
 
     return {
         "schemaVersion":2,
-        "source":"Office of the Clerk, U.S. House of Representatives — LD XML bulk files",
+        "source":"Office of the Clerk, U.S. House of Representatives — quarterly LD-2 XML bulk files",
         "year":year,
         "retrievedAt":datetime.now(timezone.utc).isoformat(),
         "totalFilings":total_filings,
