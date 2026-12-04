@@ -43,8 +43,8 @@ jobs:
           node-version: "22"
       - name: Verify client classification rules
         run: python -m unittest discover -s tests -p test_lobbying_influence.py -v
-      - name: Verify Lobbying Influence UI wiring
-        run: node --test tests/lobbying-influence.test.mjs
+      - name: Verify Lobbying Influence UI and gateway wiring
+        run: node --test tests/lobbying-influence.test.mjs tests/lda-search.test.mjs
 
   publish:
     if: github.event_name != 'pull_request'
