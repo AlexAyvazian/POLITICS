@@ -34,7 +34,7 @@ HEADERS={
     "Accept":"application/zip,application/octet-stream",
 }
 MAX_ZIP_BYTES=250_000_000
-CLASSIFICATION_VERSION=3
+CLASSIFICATION_VERSION=4
 
 CATEGORIES=(
     "foreign-governments",
@@ -58,7 +58,18 @@ STATE_LOCAL_AGENCY_RE=re.compile(
 )
 COUNTY_END_RE=re.compile(r"\bCOUNTY\b(?:$|,\s*[A-Z]{2}$)",re.I)
 ON_BEHALF_RE=re.compile(r"\b(?:OBO|O/B/O|ON BEHALF OF)\b",re.I)
-ASSOCIATION_RE=re.compile(r"\b(?:ASSOCIATION|UNION|AFL-CIO|BENEVOLENT ASSOCIATION)\b",re.I)
+SPECIAL_INTEREST_RE=re.compile(
+    r"\b(?:ASSOCIATION|UNION|AFL-CIO|BENEVOLENT ASSOCIATION|INSTITUTE|COUNCIL|FUND|FOUNDATION|"
+    r"ALLIANCE|COALITION|FEDERATION|SOCIETY|LEAGUE|UNIVERSITY|COLLEGE|SCHOOL|TRUST|"
+    r"CONSERVANCY|CHAMBER(?: OF COMMERCE)?|CENTER|CENTRE|PROJECT|NETWORK|ACTION|ADVOCACY|"
+    r"COMMITTEE|ROUNDTABLE|TRIBE|TRIBAL|CHARITABLE)\b",
+    re.I,
+)
+SPECIAL_INTEREST_EXACT={
+    "AARP","PHRMA","NAREIT","340B HEALTH","FEEDING AMERICA","TROUT UNLIMITED",
+    "AIRLINES FOR AMERICA","REPRODUCTIVE FREEDOM FOR ALL",
+}
+
 US_TERRITORY_GOV_RE=re.compile(
     r"^GOVERNMENT OF (?:THE )?(?:DISTRICT OF COLUMBIA|U\.?S\.? VIRGIN ISLANDS|"
     r"UNITED STATES VIRGIN ISLANDS|AMERICAN SAMOA|PUERTO RICO)\b",
@@ -128,15 +139,23 @@ def classify_client(client,foreign_government_names=None):
         or COUNTY_END_RE.search(name)
     )
     if can_be_us and looks_public and not ON_BEHALF_RE.search(name):
-        if not ASSOCIATION_RE.search(name) or STATE_LOCAL_START_RE.search(name):
+        if not SPECIAL_INTEREST_RE.search(name) or STATE_LOCAL_START_RE.search(name):
             return "state-local-governments"
 
-    if ASSOCIATION_RE.search(name):
+    upper_name=name.upper()
+    if upper_name in SPECIAL_INTEREST_EXACT or SPECIAL_INTEREST_RE.search(name):
+        return "special-interest-groups"
+    if re.match(r"^(?:AMERICANS?|CITIZENS?|FRIENDS?)\s+(?:FOR|AGAINST)\b",name,re.I):
         return "special-interest-groups"
 
     if CORPORATE_NAME_RE.search(name) or CORPORATE_DESC_RE.search(desc):
         return "corporations"
-    return "special-interest-groups"
+
+    # The four public buckets are intentionally exhaustive. Once governments
+    # and recognizable organized-interest entities are removed, the remaining
+    # private client is treated as a corporation/business entity even when the
+    # filing omits Inc./LLC from the disclosed client name.
+    return "corporations"
 
 def load_fara_government_names():
     folder=ROOT/"assets/data/foreign-influence/countries"
