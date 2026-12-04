@@ -20,15 +20,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "assets/data/lobbying-influence"
 YEAR = int(os.environ.get("LOBBYING_YEAR") or datetime.now(timezone.utc).year)
-API = "https://lda.gov/api/v1/filings/"
-API_KEY = os.environ.get("LDA_API_KEY", "").strip()
+GATEWAY_API = "https://crimson-mud-d254.alxayvazian.workers.dev/api/lda"
 PAGE_SIZE = 25
 HEADERS = {
     "Accept": "application/json",
     "User-Agent": "POLITICS-Lobbying-Influence/1.0 (public LDA data)",
 }
-if API_KEY:
-    HEADERS["Authorization"] = "Token " + API_KEY
 
 CATEGORIES = (
     "foreign-governments",
@@ -141,28 +138,30 @@ def _request_json(url, attempts=6):
 
 
 def iter_filings(year):
-    query = urllib.parse.urlencode(
-        {"filing_year": year, "page_size": PAGE_SIZE, "ordering": "dt_posted"}
-    )
-    url = API + "?" + query
-    page = 0
-    while url:
-        parsed = urllib.parse.urlparse(url)
-        if parsed.scheme != "https" or parsed.hostname != "lda.gov":
-            raise ValueError("LDA pagination returned an unexpected host")
-        payload = _request_json(url)
-        rows = payload.get("results") or []
+    page = 1
+    while True:
+        query = urllib.parse.urlencode(
+            {
+                "mode": "all",
+                "year": year,
+                "page": page,
+                "limit": PAGE_SIZE,
+            }
+        )
+        payload = _request_json(GATEWAY_API + "?" + query)
+        data = payload.get("data") or {}
+        rows = data.get("results") or []
         if not isinstance(rows, list):
-            raise ValueError("Unexpected LDA results payload")
+            raise ValueError("Unexpected LDA gateway results payload")
         for row in rows:
             if isinstance(row, dict):
                 yield row
-        url = payload.get("next")
+        if not data.get("next"):
+            break
         page += 1
         if page > 5000:
             raise ValueError("LDA pagination exceeded safety limit")
-        # Registered keys are allowed 120/minute; anonymous requests are 15/minute.
-        time.sleep(0.55 if API_KEY else 4.1)
+        time.sleep(0.55)
 
 
 def _client_key(client):
