@@ -11,6 +11,7 @@ on:
       - tests/lobbying-influence.test.mjs
       - assets/js/lobbying-influence.js
       - lobbying-influence.html
+      - assets/data/lobbying-influence/bootstrap-context-batch.json
       - workers/politics-gateway.mjs
       - .github/workflows/refresh-lobbying-influence.yml
   push:
@@ -21,6 +22,8 @@ on:
       - tests/lobbying-influence.test.mjs
       - assets/js/lobbying-influence.js
       - lobbying-influence.html
+      - assets/data/lobbying-influence/bootstrap-context-batch.json
+      - workers/politics-gateway.mjs
       - .github/workflows/refresh-lobbying-influence.yml
 
 permissions:
@@ -64,7 +67,7 @@ jobs:
       - name: Publish refreshed lobbying index
         shell: bash
         run: |
-          git add assets/data/lobbying-influence/2026.json
+          git add -A assets/data/lobbying-influence
           if git diff --cached --quiet; then
             echo "No lobbying data changes"
             exit 0
