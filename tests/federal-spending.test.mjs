@@ -191,3 +191,12 @@ test('missing USAspending award outlays are not presented as zero',()=>{
  assert.match(js,/outlayValues/);
  assert.match(js,/outlayValues\.length\?money\(outlays\):'Unavailable'/);
 });
+
+test('private contractor cards and modal request cached company logos instead of initials only',()=>{
+ const html=read('federal-spending.html');
+ const js=read('assets/js/federal-spending.js');
+ assert.match(html,/assets\/js\/company-logo\.js/);
+ assert.match(html,/assets\/css\/company-logo\.css/);
+ assert.match(js,/CompanyLogos\.attach/);
+ assert.match(js,/contractorLogoImg/);
+});
