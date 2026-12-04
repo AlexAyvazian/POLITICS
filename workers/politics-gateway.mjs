@@ -1249,6 +1249,60 @@ async function fetchSamOpportunities(u,request,ctx,fetcher){
  return json({source:'SAM.gov Contract Opportunities',retrievedAt:new Date().toISOString(),query:q,total:Number(raw?.page?.totalElements||raw?.totalElements||cleanRows.length),data:cleanRows},200,900);
 }
 
+async function fetchLobbyingIndexPage(u,env,fetcher=fetch){
+ const k=key(env,'LDA_API_KEY');
+ if(!k)return json({error:'Missing LDA_API_KEY'},503);
+ const year=Number(u.searchParams.get('year')||2026);
+ const page=Number(u.searchParams.get('page')||1);
+ if(!Number.isInteger(year)||year<1999||year>2026)return json({error:'Invalid LDA filing year'},400);
+ if(!Number.isInteger(page)||page<1||page>5000)return json({error:'Invalid LDA page'},400);
+ const source=qs('https://lda.gov/api/v1/filings/',{
+  filing_year:year,page,page_size:1000,ordering:'dt_posted'
+ });
+ let upstream;
+ try{
+  upstream=await fetcher(source,{headers:{Accept:'application/json',Authorization:'Token '+k}});
+ }catch(_){
+  return json({error:'LDA index upstream unavailable'},502);
+ }
+ if(!upstream.ok)return json({error:'LDA index upstream HTTP '+upstream.status},upstream.status===429?429:502);
+ let payload;
+ try{payload=await upstream.json();}catch(_){return json({error:'Invalid LDA index response'},502);}
+ const rows=Array.isArray(payload?.results)?payload.results:[];
+ const results=rows.slice(0,1000).map(row=>({
+  filing_uuid:String(row?.filing_uuid||'').slice(0,80),
+  filing_type:String(row?.filing_type||'').slice(0,30),
+  filing_year:Number(row?.filing_year)||year,
+  dt_posted:String(row?.dt_posted||'').slice(0,60),
+  filing_document_url:String(row?.filing_document_url||'').slice(0,500),
+  registrant:{name:String(row?.registrant?.name||'').slice(0,240)},
+  client:{
+   id:row?.client?.id??null,
+   name:String(row?.client?.name||'').slice(0,300),
+   general_description:String(row?.client?.general_description||'').slice(0,500),
+   client_government_entity:row?.client?.client_government_entity??null,
+   state:String(row?.client?.state||'').slice(0,20),
+   country:String(row?.client?.country||'').slice(0,80),
+   country_display:String(row?.client?.country_display||'').slice(0,120)
+  },
+  lobbying_activities:(Array.isArray(row?.lobbying_activities)?row.lobbying_activities:[]).slice(0,40).map(activity=>({
+   general_issue_code:String(activity?.general_issue_code||'').slice(0,30),
+   general_issue_code_display:String(activity?.general_issue_code_display||'').slice(0,160),
+   government_entities:(Array.isArray(activity?.government_entities)?activity.government_entities:[]).slice(0,40).map(item=>{
+    if(typeof item==='string')return item.slice(0,180);
+    const nested=item?.government_entity;
+    return String(item?.name||item?.government_entity_name||nested?.name||'').slice(0,180);
+   }).filter(Boolean)
+  }))
+ }));
+ return json({
+  source:'LDA.gov official filings',
+  year,page,count:Number(payload?.count)||0,
+  nextPage:payload?.next?page+1:null,
+  results
+ },200,3600);
+}
+
 async function fetchLobbyingBulk(u,fetcher=fetch){
  const file=u.searchParams.get('file')||'';
  if(!/^20\d{2}_(?:Registrations|1stQuarter|2ndQuarter|3rdQuarter|4thQuarter)_XML\.zip$/.test(file)){
@@ -1286,6 +1340,7 @@ async function handleCore(request,env,ctx={},fetcher=fetch){
  if(path==='/api/voterist')return fetchVoteristPublic(u,request,ctx,fetcher);
  if(path==='/api/sam-opportunities')return fetchSamOpportunities(u,request,ctx,fetcher);
  if(path==='/api/lobbying-bulk')return fetchLobbyingBulk(u,fetcher);
+ if(path==='/api/lobbying-index-page')return fetchLobbyingIndexPage(u,env,fetcher);
  if(path==='/api/catalog')return json({providers:[...Object.entries(CATALOG).map(([id,[binding,category,description]])=>({id,category,description,configured:!!key(env,binding),access:'cloudflare-variable'})),...Object.entries(KEYLESS_SOURCES).map(([id,[category,description]])=>({id,category,description,configured:true,access:'keyless-public'})),...Object.entries(ACCESS_REQUIRED).map(([id,[category,description,keyName,userName]])=>({id,category,description,configured:!!key(env,keyName)&&!!key(env,userName),access:'requires-provider-credentials'}))]},200,600);
  const id=path.startsWith('/api/')?path.slice(5):'';
  if(!Object.hasOwn(CATALOG,id)&&!Object.hasOwn(KEYLESS_SOURCES,id)&&!Object.hasOwn(ACCESS_REQUIRED,id))return json({error:'Unknown endpoint'},404);
