@@ -75,12 +75,15 @@ def _is_us(country):
     return country in {"US", "USA", "UNITED STATES", "UNITED STATES OF AMERICA"}
 
 
-def classify_client(client):
+def classify_client(client, foreign_government_names=None):
     """Return exactly one of the four public Lobbying Influence categories."""
     name = _text(client.get("name"))
     desc = _text(client.get("general_description"))
     country = _country(client)
     haystack = (name + " " + desc).strip()
+
+    if foreign_government_names and _norm_name(name) in foreign_government_names:
+        return "foreign-governments"
 
     if _is_us(country) and (
         client.get("client_government_entity") is True or STATE_LOCAL_RE.search(haystack)
@@ -95,6 +98,25 @@ def classify_client(client):
 
     return "special-interest-groups"
 
+
+
+def load_fara_government_names():
+    folder = ROOT / "assets/data/foreign-influence/countries"
+    names = set()
+    if not folder.exists():
+        return names
+    for path in folder.glob("*.json"):
+        try:
+            data = json.loads(path.read_text())
+        except (OSError, json.JSONDecodeError):
+            continue
+        for principal in data.get("principals") or []:
+            if not isinstance(principal, dict):
+                continue
+            name = _text(principal.get("principalName"))
+            if name and FOREIGN_GOV_RE.search(name):
+                names.add(_norm_name(name))
+    return names
 
 def _request_json(url, attempts=6):
     delay = 1.0
@@ -167,6 +189,7 @@ def _entity_names(activity):
 
 def build_index(filings, year):
     clients = {}
+    fara_government_names = load_fara_government_names()
     total_filings = 0
     skipped = 0
 
@@ -233,7 +256,8 @@ def build_index(filings, year):
                 "general_description": row["description"],
                 "country": row["country"],
                 "client_government_entity": row["governmentEntity"],
-            }
+            },
+            fara_government_names,
         )
         row["category"] = category
         row["registrants"] = sorted(row.pop("_registrants"))[:12]
