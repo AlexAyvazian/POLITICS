@@ -8,3 +8,10 @@
 .companyLogoImg.companyLogoLarge{width:52px;height:52px;padding:6px;border-radius:12px}
 .companyLogoNameLine{display:flex;align-items:center;gap:9px;min-width:0}
 .companyLogoNameLine>span,.companyLogoNameLine>strong{min-width:0}
+
+.companyLogoPending{visibility:hidden}
+.agencyLogoWrap > .companyLogoImg{grid-area:1 / 1}
+.agencyLogoWrap > .agencyMonogram,
+.agencyLogoWrap > .contractorMonogram{grid-area:1 / 1}
+.agencyModalLogo > .companyLogoImg,
+.agencyModalLogo > span{grid-area:1 / 1}
