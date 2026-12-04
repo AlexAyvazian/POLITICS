@@ -1251,7 +1251,7 @@ async function fetchSamOpportunities(u,request,ctx,fetcher){
 
 async function fetchLobbyingBulk(u,fetcher=fetch){
  const file=u.searchParams.get('file')||'';
- if(!/^20\\d{2}_(?:Registrations|1stQuarter|2ndQuarter|3rdQuarter|4thQuarter)_XML\\.zip$/.test(file)){
+ if(!/^20\d{2}_(?:Registrations|1stQuarter|2ndQuarter|3rdQuarter|4thQuarter)_XML\.zip$/.test(file)){
   return json({error:'Invalid lobbying bulk file'},400);
  }
  const source='https://disclosurespreview.house.gov/data/LD/'+encodeURIComponent(file);
