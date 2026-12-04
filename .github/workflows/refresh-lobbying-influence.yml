@@ -10,6 +10,9 @@ on:
       - tests/test_lobbying_influence.py
       - tests/lobbying-influence.test.mjs
       - assets/js/lobbying-influence.js
+      - assets/js/lobbying-search.js
+      - assets/js/lobbying-detail.js
+      - assets/css/lobbying-influence.css
       - lobbying-influence.html
       - assets/data/lobbying-influence/bootstrap-context-batch.json
       - workers/politics-gateway.mjs
@@ -21,6 +24,9 @@ on:
       - tests/test_lobbying_influence.py
       - tests/lobbying-influence.test.mjs
       - assets/js/lobbying-influence.js
+      - assets/js/lobbying-search.js
+      - assets/js/lobbying-detail.js
+      - assets/css/lobbying-influence.css
       - lobbying-influence.html
       - assets/data/lobbying-influence/bootstrap-context-batch.json
       - workers/politics-gateway.mjs
