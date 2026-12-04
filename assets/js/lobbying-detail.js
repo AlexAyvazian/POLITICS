@@ -32,8 +32,8 @@ export function normalizeLdaFilings(payload){
    activities:(Array.isArray(row?.lobbying_activities)?row.lobbying_activities:[]).map(activity=>({
     issueCode:text(activity?.general_issue_code),
     issueName:text(activity?.general_issue_code_display||activity?.general_issue_code||'Lobbying issue'),
-    description:text(activity?.description),
-    foreignEntityIssues:text(activity?.foreign_entity_issues),
+    description:narrative(activity?.description),
+    foreignEntityIssues:narrative(activity?.foreign_entity_issues),
     governmentEntities:(Array.isArray(activity?.government_entities)?activity.government_entities:[])
       .map(entityName).filter(Boolean),
     lobbyists:(Array.isArray(activity?.lobbyists)?activity.lobbyists:[]).map(entry=>({
