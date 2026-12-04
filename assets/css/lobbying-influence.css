@@ -154,7 +154,6 @@ body[data-view="lobbying-influence"]{
 .lobbyingClient{padding:18px;border:1px solid rgba(150,190,255,.15);border-radius:18px;background:rgba(8,14,31,.62);box-shadow:0 14px 38px rgba(0,0,0,.18)}
 .lobbyingClient[role="button"]{cursor:pointer;outline:none;transition:border-color .16s ease,background .16s ease,transform .16s ease,box-shadow .16s ease}
 .lobbyingClient[role="button"]:hover,.lobbyingClient[role="button"]:focus-visible{border-color:rgba(139,226,232,.42);background:rgba(10,20,40,.78);box-shadow:0 18px 44px rgba(0,0,0,.24),0 0 0 2px rgba(139,226,232,.07)}
-.lobbyingClient[role="button"][aria-expanded="true"]{grid-column:1/-1;border-color:rgba(139,226,232,.34);background:rgba(8,17,35,.82)}
 .lobbyingClientHead{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}
 .lobbyingClient h3{margin:0;font-size:18px;letter-spacing:-.02em}
 .lobbyingClientHead p,.lobbyingClientDescription,.lobbyingClientRegistrant{margin:6px 0 0;color:var(--lobby-muted);font-size:12px;line-height:1.45}
@@ -163,21 +162,65 @@ body[data-view="lobbying-influence"]{
 .lobbyingTags span{padding:5px 8px;border-radius:999px;background:rgba(139,226,232,.08);border:1px solid rgba(139,226,232,.14);color:#bfeef2;font-size:10px}
 .lobbyingFilingLink{display:inline-block;margin-top:12px;color:var(--lobby-accent);font-size:11px;font-weight:750;text-decoration:none}
 .lobbyingClientOpenHint{margin-top:14px;color:var(--lobby-accent);font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
-.lobbyingClientDetails{margin-top:16px;padding-top:16px;border-top:1px solid rgba(150,190,255,.14);cursor:default}
-.lobbyingDetailGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-.lobbyingDetailGrid>div{padding:13px 14px;border-radius:14px;background:rgba(5,10,21,.55);border:1px solid rgba(150,190,255,.10)}
-.lobbyingDetailGrid span{display:block;margin-bottom:6px;color:var(--lobby-muted);font-size:9px;font-weight:800;letter-spacing:.09em;text-transform:uppercase}
-.lobbyingDetailGrid strong{font-size:14px;color:#f4fbff}
-.lobbyingDetailGrid p{margin:0;color:#c9d7eb;font-size:12px;line-height:1.55}
-.lobbyingDetailWide{grid-column:1/-1}
-.lobbyingDetailSource{margin:14px 0 0;color:#6f84a6;font-size:10px;line-height:1.45}
+body.lobbyingModalOpen{overflow:hidden}
+.lobbyingClientModal{position:fixed;inset:0;z-index:120;display:grid;place-items:center;padding:28px}
+.lobbyingModalBackdrop{position:absolute;inset:0;background:rgba(1,5,14,.74);backdrop-filter:blur(10px)}
+.lobbyingModalPanel{
+ position:relative;z-index:1;width:min(1060px,100%);max-height:min(860px,calc(100dvh - 56px));overflow:auto;
+ border:1px solid rgba(139,226,232,.28);border-radius:26px;padding:26px;
+ background:linear-gradient(145deg,rgba(10,22,42,.98),rgba(5,10,24,.98));
+ box-shadow:0 34px 100px rgba(0,0,0,.58),0 0 0 1px rgba(255,255,255,.025),0 0 70px rgba(89,178,219,.08)
+}
+.lobbyingModalClose{
+ position:sticky;top:0;float:right;z-index:3;margin:-7px -7px 0 14px;width:38px;height:38px;border-radius:999px;
+ border:1px solid rgba(150,190,255,.18);background:rgba(4,9,20,.82);color:#dcecff;font-size:22px;line-height:1;cursor:pointer
+}
+.lobbyingModalClose:hover,.lobbyingModalClose:focus-visible{border-color:rgba(139,226,232,.6);outline:none}
+.lobbyingModalHeader{padding-right:48px;margin-bottom:22px}
+.lobbyingModalHeader h2{margin:0;font-size:clamp(28px,4vw,48px);line-height:.98;letter-spacing:-.045em}
+.lobbyingModalHeader p{margin:10px 0 0;color:var(--lobby-muted);font-size:12px}
+.lobbyingModalBody{display:grid;gap:18px}
+.lobbyingModalLoading,.lobbyingModalError{padding:28px;border:1px solid rgba(150,190,255,.13);border-radius:18px;background:rgba(3,9,21,.55);color:var(--lobby-muted);font-size:13px}
+.lobbyingFiling{border:1px solid rgba(150,190,255,.15);border-radius:20px;padding:19px;background:rgba(6,13,29,.72)}
+.lobbyingFilingHead{display:flex;align-items:flex-start;justify-content:space-between;gap:24px;padding-bottom:15px;border-bottom:1px solid rgba(150,190,255,.12)}
+.lobbyingFilingHead>div:first-child>span,.lobbyingAmount span,.lobbyingActivityHead span,.lobbyingActivityBlock h5,.lobbyingRelated h4{
+ display:block;color:var(--lobby-accent);font-size:9px;font-weight:850;letter-spacing:.10em;text-transform:uppercase
+}
+.lobbyingFilingHead h3{margin:5px 0 3px;font-size:21px;letter-spacing:-.025em}
+.lobbyingFilingHead p{margin:0;color:var(--lobby-muted);font-size:11px}
+.lobbyingAmount{text-align:right;min-width:180px}
+.lobbyingAmount strong{display:block;margin-top:5px;font-size:20px;color:#f4fbff}
+.lobbyingFilingIdentity{display:flex;flex-wrap:wrap;gap:8px 24px;padding:13px 0;color:#b9cbe1;font-size:11px}
+.lobbyingActivityList{display:grid;gap:12px}
+.lobbyingActivity{padding:16px;border:1px solid rgba(150,190,255,.11);border-radius:16px;background:rgba(3,9,21,.48)}
+.lobbyingActivityHead{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:13px}
+.lobbyingActivityHead strong{font-size:15px}
+.lobbyingActivityHead em{font-style:normal;padding:4px 7px;border-radius:999px;background:rgba(139,226,232,.08);color:#bfeef2;font-size:9px}
+.lobbyingActivityBlock+.lobbyingActivityBlock{margin-top:14px;padding-top:14px;border-top:1px solid rgba(150,190,255,.09)}
+.lobbyingActivityBlock h5{margin:0 0 7px;color:#8fa9c8}
+.lobbyingActivityBlock p,.lobbyingRelated p{margin:0;color:#d2dfef;font-size:12px;line-height:1.6}
+.lobbyingIssueText{white-space:pre-line}
+.lobbyingEntityTags{display:flex;flex-wrap:wrap;gap:6px}
+.lobbyingEntityTags span{padding:6px 8px;border-radius:999px;border:1px solid rgba(139,226,232,.15);background:rgba(139,226,232,.06);color:#c7edf2;font-size:10px}
+.lobbyingLobbyistList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.lobbyingLobbyist{padding:11px 12px;border-radius:12px;border:1px solid rgba(150,190,255,.10);background:rgba(255,255,255,.025)}
+.lobbyingLobbyistName{display:flex;gap:8px;align-items:center}
+.lobbyingLobbyistName strong{font-size:12px}
+.lobbyingLobbyistName span{padding:3px 5px;border-radius:999px;background:rgba(139,226,232,.10);color:var(--lobby-accent);font-size:8px;font-weight:850}
+.lobbyingLobbyist p{margin:6px 0 0;color:#a9bbd2;font-size:10px;line-height:1.45}
+.lobbyingModalMuted{margin:0;color:var(--lobby-muted)!important;font-size:11px!important}
+.lobbyingRelated{margin-top:12px;padding:13px;border-radius:14px;border:1px solid rgba(150,190,255,.10);background:rgba(255,255,255,.02)}
+.lobbyingRelated h4{margin:0 0 7px;color:#8fa9c8}
+.lobbyingOfficialLink{display:inline-block;margin-top:14px;color:var(--lobby-accent);font-size:11px;font-weight:800;text-decoration:none}
 .lobbyingEmpty{grid-column:1/-1;color:var(--lobby-muted);text-align:center;padding:42px 12px}
 [hidden]{display:none!important}
 @media(max-width:760px){
  .lobbyingDataHead{align-items:stretch;flex-direction:column}
  .lobbyingSearch{min-width:0}
  .lobbyingClientList{grid-template-columns:1fr}
- .lobbyingClient[role="button"][aria-expanded="true"]{grid-column:auto}
- .lobbyingDetailGrid{grid-template-columns:1fr}
- .lobbyingDetailWide{grid-column:auto}
+ .lobbyingClientModal{padding:10px}
+ .lobbyingModalPanel{max-height:calc(100dvh - 20px);padding:18px;border-radius:20px}
+ .lobbyingFilingHead{flex-direction:column;gap:12px}
+ .lobbyingAmount{text-align:left;min-width:0}
+ .lobbyingLobbyistList{grid-template-columns:1fr}
 }
