@@ -59,6 +59,11 @@ class LobbyingInfluenceClassifierTests(unittest.TestCase):
         )
 
         self.assertEqual(
+            classify_client({"name":"National Assembly of State Arts Agencies","country":""}),
+            "special-interest-groups",
+        )
+
+        self.assertEqual(
             classify_client(
                 {"name":"GOVERNMENT OF QATAR","country":"US"},
                 {"GOVERNMENTOFQATAR"},
