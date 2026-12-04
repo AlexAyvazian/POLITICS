@@ -46,3 +46,20 @@ test('Lobbying Influence landing page uses the shared outer shell and a responsi
  assert.match(css,/\.lobbyingChoiceGrid\s*\{[^}]*grid-template-columns:\s*repeat\(2,minmax\(0,1fr\)\)/s);
  assert.match(css,/@media\(max-width:760px\)[\s\S]*\.lobbyingChoiceGrid\s*\{[^}]*grid-template-columns:1fr/s);
 });
+
+
+test('Lobbying Influence category tiles use the four uploaded BUTTON images',()=>{
+ const html=read('lobbying-influence.html');
+ const css=read('assets/css/lobbying-influence.css');
+ const expected=[
+  ['lobbyingChoice--foreignGov','BUTTON/e6551bb4-354c-4267-bcc8-3a654f7d911a.png'],
+  ['lobbyingChoice--corporations','BUTTON/5ad3d8f9-d805-4fc2-8cb7-a8614edc9c0f copy.png'],
+  ['lobbyingChoice--stateLocal','BUTTON/2af8b45c-7f6e-4598-a2bd-564566d4892f.png'],
+  ['lobbyingChoice--specialInterest','BUTTON/725370ea-8900-4051-a09b-baf05e5d806b.png']
+ ];
+ for(const [klass,path] of expected){
+  assert.ok(existsSync(new URL('../'+path,import.meta.url)),path+' must exist');
+  assert.ok(html.includes(klass),klass+' must be applied to its tile');
+  assert.ok(css.includes('../../'+path),path+' must be referenced from the lobbying stylesheet');
+ }
+});
