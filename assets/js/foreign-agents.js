@@ -85,7 +85,11 @@ function renderAgents(){
  for(const agent of agents){
   const row=make('article','agentRow');
   const identity=make('div','agentIdentity');
-  identity.append(make('strong','',agent.name||'Name not listed'),make('small','',agent.registrantName||'Registrant not listed'));
+  const registrantLine=make('span','companyLogoNameLine agentRegistrantLine');
+  const registrantLogo=make('img','companyLogoImg companyLogoInline');registrantLogo.alt='';registrantLogo.hidden=true;
+  registrantLine.append(registrantLogo,make('small','',agent.registrantName||'Registrant not listed'));
+  if(window.CompanyLogos)window.CompanyLogos.attach(registrantLogo,agent.registrantName);
+  identity.append(make('strong','',agent.name||'Name not listed'),registrantLine);
   const filing=make('div','agentIdentity');
   filing.append(make('span','',agent.shortFormDate?'Short Form '+agent.shortFormDate:'Short Form date unavailable'),
     make('small','',agent.terminatedAt?'Terminated '+agent.terminatedAt:'Registration #'+esc(agent.registrationNumber)));
