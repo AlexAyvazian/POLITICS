@@ -68,3 +68,11 @@ test('Lobbying Influence category buttons show the uploaded artwork directly wit
  assert.match(css,/\.lobbyingChoiceArt\s*\{[^}]*width:100%[^}]*height:auto/s);
  assert.doesNotMatch(css,/background-image:url\("\.\.\/\.\.\/BUTTON\//);
 });
+
+
+test('Lobbying Influence artwork buttons are slightly smaller and labels are centered underneath',()=>{
+ const css=read('assets/css/lobbying-influence.css');
+ assert.match(css,/\.lobbyingChoiceGrid\s*\{[^}]*width:min\(1040px,100%\)[^}]*margin-inline:auto/s);
+ assert.match(css,/\.lobbyingChoiceLabel\s*\{[^}]*text-align:center/s);
+ assert.match(css,/\.lobbyingChoiceLabel\s*\{[^}]*font-size:clamp\(19px,1\.65vw,25px\)/s,'label size should remain unchanged');
+});
