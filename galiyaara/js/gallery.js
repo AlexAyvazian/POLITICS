@@ -558,27 +558,33 @@ function spiralGalaxyTex(seed, lowPower = false, warm = false) {
 
 function buildDeepSpaceStarfield(lowPower = false) {
   const rand = seededRandom(1742);
-  const count = lowPower ? 760 : 1900;
+  const count = lowPower ? 900 : 2200;
+  const radius = lowPower ? 150 : 190;
   const positions = new Float32Array(count * 3);
   const colors = new Float32Array(count * 3);
-  const sizes = new Float32Array(count);
   const color = new THREE.Color();
 
   for (let i = 0; i < count; i++) {
     const i3 = i * 3;
-    const depth = 2 + rand() * 23;
-    positions[i3] = (rand() - .5) * (13 + depth * .38);
-    positions[i3 + 1] = (rand() - .5) * (8 + depth * .24);
-    positions[i3 + 2] = depth;
 
-    const warm = rand() > .87;
-    if (warm) color.setRGB(.98, .78 + rand() * .16, .60 + rand() * .25);
-    else color.setRGB(.60 + rand() * .35, .72 + rand() * .24, .91 + rand() * .09);
+    // Stars live on a distant curved shell spanning the entire forward
+    // hemisphere. There is no finite x/y rectangle whose edge can enter view.
+    const azimuth = (rand() - .5) * Math.PI;
+    const elevation = Math.asin((rand() - .5) * 1.9);
+    const cosEl = Math.cos(elevation);
+    const r = radius * (.92 + rand() * .16);
+
+    positions[i3] = Math.sin(azimuth) * cosEl * r;
+    positions[i3 + 1] = Math.sin(elevation) * r;
+    positions[i3 + 2] = Math.cos(azimuth) * cosEl * r;
+
+    const warm = rand() > .88;
+    if (warm) color.setRGB(.99, .80 + rand() * .15, .62 + rand() * .22);
+    else color.setRGB(.62 + rand() * .34, .74 + rand() * .23, .91 + rand() * .09);
 
     colors[i3] = color.r;
     colors[i3 + 1] = color.g;
     colors[i3 + 2] = color.b;
-    sizes[i] = rand();
   }
 
   const geometry = new THREE.BufferGeometry();
@@ -586,18 +592,19 @@ function buildDeepSpaceStarfield(lowPower = false) {
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
   const material = new THREE.PointsMaterial({
-    size: lowPower ? .036 : .028,
-    vertexColors: true,
-    transparent: true,
-    opacity: .88,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    fog: false,
-    toneMapped: false,
+    size: lowPower ? 1.35 : 1.15,
+    sizeAttenuation:false,
+    vertexColors:true,
+    transparent:true,
+    opacity:.86,
+    depthWrite:false,
+    blending:THREE.AdditiveBlending,
+    fog:false,
+    toneMapped:false,
   });
 
   const points = new THREE.Points(geometry, material);
-  points.name = 'Deep-space starfield';
+  points.name = 'Deep-space star shell';
   points.frustumCulled = false;
   return points;
 }
@@ -607,14 +614,14 @@ function buildEntranceWindowDeepSpace(lowPower = false, reduced = false) {
   group.name = 'Entrance-window galaxies and nebulae';
   group.add(buildDeepSpaceStarfield(lowPower));
 
-  // Keep the nebulae separated in depth instead of stacking giant translucent
-  // sprites on top of one another. The window should read as a view into space,
-  // not as a single flat wallpaper.
+  // These sprites are deliberately very far away. Camera movement inside the
+  // corridor therefore changes their apparent size only minimally, like actual
+  // distant astronomical objects rather than nearby billboards.
   const nebulaSpecs = [
-    {seed:511, colors:['rgba(67,104,255,ALPHA)','rgba(140,77,255,ALPHA)','rgba(61,207,224,ALPHA)'], x:-4.8, y:2.2, z:5.0, sx:10.4, sy:6.2, opacity:.32, rotation:-.18},
-    {seed:812, colors:['rgba(255,70,155,ALPHA)','rgba(126,70,255,ALPHA)','rgba(255,152,101,ALPHA)'], x:4.9, y:-1.55, z:9.2, sx:9.0, sy:5.2, opacity:.23, rotation:.32},
-    {seed:933, colors:['rgba(68,206,219,ALPHA)','rgba(87,105,255,ALPHA)','rgba(212,94,255,ALPHA)'], x:.9, y:3.25, z:13.6, sx:12.2, sy:6.8, opacity:.16, rotation:.05},
-    {seed:1044, colors:['rgba(255,126,88,ALPHA)','rgba(255,86,191,ALPHA)','rgba(99,126,255,ALPHA)'], x:-1.7, y:-2.45, z:18.0, sx:8.5, sy:4.7, opacity:.11, rotation:-.41},
+    {seed:511, colors:['rgba(67,104,255,ALPHA)','rgba(140,77,255,ALPHA)','rgba(61,207,224,ALPHA)'], x:-42, y:19, z:118, sx:72, sy:43, opacity:.24, rotation:-.18},
+    {seed:812, colors:['rgba(255,70,155,ALPHA)','rgba(126,70,255,ALPHA)','rgba(255,152,101,ALPHA)'], x:48, y:-17, z:136, sx:68, sy:38, opacity:.18, rotation:.32},
+    {seed:933, colors:['rgba(68,206,219,ALPHA)','rgba(87,105,255,ALPHA)','rgba(212,94,255,ALPHA)'], x:7, y:34, z:154, sx:86, sy:48, opacity:.13, rotation:.05},
+    {seed:1044, colors:['rgba(255,126,88,ALPHA)','rgba(255,86,191,ALPHA)','rgba(99,126,255,ALPHA)'], x:-18, y:-30, z:172, sx:61, sy:34, opacity:.09, rotation:-.41},
   ];
 
   const nebulae = nebulaSpecs.map((spec, index) => {
@@ -631,15 +638,13 @@ function buildEntranceWindowDeepSpace(lowPower = false, reduced = false) {
     return {material, baseOpacity:spec.opacity, phase:index * 1.7};
   });
 
-  // Deliberately keep the primary galaxy away from the centreline. Smaller
-  // galaxies sit at different depths so camera movement creates real parallax.
   const galaxySpecs = [
-    {seed:141, x:-2.35, y:.48, z:3.6, sx:5.35, sy:3.1, rotation:-.24, speed:.010, opacity:.94, warm:false},
-    {seed:277, x:3.05, y:2.05, z:7.5, sx:2.55, sy:1.5, rotation:.54, speed:-.014, opacity:.66, warm:true},
-    {seed:389, x:3.45, y:-2.2, z:10.6, sx:2.15, sy:1.24, rotation:-.66, speed:.018, opacity:.55, warm:false},
-    {seed:623, x:-4.15, y:2.7, z:13.4, sx:1.8, sy:1.05, rotation:.12, speed:-.011, opacity:.42, warm:true},
-    {seed:744, x:-3.55, y:-2.35, z:16.8, sx:1.45, sy:.84, rotation:-.34, speed:.015, opacity:.35, warm:false},
-    {seed:855, x:1.15, y:3.15, z:20.2, sx:1.25, sy:.74, rotation:.28, speed:-.009, opacity:.31, warm:true},
+    {seed:141, x:-24, y:5, z:105, sx:33, sy:19, rotation:-.24, speed:.006, opacity:.92, warm:false},
+    {seed:277, x:31, y:21, z:126, sx:16, sy:9.4, rotation:.54, speed:-.008, opacity:.61, warm:true},
+    {seed:389, x:37, y:-23, z:143, sx:14, sy:8.0, rotation:-.66, speed:.009, opacity:.50, warm:false},
+    {seed:623, x:-44, y:28, z:158, sx:12, sy:7.0, rotation:.12, speed:-.006, opacity:.39, warm:true},
+    {seed:744, x:-39, y:-27, z:176, sx:10, sy:5.8, rotation:-.34, speed:.007, opacity:.32, warm:false},
+    {seed:855, x:14, y:36, z:188, sx:8.5, sy:5.0, rotation:.28, speed:-.005, opacity:.28, warm:true},
   ];
 
   const galaxies = galaxySpecs.map((spec, index) => {
@@ -664,7 +669,7 @@ function buildEntranceWindowDeepSpace(lowPower = false, reduced = false) {
         material.rotation = baseRotation + t * speed;
       });
       nebulae.forEach(({material,baseOpacity,phase}, i) => {
-        material.opacity = baseOpacity * (.95 + Math.sin(t * (.14 + i * .021) + phase) * .05);
+        material.opacity = baseOpacity * (.96 + Math.sin(t * (.10 + i * .016) + phase) * .04);
       });
     }
   };
@@ -847,7 +852,7 @@ export function createGallery(canvas, photos, hooks = {}, options = {}) {
   scene.add(solarSystem.group);
 
   const deepSpace = buildEntranceWindowDeepSpace(lowPower, reduced);
-  deepSpace.group.position.set(0, 3.55, FRONT_WINDOW_Z + 16);
+  deepSpace.group.position.set(0, 3.55, FRONT_WINDOW_Z + 2);
   scene.add(deepSpace.group);
 
   // The original Galiyaara corridor carries a continuous wallpaper gallery.
