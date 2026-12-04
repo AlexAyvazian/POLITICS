@@ -7,7 +7,7 @@
  <meta name="description" content="Explore federal lobbying influence by the type of entity seeking to shape U.S. policy.">
  <title>Lobbying Influence · POLITICS</title>
  <link rel="stylesheet" href="assets/css/unified-nav.css?v=20261122c">
- <link rel="stylesheet" href="assets/css/lobbying-influence.css?v=20261204b">
+ <link rel="stylesheet" href="assets/css/lobbying-influence.css?v=20261204c">
 </head>
 <body data-view="lobbying-influence">
  <header class="unifiedTopNav">
@@ -64,6 +64,18 @@
    <div class="lobbyingClientList" id="lobbyingClientList"></div>
   </section>
  </main>
- <script type="module" src="assets/js/lobbying-influence.js?v=20261204c"></script>
+ <div class="lobbyingClientModal" id="lobbyingClientModal" hidden>
+  <div class="lobbyingModalBackdrop" id="lobbyingModalBackdrop"></div>
+  <section class="lobbyingModalPanel" id="lobbyingModalPanel" role="dialog" aria-modal="true" aria-labelledby="lobbyingModalTitle">
+   <button class="lobbyingModalClose" id="lobbyingModalClose" type="button" aria-label="Close lobbying details">×</button>
+   <header class="lobbyingModalHeader">
+    <span class="lobbyingEyebrow">OFFICIAL LDA FILINGS · 2026</span>
+    <h2 id="lobbyingModalTitle"></h2>
+    <p id="lobbyingModalMeta"></p>
+   </header>
+   <div class="lobbyingModalBody" id="lobbyingModalBody"></div>
+  </section>
+ </div>
+ <script type="module" src="assets/js/lobbying-influence.js?v=20261204d"></script>
 </body>
 </html>
