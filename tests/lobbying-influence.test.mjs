@@ -48,18 +48,23 @@ test('Lobbying Influence landing page uses the shared outer shell and a responsi
 });
 
 
-test('Lobbying Influence category tiles use the four uploaded BUTTON images',()=>{
+test('Lobbying Influence category buttons show the uploaded artwork directly without covering it with card copy',()=>{
  const html=read('lobbying-influence.html');
  const css=read('assets/css/lobbying-influence.css');
  const expected=[
-  ['lobbyingChoice--foreignGov','BUTTON/e6551bb4-354c-4267-bcc8-3a654f7d911a.png'],
-  ['lobbyingChoice--corporations','BUTTON/5ad3d8f9-d805-4fc2-8cb7-a8614edc9c0f copy.png'],
-  ['lobbyingChoice--stateLocal','BUTTON/2af8b45c-7f6e-4598-a2bd-564566d4892f.png'],
-  ['lobbyingChoice--specialInterest','BUTTON/725370ea-8900-4051-a09b-baf05e5d806b.png']
+  ['foreign-governments','BUTTON/e6551bb4-354c-4267-bcc8-3a654f7d911a.png'],
+  ['corporations','BUTTON/5ad3d8f9-d805-4fc2-8cb7-a8614edc9c0f copy.png'],
+  ['state-local-governments','BUTTON/2af8b45c-7f6e-4598-a2bd-564566d4892f.png'],
+  ['special-interest-groups','BUTTON/725370ea-8900-4051-a09b-baf05e5d806b.png']
  ];
- for(const [klass,path] of expected){
+ for(const [slug,path] of expected){
   assert.ok(existsSync(new URL('../'+path,import.meta.url)),path+' must exist');
-  assert.ok(html.includes(klass),klass+' must be applied to its tile');
-  assert.ok(css.includes('../../'+path),path+' must be referenced from the lobbying stylesheet');
+  assert.ok(html.includes('data-lobbying-category="'+slug+'"'),slug+' tile must exist');
+  assert.ok(html.includes('src="'+path+'"'),path+' must render as an img');
  }
+ assert.equal((html.match(/class="lobbyingChoiceArt"/g)||[]).length,4);
+ assert.doesNotMatch(html,/lobbyingChoiceArrow|lobbyingChoiceIndex/);
+ assert.doesNotMatch(html,/Companies lobbying directly|Foreign government lobbying and representation|States, cities, counties|Trade associations, advocacy organizations/);
+ assert.match(css,/\.lobbyingChoiceArt\s*\{[^}]*width:100%[^}]*height:auto/s);
+ assert.doesNotMatch(css,/background-image:url\("\.\.\/\.\.\/BUTTON\//);
 });
