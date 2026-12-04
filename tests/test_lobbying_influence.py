@@ -1,6 +1,7 @@
 import unittest
+from unittest.mock import patch
 
-from scripts.update_lobbying_influence import classify_client
+from scripts.update_lobbying_influence import classify_client, iter_filings
 
 
 class LobbyingInfluenceClassifierTests(unittest.TestCase):
@@ -44,6 +45,18 @@ class LobbyingInfluenceClassifierTests(unittest.TestCase):
             classify_client({"name":"NATIONAL ASSOCIATION OF SOCIAL WORKERS","country":"US"}),
             "special-interest-groups",
         )
+
+
+    def test_iter_filings_pages_through_authenticated_politics_gateway(self):
+        first={"data":{"results":[{"id":1},{"id":2}],"next":"https://lda.gov/api/v1/filings/?page=2"}}
+        second={"data":{"results":[{"id":3}],"next":None}}
+        with patch("scripts.update_lobbying_influence._request_json",side_effect=[first,second]) as request_json, \
+             patch("scripts.update_lobbying_influence.time.sleep"):
+            rows=list(iter_filings(2026))
+        self.assertEqual([row["id"] for row in rows],[1,2,3])
+        self.assertIn("crimson-mud-d254.alxayvazian.workers.dev/api/lda",request_json.call_args_list[0].args[0])
+        self.assertIn("mode=all",request_json.call_args_list[0].args[0])
+        self.assertIn("page=2",request_json.call_args_list[1].args[0])
 
 
 if __name__ == "__main__":
