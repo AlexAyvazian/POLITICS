@@ -61,14 +61,18 @@ function render(){
   const place=[row.state,row.country].filter(Boolean).join(' · ');
   const issues=(row.issues||[]).slice(0,5);
   const registrants=(row.registrants||[]).slice(0,3);
+  const companyLogo=activeCategory==='corporations'?'<img class="companyLogoImg companyLogoInline lobbyingCompanyLogo" data-company-logo="'+esc(row.name)+'" alt="" hidden>':'';
   return `<article class="lobbyingClient" role="button" tabindex="0" aria-haspopup="dialog" data-client-index="${index}">
-    <div class="lobbyingClientHead"><div><h3>${esc(row.name)}</h3>${place?`<p>${esc(place)}</p>`:''}</div><strong>${Number(row.filingCount||0).toLocaleString()} records</strong></div>
+    <div class="lobbyingClientHead"><div class="companyLogoNameLine">${companyLogo}<div><h3>${esc(row.name)}</h3>${place?`<p>${esc(place)}</p>`:''}</div></div><strong>${Number(row.filingCount||0).toLocaleString()} records</strong></div>
     ${row.description?`<p class="lobbyingClientDescription">${esc(row.description)}</p>`:''}
     ${issues.length?`<div class="lobbyingTags">${issues.map(x=>`<span>${esc(x)}</span>`).join('')}</div>`:''}
     ${registrants.length?`<p class="lobbyingClientRegistrant">Registrant${registrants.length>1?'s':''}: ${registrants.map(esc).join(' · ')}</p>`:''}
     <div class="lobbyingClientOpenHint">Open filing details <span aria-hidden="true">↗</span></div>
    </article>`;
  }).join('');
+ if(activeCategory==='corporations'&&window.CompanyLogos){
+  list.querySelectorAll('img[data-company-logo]').forEach(img=>window.CompanyLogos.attach(img,img.dataset.companyLogo));
+ }
 }
 
 function renderLobbyists(lobbyists){
