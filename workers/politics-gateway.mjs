@@ -251,12 +251,16 @@ function target(id,p,env){
  }
  case 'lda':{
   const mode=p.get('mode')||'issue';
-  if(!['issue','client','registrant'].includes(mode))throw Error('Invalid LDA search mode');
-  if(!q)throw Error('LDA search query required');
+  if(!['issue','client','registrant','all'].includes(mode))throw Error('Invalid LDA search mode');
+  if(mode!=='all'&&!q)throw Error('LDA search query required');
   const year=Number(p.get('year')||2026);
   if(!Number.isInteger(year)||year<1999||year>2026)throw Error('Invalid LDA filing year');
+  const page=Number(p.get('page')||1);
+  if(!Number.isInteger(page)||page<1||page>5000)throw Error('Invalid LDA page');
   const field={issue:'filing_specific_lobbying_issues',client:'client_name',registrant:'registrant_name'}[mode];
-  u=qs('https://lda.gov/api/v1/filings/',{page_size:n,filing_year:year,[field]:q,ordering:'-dt_posted'});
+  const params={page_size:n,page,filing_year:year,ordering:'dt_posted'};
+  if(field)params[field]=q;
+  u=qs('https://lda.gov/api/v1/filings/',params);
   options.headers.Authorization='Token '+k;break;
  }
  case 'maptiler':if(!q)throw Error('Location q required');u=qs('https://api.maptiler.com/geocoding/'+encodeURIComponent(q)+'.json',{key:k,limit:Math.min(n,5)});break;
