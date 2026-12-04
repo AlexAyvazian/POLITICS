@@ -4,7 +4,7 @@
  * Galiyaara renderer, imported from the user-supplied source archive.
  * Only the content adapter and POLITICS issue-sheet overlays live here.
  */
-import {createGallery} from '../../galiyaara/js/gallery.js?v=20261204deepSpaceWindowFix2';
+import {createGallery} from '../../galiyaara/js/gallery.js?v=20261204deepSpaceWindowFix3';
 import {WALLPAPER_IMAGES} from './issue-stances-wallpapers.js?v=20261130wallpapers';
 import {arrangeCorridor} from './issue-stances-layout.js?v=20261130officeorder';
 import {normalizeDirectory,normalizeIssueSheet,filterCandidates,safeImageUrl,attachIssueProfiles,canonicalIssueOffice} from './issue-stances-model.js?v=20261130stancesfix';
