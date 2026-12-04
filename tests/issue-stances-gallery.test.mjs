@@ -80,6 +80,11 @@ test('galaxy terminal window hides sprite edges and space cannot leak around the
  const nebula=corridor.slice(corridor.indexOf('function nebulaCloudTex'),corridor.indexOf('function spiralGalaxyTex'));
  assert.doesNotMatch(nebula,/const dust =|fillRect\(rand\(\) \* w, rand\(\) \* h/,'nebula sprites must not contain full-canvas star dust that reveals their rectangular bounds');
  assert.match(corridor,/function buildDeepSpaceStarfield/,'deep-space stars should be geometry, not a rectangular sprite texture');
+ assert.match(corridor,/const radius = lowPower \? 150 : 190/,'deep-space stars should live on a distant spherical shell rather than a finite rectangular slab');
+ assert.match(corridor,/const azimuth = \(rand\(\) - \.5\) \* Math\.PI/,'starfield should be distributed angularly across the forward hemisphere');
+ assert.match(corridor,/sizeAttenuation:false/,'distant stars should keep a stable apparent size as the camera moves');
+ assert.doesNotMatch(corridor,/positions\[i3\] = \(rand\(\) - \.5\) \* \(13 \+ depth \* \.38\)/,'rectangular star slab must not return');
+ assert.match(corridor,/deepSpace\.group\.position\.set\(0, 3\.55, FRONT_WINDOW_Z \+ 2\)/,'deep-space anchor should sit just beyond the glass while its contents remain optically distant');
  assert.match(corridor,/const terminalMaskWidth = 42/,'terminal wall must mask space outside the actual window opening');
  assert.match(corridor,/const frameThickness = fullWall \? 0\.04 : 0\.06/,'full-wall entrance frame should be especially thin and perimeter-only');
  assert.doesNotMatch(corridor,/\[-windowWidth \/ 2, 0, windowWidth \/ 2\]/,'center vertical mullion must not split the deep-space view');
