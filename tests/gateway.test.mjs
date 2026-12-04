@@ -269,6 +269,36 @@ test('company logo broker prefers free Brandfetch search and accepts legal-suffi
  assert.equal(calls,1);
 });
 
+test('company logo broker uses documented Context brand retrieval response before API Ninjas',async()=>{
+ const kv=memoryKv();const calls=[];
+ const fetcher=async(url,options={})=>{
+  const u=new URL(url);calls.push({url:u,options});
+  if(u.hostname==='api.brandfetch.io')return new Response('[]',{status:200,headers:{'Content-Type':'application/json'}});
+  if(u.hostname==='api.logo.dev')return new Response(JSON.stringify({data:[]}),{status:200,headers:{'Content-Type':'application/json'}});
+  if(u.hostname==='api.context.dev')return new Response(JSON.stringify({
+   status:'ok',brand:{domain:'microsoft.com',title:'Microsoft',logos:[
+    {url:'https://media.brand.dev/microsoft-icon.png',type:'icon',resolution:{width:128,height:128}}
+   ]}
+  }),{status:200,headers:{'Content-Type':'application/json'}});
+  if(u.hostname==='api.api-ninjas.com')throw Error('API Ninjas should not be reached after Context resolves the logo');
+  throw Error('unexpected upstream '+u.hostname);
+ };
+ const res=await handle(req('/api/company-logo?name=Microsoft'),{
+  COMPANY_LOGO_CACHE:kv,BRANDFETCH_CLIENT_ID:'public-client',
+  LOGO_DEV_API_KEY:'logo-secret',CONTEXT_DEV_API_KEY:'context-secret',NINJA_API_KEY:'ninja-secret'
+ },{},fetcher);
+ assert.equal(res.status,200);
+ const body=await res.json();
+ assert.equal(body.found,true);
+ assert.equal(body.provider,'context.dev');
+ assert.equal(body.domain,'microsoft.com');
+ assert.equal(body.logoUrl,'https://media.brand.dev/microsoft-icon.png');
+ assert.equal(calls.length,3);
+ assert.equal(calls[2].options.method,'POST');
+ assert.equal(calls[2].url.pathname,'/v1/brand/retrieve');
+ assert.deepEqual(JSON.parse(calls[2].options.body).type,'by_name');
+});
+
 test('company logo broker negative-caches a confirmed miss so unknown companies do not repeatedly consume credits',async()=>{
  const kv=memoryKv();let calls=0;
  const fetcher=async(url)=>{
