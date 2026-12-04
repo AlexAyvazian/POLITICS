@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
+import {matchesClientSearch} from '../assets/js/lobbying-search.js';
 
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const pages=[
@@ -89,4 +90,20 @@ test('Lobbying Influence category clicks are wired to the generated 2026 LDA cli
  for(const category of ['foreign-governments','corporations','state-local-governments','special-interest-groups']){
   assert.ok(js.includes("'"+category+"'"),category+' must map to a data view');
  }
+});
+
+
+test('Lobbying Influence search resolves AIPAC to the official LDA client name',()=>{
+ const aipac={
+  name:'AMERICAN ISRAEL PUBLIC AFFAIRS COMMITTEE',
+  description:'',
+  state:'',
+  country:'',
+  issues:[],
+  registrants:['American Israel Public Affairs Committee']
+ };
+ assert.equal(matchesClientSearch(aipac,'AIPAC'),true);
+ assert.equal(matchesClientSearch(aipac,'American Israel Public Affairs'),true);
+ const other={...aipac,name:'American Jewish Committee',registrants:[]};
+ assert.equal(matchesClientSearch(other,'AIPAC'),false);
 });
