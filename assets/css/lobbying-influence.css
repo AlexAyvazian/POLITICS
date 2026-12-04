@@ -70,6 +70,8 @@ body[data-view="lobbying-influence"]{
  line-height:1.6;
 }
 .lobbyingChoiceGrid{
+ width:min(1040px,100%);
+ margin-inline:auto;
  display:grid;
  grid-template-columns:repeat(2,minmax(0,1fr));
  gap:18px;
@@ -122,6 +124,7 @@ body[data-view="lobbying-influence"]{
  font-weight:720;
  letter-spacing:-.025em;
  line-height:1.08;
+ text-align:center;
 }
 @media(max-width:760px){
  .lobbyingLanding{
