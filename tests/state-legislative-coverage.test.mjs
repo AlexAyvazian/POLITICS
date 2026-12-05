@@ -12,7 +12,8 @@ for(const path of [
  'assets/data/elections/state-legislative-history-a-g.js',
  'assets/data/elections/state-legislative-history-h-m.js',
  'assets/data/elections/state-legislative-history-n-r.js',
- 'assets/data/elections/state-legislative-history-s-w.js'
+ 'assets/data/elections/state-legislative-history-s-w.js',
+ 'assets/data/elections/state-legislative-decided-without-general.js'
 ])vm.runInNewContext(read(path),ctx);
 vm.runInNewContext(read('assets/js/state-legislative-results.js'),{
  window:ctx.window,globalThis:ctx.window,
