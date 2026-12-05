@@ -197,7 +197,8 @@ function render(){
   }
   if(layer==='senate'&&scope==='state'){
    const year=String(s.electionDate||'').slice(0,4)||'Most recent';
-   chunks.push(heading(year+' U.S. Senate Election result'));
+   const seat=s.senateClass?' · Class '+s.senateClass+(s.electionResult?.senateSpecial?' special election':''):'';
+   chunks.push(heading(year+' U.S. Senate election'+seat));
    chunks.push(...electionSummary(s));
   }
   if(layer==='senate'||scope==='state'){
