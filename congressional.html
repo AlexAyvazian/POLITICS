@@ -6,7 +6,7 @@
  <meta name="theme-color" content="#07101e">
  <title>Congressional Atlas · POLITICS</title>
  <link rel="stylesheet" href="assets/css/atlas.css">
- <link rel="stylesheet" href="assets/css/congressional-map.css?v=20261204shore1">
+ <link rel="stylesheet" href="assets/css/congressional-map.css?v=20261204instructions1">
  <link rel="stylesheet" href="assets/css/healthcare-atmosphere.css">
  <link rel="stylesheet" href="assets/css/congressional-chrome.css">
  <link rel="stylesheet" href="assets/css/unified-nav.css?v=20261122c">
@@ -50,6 +50,7 @@
     </div>
    </div>
    <div id="atlasViewport" class="atlasViewport">
+    <div id="atlasInstruction" class="atlasInstruction" hidden role="status" aria-live="polite"></div>
     <svg id="districtMap" role="group" aria-label="Interactive U.S. legislative district map"></svg>
     <div id="congressLoading" class="atlasMessage" hidden role="status" aria-live="polite"></div>
     <section id="districtSelection" class="atlasSelection" hidden aria-live="polite" aria-label="Selected geography">
@@ -64,7 +65,6 @@
      <span class="atlasLegendPair"><i class="atlasPartySwatch rep" aria-hidden="true"></i> Republican</span>
      <span class="atlasLegendPair"><i class="atlasPartySwatch vacant" aria-hidden="true"></i> Vacant</span>
     </div>
-    <div id="atlasHint" class="atlasHint">Select a district or choose a state · Scroll to zoom · Drag to move</div>
    </div>
    <footer class="atlasFoot"><span id="districtVintage">Incoming 120th Congress · 2026 election geography</span><a href="https://tigerweb.geo.census.gov/arcgis/rest/services/Generalized_ACS2025/Legislative/MapServer" target="_blank" rel="noopener noreferrer">Boundary source: U.S. Census Bureau</a></footer>
   </section>
@@ -84,7 +84,7 @@
  <script src="assets/data/elections/ak-statewide.js"></script>
  <script src="assets/data/elections/us-president-2024.js"></script>
  <script src="assets/data/elections/us-2026.js"></script>
- <script src="assets/js/congressional-map.js?v=20261204shore1"></script>
+ <script src="assets/js/congressional-map.js?v=20261204instructions1"></script>
  <script src="assets/js/congressional-political.js"></script>
  <script src="assets/js/atlas-atmosphere.js"></script>
 </body>
