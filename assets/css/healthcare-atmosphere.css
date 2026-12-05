@@ -131,8 +131,7 @@ body[data-view="map"] #view-map .selectedCard{
 body[data-view="congress"] .atlasSelection{border-radius:22px}
 body[data-view="congress"] .atlasMapTop span,
 body[data-view="congress"] .atlasMessage,
-body[data-view="congress"] .atlasTooltip,
-body[data-view="congress"] .atlasHint{
+body[data-view="congress"] .atlasTooltip{
  background:rgba(4,8,20,.74);
  border-color:rgba(180,222,255,.20);
 }
