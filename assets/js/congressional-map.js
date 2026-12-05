@@ -186,8 +186,18 @@ function updateLegend(){
    '<span class="atlasLegendPair"><i class="atlasPartySwatch vacant" aria-hidden="true"></i> Vacant</span>';
  }
 }
+function updateAtlasInstruction(){
+ const instruction=$('atlasInstruction'),viewport=$('atlasViewport');
+ let text='';
+ if(!state&&layer==='stateSenate')text='Choose a state to view its state senate districts.';
+ else if(!state&&layer==='stateHouse')text='Choose a state to view its state house / assembly districts.';
+ instruction.textContent=text;
+ instruction.hidden=!text;
+ viewport.classList.toggle('hasInstruction',Boolean(text));
+}
 function ui(){
  updateLegend();
+ updateAtlasInstruction();
  $('congressState').value=state||'';
  $('congressBack').hidden=!state;
  $('districtMapLabel').textContent=stateName()+' · '+layers[layer].title;
@@ -196,9 +206,6 @@ function ui(){
  else if(!state&&layer==='governor')$('districtVintage').textContent='2026 governor election results';
  else if(!state&&layer==='president')$('districtVintage').textContent='2024 presidential statewide winner';
  else $('districtVintage').textContent=layers[layer].vintage;
- $('atlasHint').textContent=state?
-  (layers[layer].type==='countyElection'?(state==='AK'?'Select a House district · Scroll to zoom · Drag to move':'Select a county · Scroll to zoom · Drag to move'):'Select a district · Scroll to zoom · Drag to move'):
-  (layers[layer].type==='countyElection'?'Select a state to drill into election results · Scroll to zoom · Drag to move':'Select a state · Scroll to zoom · Drag to move');
  document.querySelectorAll('[data-atlas-layer]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.atlasLayer===layer)));
 }
 function syncDistrictLabels(k){
@@ -226,7 +233,8 @@ function paintPartyColors(){
  root.selectAll('.atlasFeature:not(.atlasCounty):not(.atlasElectionDistrict)').attr('data-party',partyForFeature);
 }
 function canvas(){
- const el=$('atlasViewport'),w=Math.max(250,el.clientWidth),h=Math.max(240,el.clientHeight);
+ const el=$('atlasViewport'),reserved=el.classList.contains('hasInstruction')?48:0;
+ const w=Math.max(250,el.clientWidth),h=Math.max(240,el.clientHeight-reserved);
  svg.attr('viewBox','0 0 '+w+' '+h).selectAll('*').remove();root=svg.append('g');
  zoom=d3.zoom().scaleExtent([1,12]).on('zoom',e=>{root.attr('transform',e.transform);syncDistrictLabels(e.transform.k);});
  svg.call(zoom).on('dblclick.zoom',null);
@@ -309,14 +317,12 @@ function countyElectionMap(){
   const statusLabel=race.status==='final'||race.status==='certified'?'Certified':race.status==='called'?'Called':race.status==='counting'||race.status==='unofficial'?'Current count':'Pending';
   $('districtMapLabel').textContent=stateName()+' · '+race.title+' · County results';
   $('districtVintage').textContent=date+' · '+statusLabel+' county results';
-  $('atlasHint').textContent='Select a county to see who won · Scroll to zoom · Drag to move';
   if(race.status==='pending'||!Object.keys(race.units||race.counties||{}).length)
    status('County election results have not been published to this map yet.');
   else status('');
  }else{
   $('districtMapLabel').textContent=stateName()+' · '+layers[layer].title+' · County results unavailable';
   $('districtVintage').textContent='County boundaries shown · Election results unavailable for this state';
-  $('atlasHint').textContent='County outlines shown · results are not loaded for this state';
   status('County election results are not yet available for '+stateName()+'.');
  }
  display(meta(null,stateRecord.fips));
@@ -381,7 +387,6 @@ async function alaskaStatewideElectionMap(turn){
    const statusLabel=race.status==='certified'?'Certified':race.status==='unofficial'?'Current unofficial':'Current';
    $('districtMapLabel').textContent='Alaska · '+race.title+' · House district results';
    $('districtVintage').textContent=race.electionDate+' · '+statusLabel+' House district results';
-   $('atlasHint').textContent='Select a House district to see who won · Scroll to zoom · Drag to move';
    status('');
   }else{
    $('districtMapLabel').textContent='Alaska · '+layers[layer].title+' · House district results unavailable';
@@ -443,7 +448,6 @@ function polygons(data,national){
  }
  if(!national&&features.length===1){
   $('districtMapLabel').textContent=stateName()+(state==='DC'?' · 1 at-large delegate district':' · 1 at-large U.S. House district');
-  $('atlasHint').textContent=state==='DC'?'No internal district boundaries — D.C. elects one delegate.':'No internal district boundaries — one representative district covers the entire state.';
   selectFeature(features[0]);return;
  }
  if(!national&&(pendingCode||pendingGeoid)){
@@ -477,7 +481,7 @@ async function refresh(){
   nationalStates();status('');hash();return;
  }
  if(state)stateOutline();else nationalStates();
- if(!state&&layer!=='house'){status('Choose a state to view its '+layers[layer].title.toLowerCase()+'.');hash();return;}
+ if(!state&&layer!=='house'){status('');hash();return;}
  const key=layer+'|'+(state||'US');
  if(cache.has(key)){status('');polygons(cache.get(key),!state);hash();return;}
  status(state?'Loading official '+layers[layer].title+'…':'Loading national congressional district boundaries…');
