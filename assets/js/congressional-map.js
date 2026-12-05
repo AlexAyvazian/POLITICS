@@ -30,15 +30,9 @@ function houseElectionResult(stateCode,districtCode){
  if(!stateCode||districtCode===null||districtCode===undefined)return null;
  return window.US_ELECTION_2026?.house?.[houseRaceId(stateCode,districtCode)]||null;
 }
-function stateLegDistrictAliases(feature,which,districtCode){
- const props=feature?.properties||{},id=String(props.GEOID||''),base=String(props.BASENAME||'').trim();
- const suffix=id.length>2?id.slice(2):'';
- const semantic=base.toUpperCase().replace(/\s+/g,'_').replace(/_0+(\d+)$/,'_$1');
- return [districtCode,suffix,base,semantic].filter(Boolean);
-}
 function stateLegElectionResult(which,stateCode,districtCode,feature=null){
  if(!stateCode||districtCode===null||districtCode===undefined||!stateLegResults)return null;
- const aliases=stateLegDistrictAliases(feature,which,districtCode);
+ const aliases=feature?model.districtAliases(feature.properties,which):[districtCode];
  return stateLegResults.resolveAliases(stateLegElectionData.get(stateCode),which,aliases)||null;
 }
 const meta=(feature,fips)=>{
