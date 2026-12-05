@@ -345,7 +345,9 @@ function countyElectionMap(){
  if(race){
   const date=race.electionDate||'date unavailable';
   const statusLabel=race.status==='final'||race.status==='certified'?'Certified':race.status==='called'?'Called':race.status==='counting'||race.status==='unofficial'?'Current count':'Pending';
-  const unitCount=Object.keys(race.units||race.counties||{}).filter(fips=>String(fips).startsWith(stateRecord.fips)).length;
+  const unitCount=Object.entries(race.units||race.counties||{}).filter(([fips,unit])=>
+   String(fips).startsWith(stateRecord.fips)&&!/^house district$/i.test(String(unit?.kind||''))
+  ).length;
   if(state==='AK'&&!unitCount){
    $('districtMapLabel').textContent='Alaska · '+race.title+' · Borough/census-area results unavailable';
    $('districtVintage').textContent=date+' · '+statusLabel+' statewide result';
