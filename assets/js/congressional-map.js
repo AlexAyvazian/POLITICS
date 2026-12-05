@@ -30,16 +30,23 @@ function houseElectionResult(stateCode,districtCode){
  if(!stateCode||districtCode===null||districtCode===undefined)return null;
  return window.US_ELECTION_2026?.house?.[houseRaceId(stateCode,districtCode)]||null;
 }
-function stateLegElectionResult(which,stateCode,districtCode){
+function stateLegDistrictAliases(feature,which,districtCode){
+ const props=feature?.properties||{},id=String(props.GEOID||''),base=String(props.BASENAME||'').trim();
+ const suffix=id.length>2?id.slice(2):'';
+ const semantic=base.toUpperCase().replace(/\s+/g,'_').replace(/_0+(\d+)$/,'_$1');
+ return [districtCode,suffix,base,semantic].filter(Boolean);
+}
+function stateLegElectionResult(which,stateCode,districtCode,feature=null){
  if(!stateCode||districtCode===null||districtCode===undefined||!stateLegResults)return null;
- return stateLegResults.resolve(stateLegElectionData.get(stateCode),which,districtCode)||null;
+ const aliases=stateLegDistrictAliases(feature,which,districtCode);
+ return stateLegResults.resolveAliases(stateLegElectionData.get(stateCode),which,aliases)||null;
 }
 const meta=(feature,fips)=>{
  const p=feature?.properties||{},code=feature?currentCode(feature):null;
  const id=fips||p.STATE||byCode[state]?.fips||null;
  const stateCode=byFips[id]?.abbr||null;
  const districtResult=layer==='house'&&code!==null?houseElectionResult(stateCode,code):null;
- const legislativeResult=['stateSenate','stateHouse'].includes(layer)&&code!==null?stateLegElectionResult(layer,stateCode,code):null;
+ const legislativeResult=['stateSenate','stateHouse'].includes(layer)&&code!==null?stateLegElectionResult(layer,stateCode,code,feature):null;
  const statewideResult=code===null&&['senate','governor','president'].includes(layer)?electionFor(layer,stateCode):null;
  const electionResult=districtResult||legislativeResult||statewideResult||null;
  return {scope:code===null?'state':'district',layer,state:stateCode,stateFips:id,
@@ -242,7 +249,7 @@ function partyForFeature(feature){
   return houseElectionResult(code,currentCode(feature))?.mapParty||'unknown';
  }
  if(['stateSenate','stateHouse'].includes(layer)&&!isState){
-  const result=stateLegElectionResult(layer,code,currentCode(feature));
+  const result=stateLegElectionResult(layer,code,currentCode(feature),feature);
   return ['democratic','republican','other','split','pending'].includes(result?.mapParty)?result.mapParty:'unknown';
  }
  if(layers[layer].type==='countyElection'&&isState)return nationalStateParty(layer,code);
@@ -272,7 +279,7 @@ function name(f,isState){
   return base+(result?.winner?' · '+result.winner+' won':result?.leader?' · uncalled · '+result.leader+' leads':' · result unavailable');
  }
  if(['stateSenate','stateHouse'].includes(layer)){
-  const result=stateLegElectionResult(layer,s?.abbr,currentCode(f));
+  const result=stateLegElectionResult(layer,s?.abbr,currentCode(f),f);
   const year=String(result?.electionDate||'').slice(0,4);
   return base+(result?.winner?' · '+(year?year+' ':'')+result.winner+' won':result?.leader?' · '+(year?year+' ':'')+result.leader+' leads':' · election result unavailable');
  }
@@ -427,7 +434,7 @@ function polygons(data,national){
   pendingCode=null;pendingGeoid=null;if(match){selectFeature(match);return;}
  }
  if(!national&&state&&['stateSenate','stateHouse'].includes(layer)){
-  const years=[...new Set(features.map(f=>stateLegElectionResult(layer,state,currentCode(f))?.year).filter(Boolean))].sort((a,b)=>b-a);
+  const years=[...new Set(features.map(f=>stateLegElectionResult(layer,state,currentCode(f),f)?.year).filter(Boolean))].sort((a,b)=>b-a);
   if(years.length)$('districtVintage').textContent='Most recent district election results · '+years.join(' / ')+' · specials override regular cycles';
  }
  if(!national&&state){
