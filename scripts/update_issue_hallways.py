@@ -130,7 +130,8 @@ def officials(today):
     codes = {name: code for code, name in STATES.items()}
     codes.update({"Puerto Rico": "PR", "Guam": "GU", "American Samoa": "AS",
                   "Northern Mariana Islands": "MP", "Virgin Islands": "VI"})
-    for number in CONGRESSES:
+    directory_congresses=[119] if today < date(2027, 1, 3) else [119, 120]
+    for number in directory_congresses:
         for bio, record in congress_directory(number).items():
             if bio not in by_id:
                 term = record["terms"]["item"][-1]
