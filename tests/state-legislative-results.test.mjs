@@ -125,6 +125,26 @@ test('district resolver accepts Census/result aliases without inventing a fuzzy 
  assert.equal(api.resolveAliases(stateData,'stateHouse',['not-a-real-district']),null);
 });
 
+test('district resolver chooses the newest completed event across regular, historical and special elections',()=>{
+ const api=load();
+ const stateData={
+  current:{stateSenate:{
+   '1':{year:2026,electionDate:'2026-11-03',mapParty:'republican'},
+   '2':{year:2026,electionDate:'2026-11-03',mapParty:'republican'}
+  },stateHouse:{}},
+  history:{stateSenate:{
+   '1':[{year:2024,electionDate:'2024-11-05',mapParty:'democratic'}],
+   '2':[{year:2024,electionDate:'2024-11-05',mapParty:'democratic'}]
+  },stateHouse:{}},
+  specials:{stateSenate:{
+   '1':[{year:2026,electionDate:'2026-03-03',special:true,mapParty:'democratic'}],
+   '2':[{year:2026,electionDate:'2026-12-01',special:true,mapParty:'democratic'}]
+  },stateHouse:{}}
+ };
+ assert.equal(api.resolveLoaded(stateData,'stateSenate','1').electionDate,'2026-11-03');
+ assert.equal(api.resolveLoaded(stateData,'stateSenate','2').electionDate,'2026-12-01');
+});
+
 test('district resolver prefers a 2026 result, otherwise latest historical actual election',()=>{
  const api=load();
  const stateData={
