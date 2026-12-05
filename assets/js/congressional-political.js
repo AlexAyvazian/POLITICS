@@ -206,7 +206,10 @@ function render(){
    }
   }
   if((layer==='stateHouse'||layer==='stateSenate')&&scope==='district'){
-   chunks.push(heading(layer==='stateSenate'?'State senator':'State representative'));
+   const electionYear=String(s.electionDate||'').slice(0,4)||'Most recent';
+   chunks.push(heading(electionYear+' '+(layer==='stateSenate'?'State Senate':'State House')+' Election result'));
+   chunks.push(...electionSummary(s));
+   chunks.push(heading(layer==='stateSenate'?'Current state senator':'Current state representative'));
    if(s.state==='NE'&&layer==='stateSenate')chunks.push(note('Nebraska legislators serve in a nonpartisan unicameral legislature.'));
    const data=stateData.get(state);
    if(!data)chunks.push(note(statePending.has(state)?'Loading cached state legislative records…':'Individual state legislator records are not yet available for this state.'));
