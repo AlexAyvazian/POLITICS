@@ -101,7 +101,7 @@ function openStates(state){
 }
 function electionSummary(selection){
  const result=selection?.electionResult;
- if(!result)return [note('2026 election result is not available in the loaded election dataset for this race.')];
+ if(!result)return [note('Election result is not available in the loaded election dataset for this race.')];
  const out=[];
  const unitParty=result.mapParty||result.party;
  const partyCode=unitParty==='democratic'?'D':unitParty==='republican'?'R':unitParty==='split'?'S':unitParty;
@@ -126,8 +126,8 @@ function render(){
  const verifiedVacancyNote=()=>note('<strong>Vacant — no current officeholder.</strong> '+esc(vacancy.detail)+' Verified vacancy · '+esc(vacancies.asOf)+' · '+link(vacancy.sourceUrl,vacancy.sourceName)+'.');
  const ns=NCSL?.states?.[state],gv=governors?.states?.[state];
  const chunks=[];
- if(scope==='county'||scope==='electionDistrict'){
-  const unit=scope==='electionDistrict'?'House district':'County';
+ if(scope==='county'){
+  const unit='County';
   chunks.push(heading(unit+' result'));
   const result=s.electionResult;
   if(result){
@@ -147,6 +147,11 @@ function render(){
  }
  // Countrywide presidential incumbents are independently verified on USAGov.
  if(layer==='president'){
+  if(scope==='state'){
+   const year=String(s.electionDate||'').slice(0,4)||'Most recent';
+   chunks.push(heading(year+' Presidential election'));
+   chunks.push(...electionSummary(s));
+  }
   chunks.push(heading('Federal executive branch'));
   chunks.push(person({name:'Donald J. Trump',party:'Republican'}));
   chunks.push(row('Vice President','JD Vance · Republican'));
@@ -186,7 +191,8 @@ function render(){
    }else chunks.push(note('Choose a U.S. House district to see its current representative.'));
   }
   if((layer==='senate'||layer==='governor')&&scope==='state'){
-   chunks.push(heading(layer==='senate'?'2026 U.S. Senate election':'2026 Governor election'));
+   const year=String(s.electionDate||'').slice(0,4)||'Most recent';
+   chunks.push(heading(year+' '+(layer==='senate'?'U.S. Senate':'Governor')+' Election result'));
    chunks.push(...electionSummary(s));
   }
   if(layer==='senate'||scope==='state'){
