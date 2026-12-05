@@ -310,7 +310,7 @@ test('national House map clips congressional water geometry to the U.S. land out
  assert.match(js,/objects\.nation/,'national land outline must come from the bundled us-atlas topology');
  assert.match(js,/scale\(1300\)\.translate\(\[487\.5,305\]\)/,'district geometry must use the same projection as counties-albers-10m');
  assert.match(js,/atlasNationalLandClip/,'national House districts must be clipped to the U.S. land outline');
- assert.match(js,/clip-path.*atlasNationalLandClip/s);
+ assert.match(js,/attr\('clip-path','url\(#'\+clipId\+'\)'\)/,'district group must reference the national land clip');
  assert.match(js,/atlasNationalLandOutline/,'a clean national shoreline must be drawn over district fills');
 });
 
