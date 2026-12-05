@@ -1,0 +1,54 @@
+name: Build national legislative overviews
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - scripts/update_congressional_boundaries.py
+      - .github/workflows/build-national-legislative-overviews.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: legislative-overviews-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build overviews offline from existing district snapshots
+        run: |
+          python -m unittest discover -s tests -p test_boundary_snapshot.py -v
+          python scripts/update_congressional_boundaries.py --cached-only
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path("assets/data/congressional")
+          counts = json.loads((root / "manifest.json").read_text())["counts"]
+          for layer in ("stateSenate", "stateHouse"):
+              data = json.loads((root / f"US-{layer}.geojson").read_text())
+              features = data["features"]
+              assert len(features) == sum(counts[layer].values())
+              ids = [f["properties"]["GEOID"] for f in features]
+              assert len(ids) == len(set(ids)), layer
+              print(layer, len(features))
+          PY
+      - name: Publish verified national overview files
+        run: |
+          git add assets/data/congressional/US-stateSenate.geojson assets/data/congressional/US-stateHouse.geojson
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Publish independent national state legislative maps"
+          git fetch origin "${GITHUB_REF_NAME}"
+          git rebase "origin/${GITHUB_REF_NAME}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
