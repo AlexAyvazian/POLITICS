@@ -33,6 +33,12 @@ function districtCode(props,layer){
  if(['stateSenate','stateHouse'].includes(layer)&&/^[A-Za-z0-9-]+$/.test(basename))return basename;
  return null;
 }
+function districtAliases(props,layer){
+ const canonical=districtCode(props,layer),id=String(props?.GEOID||''),base=String(props?.BASENAME||'').trim();
+ const suffix=id.length>2?id.slice(2):'';
+ const semantic=base.toUpperCase().replace(/\s+/g,'_').replace(/_0+(\d+)$/,'_$1');
+ return [...new Set([canonical,suffix,base,semantic].filter(Boolean))];
+}
 function liveTerm(person,asOf){
  const terms=person?.terms||[];
  return [...terms].reverse().find(x=>x?.start<=asOf&&(!x.end||asOf<x.end));
@@ -153,5 +159,5 @@ function districtDisplayName(layer,code){
  return Number.isInteger(value)&&value>=0?'District '+value:'District';
 }
 
-root.CONGRESSIONAL_MODEL=Object.freeze({LAYERS,censusUrl,districtCode,electionDistrictKey,federalMembers,stateLawmakerMatches,rewindForD3,splitHawaiiIslands,districtViewport,districtDisplayName});
+root.CONGRESSIONAL_MODEL=Object.freeze({LAYERS,censusUrl,districtCode,districtAliases,electionDistrictKey,federalMembers,stateLawmakerMatches,rewindForD3,splitHawaiiIslands,districtViewport,districtDisplayName});
 })(typeof window!=='undefined'?window:globalThis);
