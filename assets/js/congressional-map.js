@@ -14,6 +14,7 @@ const layers={
 const BOUNDARY_ASSETS='assets/data/congressional';
 const svg=d3.select('#districtMap'),tip=$('congressTooltip'),cache=new Map();
 const us=window.topojson.feature(window.US_ATLAS,window.US_ATLAS.objects.states).features.filter(f=>byFips[String(f.id).padStart(2,'0')]);
+const nation=window.topojson.feature(window.US_ATLAS,window.US_ATLAS.objects.nation);
 const countyFeatures=window.topojson.feature(window.US_ATLAS,window.US_ATLAS.objects.counties).features;
 const outlines=new Map(us.map(f=>[String(f.id).padStart(2,'0'),f]));
 let state=null,layer='house',district=null,selectedCounty=null,pendingCode=null,pendingGeoid=null,seq=0,root,zoom,home=d3.zoomIdentity,chosen=null,partyResolver=null;
@@ -260,13 +261,16 @@ function pick(f,isState){
  if(!state){chooseState(s.abbr,{geoid:f.properties.GEOID});return;}
  selectFeature(f);
 }
-function nationalStates(){
- const {w,h}=canvas(),path=d3.geoPath();
- const box=path.bounds({type:'FeatureCollection',features:us});
+function fitNationalRoot(w,h){
+ const path=d3.geoPath(),box=path.bounds(nation);
  const scale=Math.min((w-48)/(box[1][0]-box[0][0]),(h-48)/(box[1][1]-box[0][1]));
  const tx=w/2-scale*(box[0][0]+box[1][0])/2,ty=h/2-scale*(box[0][1]+box[1][1])/2;
  home=d3.zoomIdentity.translate(tx,ty).scale(scale);
  zoom.scaleExtent([scale,Math.max(scale*12,12)]);svg.call(zoom.transform,home);
+ return path;
+}
+function nationalStates(){
+ const {w,h}=canvas(),path=fitNationalRoot(w,h);
  plot(us,path,true);
 }
 function stateOutline(){
@@ -414,9 +418,22 @@ function polygons(data,national){
   }
  }
  if(!path){
-  const projection=national?d3.geoAlbersUsa():state==='AK'?alaskaProjection(w,h,fc,features.length):d3.geoMercator();
-  if(national||state!=='AK')projection.fitExtent(national?[[24,25],[w-24,h-25]]:model.districtViewport(w,h,features.length),fc);
-  path=d3.geoPath(projection);plot(features,path,false);
+  if(national){
+   const projection=d3.geoAlbersUsa().scale(1300).translate([487.5,305]);
+   path=d3.geoPath(projection);
+   fitNationalRoot(w,h);
+   const clipId='atlasNationalLandClip';
+   const defs=svg.append('defs');
+   defs.append('clipPath').attr('id',clipId).attr('clipPathUnits','userSpaceOnUse')
+    .append('path').datum(nation).attr('d',d3.geoPath());
+   const districtGroup=root.append('g').attr('class','atlasNationalDistricts').attr('clip-path','url(#'+clipId+')');
+   plot(features,path,false,districtGroup);
+   root.append('path').datum(nation).attr('class','atlasNationalLandOutline').attr('d',d3.geoPath());
+  }else{
+   const projection=state==='AK'?alaskaProjection(w,h,fc,features.length):d3.geoMercator();
+   if(state!=='AK')projection.fitExtent(model.districtViewport(w,h,features.length),fc);
+   path=d3.geoPath(projection);plot(features,path,false);
+  }
  }
  if(!national){
   root.selectAll('.atlasDistrictLabel').data(labelFeatures.filter(f=>path.area(f)>190)).join('text')
