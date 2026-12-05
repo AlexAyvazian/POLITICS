@@ -5,8 +5,17 @@ import vm from 'node:vm';
 
 const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 const ctx={window:{}};
+vm.runInNewContext(read('assets/data/elections/election-calendar-2026-2032.js'),ctx);
 vm.runInNewContext(read('assets/js/election-schedule.js'),ctx);
 const s=ctx.window.POLITICS_ELECTION_SCHEDULE;
+
+test('published 2026-2032 calendar is integrated ahead of cycle-only future routing',()=>{
+ const calendar=ctx.window.POLITICS_PUBLISHED_ELECTION_CALENDAR;
+ assert.equal(calendar.rows.length,919);
+ assert.ok(calendar.rows.some(row=>row.kind==='special'));
+ assert.ok(s.publishedEvents('senate','FL',{from:2026,to:2026}).some(row=>row.kind==='special'));
+ assert.equal(s.nextYear('governor','VA',2026),2029);
+});
 
 test('federal cycles route to the latest completed regular election',()=>{
  assert.equal(s.latestRegularYear('president','CA',2026),2024);
