@@ -123,17 +123,20 @@ async function loadState(stateCode){
  const state=String(stateCode||'').toUpperCase();
  if(!/^[A-Z]{2}$/.test(state))return null;
  if(cache.has(state))return cache.get(state);
+ const localCurrent=root.POLITICS_STATE_LEGISLATIVE_2026?.states?.[state]||null;
+ const currentTask=localCurrent?Promise.resolve(null):getJson(CURRENT_ROOT+state+'.json');
  const task=Promise.allSettled([
-  getJson(CURRENT_ROOT+state+'.json'),
+  currentTask,
   getJson(HISTORY_ROOT+state.toLowerCase())
  ]).then(results=>{
-  const currentPayload=results[0].status==='fulfilled'?results[0].value:null;
+  const currentPayload=!localCurrent&&results[0].status==='fulfilled'?results[0].value:null;
   const historyPayload=results[1].status==='fulfilled'?results[1].value:null;
-  const normalizedCurrent=currentPayload?normalizeCurrent(currentPayload)[state]||{stateSenate:{},stateHouse:{}}:{stateSenate:{},stateHouse:{}};
+  const normalizedCurrent=localCurrent||
+   (currentPayload?normalizeCurrent(currentPayload)[state]||{stateSenate:{},stateHouse:{}}:{stateSenate:{},stateHouse:{}});
   const normalizedHistory=historyPayload?normalizeHistory(state,historyPayload):{stateSenate:{},stateHouse:{}};
   return {
    state,current:normalizedCurrent,history:normalizedHistory,
-   currentStatus:results[0].status==='fulfilled'?'loaded':'unavailable',
+   currentStatus:localCurrent?'local':results[0].status==='fulfilled'?'loaded':'unavailable',
    historyStatus:results[1].status==='fulfilled'?'loaded':'unavailable'
   };
  });
