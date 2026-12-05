@@ -35,8 +35,9 @@ test('state legislative schedules distinguish staggered, four-year and odd-year 
  assert.deepEqual(Array.from(s.resultYears('stateSenate','AL',2026).slice(0,3)),[2026,2022,2018]);
  assert.deepEqual(Array.from(s.resultYears('stateSenate','KS',2026).slice(0,2)),[2024,2020]);
  assert.deepEqual(Array.from(s.resultYears('stateHouse','NJ',2026).slice(0,3)),[2025,2023,2021]);
- assert.deepEqual(Array.from(s.resultYears('stateSenate','NJ',2026).slice(0,2)),[2023,2019]);
+ assert.deepEqual(Array.from(s.resultYears('stateSenate','NJ',2026).slice(0,3)),[2023,2021,2017]);
  assert.equal(s.nextYear('stateSenate','NJ',2026),2027);
+ assert.deepEqual(Array.from(s.yearsFor('stateSenate','NJ',{from:2027,to:2033})),[2027,2031,2033]);
  assert.equal(s.nextYear('stateHouse','NJ',2026),2027);
  assert.equal(s.yearsFor('stateHouse','NE').length,0);
  assert.equal(Object.keys(s.legislatures).length,50);
