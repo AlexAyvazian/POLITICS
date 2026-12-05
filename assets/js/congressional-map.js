@@ -17,7 +17,7 @@ const us=window.topojson.feature(window.US_ATLAS,window.US_ATLAS.objects.states)
 const nation=window.topojson.feature(window.US_ATLAS,window.US_ATLAS.objects.nation);
 const countyFeatures=window.topojson.feature(window.US_ATLAS,window.US_ATLAS.objects.counties).features;
 const outlines=new Map(us.map(f=>[String(f.id).padStart(2,'0'),f]));
-let state=null,layer='house',district=null,selectedCounty=null,pendingCode=null,pendingGeoid=null,seq=0,root,zoom,home=d3.zoomIdentity,chosen=null,partyResolver=null;
+let state=null,layer='house',district=null,selectedCounty=null,pendingCode=null,pendingGeoid=null,senateSeatClass=null,seq=0,root,zoom,home=d3.zoomIdentity,chosen=null,partyResolver=null;
 const stateLegElectionData=new Map();
 const stateName=()=>byCode[state]?.name||'United States';
 const digits=()=>layer==='house'?2:3;
@@ -41,13 +41,13 @@ const meta=(feature,fips)=>{
  const stateCode=byFips[id]?.abbr||null;
  const districtResult=layer==='house'&&code!==null?houseElectionResult(stateCode,code):null;
  const legislativeResult=['stateSenate','stateHouse'].includes(layer)&&code!==null?stateLegElectionResult(layer,stateCode,code,feature):null;
- const statewideResult=code===null&&['senate','governor','president'].includes(layer)?electionFor(layer,stateCode):null;
+ const statewideResult=code===null&&['senate','governor','president'].includes(layer)?(layer==='senate'?selectedSenateRace(stateCode):electionFor(layer,stateCode)):null;
  const electionResult=districtResult||legislativeResult||statewideResult||null;
  return {scope:code===null?'state':'district',layer,state:stateCode,stateFips:id,
   district:code,geoid:code===null?id:String(p.GEOID),vintage:layers[layer].vintage,
   electionDate:electionResult?.electionDate||null,electionStatus:electionResult?.status||null,
   sourceUrl:electionResult?.pageUrl||electionResult?.sourceUrl||null,
-  electionTitle:electionResult?.title||null,electionResult};
+  electionTitle:electionResult?.title||null,senateClass:layer==='senate'?electionResult?.senateClass||null:null,electionResult};
 };
 function scheduledResultYears(which,stateCode){
  const years=schedule?.resultYears?.(which,stateCode,2026);
@@ -82,12 +82,57 @@ function electionFor(which,stateCode){
  }
  return null;
 }
+function senateSeatDefinitions(stateCode){
+ const seats=schedule?.senateSeats?.(stateCode,2026);
+ return Array.isArray(seats)?seats:[];
+}
+function senateSeatRace(stateCode,klass){
+ const seat=senateSeatDefinitions(stateCode).find(row=>row.class===klass);
+ if(!seat)return null;
+ for(const year of seat.resultYears||[]){
+  const raw=electionByYear('senate',stateCode,year);
+  if(!raw)continue;
+  let race=raw;
+  if(Array.isArray(raw.races)&&raw.races.length){
+   const wantsSpecial=Boolean(seat.latestWasSpecial&&year===seat.latestResultYear);
+   race=raw.races.find(row=>Boolean(row?.special)===wantsSpecial)||raw.races[0];
+  }
+  return {...race,
+   senateClass:seat.class,senateClassNumber:seat.classNumber,
+   senateSpecial:Boolean(seat.latestWasSpecial&&year===seat.latestResultYear),
+   electionYear:year,title:(race.title||'U.S. Senate')+' · Class '+seat.class};
+ }
+ return null;
+}
+function defaultSenateSeatClass(stateCode){
+ const seats=senateSeatDefinitions(stateCode).slice().sort((a,b)=>
+  (Number(b.latestResultYear)||0)-(Number(a.latestResultYear)||0)||
+  Number(Boolean(b.latestWasSpecial))-Number(Boolean(a.latestWasSpecial))||
+  a.classNumber-b.classNumber);
+ return seats[0]?.class||null;
+}
+function selectedSenateRace(stateCode){
+ const valid=senateSeatDefinitions(stateCode).some(row=>row.class===senateSeatClass);
+ const klass=valid?senateSeatClass:defaultSenateSeatClass(stateCode);
+ return senateSeatRace(stateCode,klass);
+}
+function senateStateParty(stateCode){
+ const seats=senateSeatDefinitions(stateCode);
+ if(seats.length!==2)return 'unknown';
+ const races=seats.map(seat=>senateSeatRace(stateCode,seat.class));
+ if(races.some(race=>!race))return 'unknown';
+ const parties=races.map(race=>race?.mapParty||'unknown');
+ if(parties.includes('pending'))return 'pending';
+ if(parties.some(party=>!['democratic','republican','other'].includes(party)))return 'unknown';
+ return new Set(parties).size===1?parties[0]:'split';
+}
 function countyElectionResult(which,stateCode,countyFips){
- const race=electionFor(which,stateCode);
+ const race=which==='senate'?selectedSenateRace(stateCode):electionFor(which,stateCode);
  return race?.units?.[countyFips]||race?.counties?.[countyFips]||null;
 }
 function nationalStateParty(which,stateCode){
  if(which==='president')return window.US_PRESIDENT_2024_STATE_WINNERS?.states?.[stateCode]||'unknown';
+ if(which==='senate')return senateStateParty(stateCode);
  const result=electionFor(which,stateCode)?.mapParty||'unknown';
  return ['democratic','republican','other','split','pending'].includes(result)?result:'unknown';
 }
@@ -140,12 +185,20 @@ function display(data){
   (result?.winner?' · '+(electionYear||'Election')+' winner: '+result.winner:
    result?.leader?' · '+(electionYear||'Election')+' current leader: '+result.leader:
    ' · election result unavailable'):'';
+ const senateState=data.scope==='state'&&layer==='senate'&&data.senateClass;
  $('selectionGeoid').textContent=county?
   ('County FIPS: '+data.countyFips+(result?.winner?' · '+result.winner+' won this county':' · County result unavailable')):
+  senateState?
+  ('State FIPS: '+data.geoid+' · Class '+data.senateClass+
+   (result?.winner?' · '+String(data.electionDate||'').slice(0,4)+' winner: '+result.winner:
+    result?.leader?' · '+String(data.electionDate||'').slice(0,4)+' leader: '+result.leader:' · Result unavailable')):
   'GEOID: '+data.geoid+districtElection+(delegate?' · D.C. elects a non-voting delegate.':atLarge?' · The entire state is one congressional district.':'');
  announce(data);
 }
-function hash(){try{history.replaceState(null,'','#'+[state||'US',layer,district?currentCode(district):null].filter(Boolean).join('/'));}catch{}}
+function hash(){
+ const detail=layer==='senate'&&state?senateSeatClass:(district?currentCode(district):null);
+ try{history.replaceState(null,'','#'+[state||'US',layer,detail].filter(Boolean).join('/'));}catch{}
+}
 function updateLegend(){
  const legend=$('atlasPartyLegend');
  if(!legend)return;
@@ -171,7 +224,7 @@ function updateLegend(){
     '<span class="atlasLegendPair"><i class="atlasPartySwatch dem" aria-hidden="true"></i> Democratic winner</span>'+
     '<span class="atlasLegendPair"><i class="atlasPartySwatch rep" aria-hidden="true"></i> Republican winner</span>'+
     '<span class="atlasLegendPair"><i class="atlasPartySwatch other" aria-hidden="true"></i> Other winner</span>'+
-    '<span class="atlasLegendPair"><i class="atlasPartySwatch split" aria-hidden="true"></i> Split multiple races</span>'+
+    '<span class="atlasLegendPair"><i class="atlasPartySwatch split" aria-hidden="true"></i> '+(layer==='senate'?'Seats split by party':'Split multiple races')+'</span>'+
     pending+
     '<span class="atlasLegendPair"><i class="atlasPartySwatch unknown" aria-hidden="true"></i> Result unavailable</span>';
   }
@@ -208,14 +261,32 @@ function updateAtlasInstruction(){
  instruction.hidden=!text;
  viewport.classList.toggle('hasInstruction',Boolean(text));
 }
+function updateSenateSeatTabs(){
+ const box=$('senateSeatTabs');
+ if(!box)return;
+ if(layer!=='senate'||!state){
+  box.hidden=true;box.innerHTML='';return;
+ }
+ const seats=senateSeatDefinitions(state);
+ if(!seats.length){box.hidden=true;box.innerHTML='';return;}
+ if(!seats.some(seat=>seat.class===senateSeatClass))senateSeatClass=defaultSenateSeatClass(state);
+ box.hidden=false;
+ box.innerHTML=seats.map(seat=>
+  '<button type="button" data-senate-class="'+seat.class+'" aria-pressed="'+String(seat.class===senateSeatClass)+'">'+
+  'Class '+seat.class+' · '+(seat.latestResultYear||'result unavailable')+(seat.latestWasSpecial?' special':'')+
+  '</button>').join('');
+ box.querySelectorAll('[data-senate-class]').forEach(button=>
+  button.addEventListener('click',()=>chooseSenateSeat(button.dataset.senateClass)));
+}
 function ui(){
  updateLegend();
  updateAtlasInstruction();
+ updateSenateSeatTabs();
  $('congressState').value=state||'';
  $('congressBack').hidden=!state;
  $('districtMapLabel').textContent=stateName()+' · '+layers[layer].title;
  if(!state&&layer==='house')$('districtVintage').textContent='Incoming 120th Congress · 2026 House election results';
- else if(!state&&layer==='senate')$('districtVintage').textContent='Most recent U.S. Senate election by state · regular classes plus special elections';
+ else if(!state&&layer==='senate')$('districtVintage').textContent='U.S. Senate seats · latest completed election for each seat class';
  else if(!state&&layer==='governor')$('districtVintage').textContent='Most recent governor election by state · 2026 / 2025 / 2024 / 2023 cycles';
  else if(!state&&layer==='president')$('districtVintage').textContent='2024 presidential statewide winner';
  else if(state&&(layer==='stateSenate'||layer==='stateHouse')){
@@ -320,7 +391,7 @@ function stateOutline(){
 function countyElectionMap(){
  const stateRecord=byCode[state],outline=outlines.get(stateRecord?.fips);
  if(!stateRecord||!outline){nationalStates();return;}
- const race=electionFor(layer,state);
+ const race=layer==='senate'?selectedSenateRace(state):electionFor(layer,state);
  const features=countyFeatures.filter(f=>String(f.id).padStart(5,'0').startsWith(stateRecord.fips));
  const {w,h}=canvas();
  const projection=d3.geoIdentity().fitExtent([[33,33],[w-33,h-33]],outline);
@@ -489,11 +560,19 @@ async function refresh(){
 }
 function chooseState(code,opts={}){
  if(code&&!byCode[code])return;
- state=code||null;pendingCode=opts.code||null;pendingGeoid=opts.geoid||null;refresh();
+ state=code||null;pendingCode=opts.code||null;pendingGeoid=opts.geoid||null;
+ senateSeatClass=layer==='senate'&&state?defaultSenateSeatClass(state):null;
+ refresh();
+}
+function chooseSenateSeat(klass){
+ if(layer!=='senate'||!state||!senateSeatDefinitions(state).some(seat=>seat.class===klass))return false;
+ senateSeatClass=klass;refresh();return true;
 }
 function chooseLayer(value){
  if(!layers[value]||value===layer)return;
- layer=value;pendingCode=null;pendingGeoid=null;refresh();
+ layer=value;pendingCode=null;pendingGeoid=null;
+ senateSeatClass=layer==='senate'&&state?defaultSenateSeatClass(state):null;
+ refresh();
 }
 function find(){
  const text=$('districtSearch').value.trim();if(!text)return;
@@ -515,7 +594,9 @@ function find(){
 const route=location.hash.replace(/^#/,'').split('/');
 if(byCode[route[0]])state=route[0];
 if(layers[route[1]])layer=route[1];
-if(/^\d{1,3}$/.test(route[2]||''))pendingCode=route[2];
+if(layer==='senate'&&/^(I|II|III)$/.test(route[2]||''))senateSeatClass=route[2];
+else if(/^\d{1,3}$/.test(route[2]||''))pendingCode=route[2];
+if(layer==='senate'&&state&&!senateSeatClass)senateSeatClass=defaultSenateSeatClass(state);
 $('congressState').innerHTML='<option value="">All states</option>'+states.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(s=>'<option value="'+s.abbr+'">'+s.name+'</option>').join('');
 document.querySelectorAll('[data-atlas-layer]').forEach(b=>b.addEventListener('click',()=>chooseLayer(b.dataset.atlasLayer)));
 $('congressState').addEventListener('change',e=>chooseState(e.target.value));
@@ -530,14 +611,14 @@ window.addEventListener('resize',()=>{
  else if(state)stateOutline();else nationalStates();
 });
 window.POLITICS_CONGRESSIONAL_ATLAS=Object.freeze({
- selectState:chooseState,selectLayer:chooseLayer,
+ selectState:chooseState,selectLayer:chooseLayer,selectSenateSeat:chooseSenateSeat,
  setPartyResolver(fn){partyResolver=typeof fn==='function'?fn:null;paintPartyColors();},
  selectDistrict(code){if(!state||layers[layer].type!=='district')return false;
   pendingCode=String(Number(code)).padStart(digits(),'0');
   if(cache.has(layer+'|'+state))polygons(cache.get(layer+'|'+state),false);return true;
  },
- getSelection:()=>chosen?{...chosen}:null,getLayer:()=>layer,getState:()=>state,
- countyElectionResult
+ getSelection:()=>chosen?{...chosen}:null,getLayer:()=>layer,getState:()=>state,getSenateSeat:()=>senateSeatClass,
+ countyElectionResult,senateSeatRace,senateStateParty
 });
 refresh();
 })();
