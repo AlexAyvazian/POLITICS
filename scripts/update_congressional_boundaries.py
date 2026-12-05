@@ -118,9 +118,9 @@ def simplify_ring(ring, tolerance=0.015):
     return result
 
 
-def overview_geometry(geometry):
+def overview_geometry(geometry, tolerance=0.015):
     def simplify_polygon(polygon):
-        return [simplify_ring(ring) for ring in polygon]
+        return [simplify_ring(ring, tolerance) for ring in polygon]
     if geometry["type"] == "Polygon":
         return {"type": "Polygon", "coordinates": simplify_polygon(geometry["coordinates"])}
     return {"type": "MultiPolygon", "coordinates":
@@ -162,9 +162,10 @@ def main() -> int:
     parser.add_argument("--workers", type=int, default=3)
     parser.add_argument("--layers", nargs="+", choices=list(LAYERS), default=list(LAYERS),
                         help="Boundary layers to refresh; omitted means all cached layers")
+    parser.add_argument('--cached-only', action='store_true', help='Build national overviews from existing state files without Census requests')
     args = parser.parse_args()
     failures = []
-    jobs = build_jobs(args.layers)
+    jobs = [] if args.cached_only else build_jobs(args.layers)
     with ThreadPoolExecutor(max_workers=min(4, max(1, args.workers))) as executor:
         tasks = {executor.submit(build_one, layer, fips): (layer, fips) for layer, fips in jobs}
         for future in as_completed(tasks):
@@ -183,7 +184,7 @@ def main() -> int:
         print("No initial data for: " + "; ".join(failures), flush=True)
         return 1
 
-    national_features = []
+    national_features = {layer: [] for layer in LAYERS}
     manifest = {"source": "U.S. Census Bureau TIGERweb / Legislative current service",
                 "mapVintage": {"house": "120th Congress (January 2026)",
                                "stateSenate": "2024 districts",
@@ -194,17 +195,20 @@ def main() -> int:
         for fips in FIPS:
             data = json.loads((DATA / layer / f"{fips}.geojson").read_text(encoding="utf-8"))
             counts[fips] = len(data["features"])
-            if layer == "house":
-                for feature in data["features"]:
-                    national_features.append({**feature, "geometry": overview_geometry(feature["geometry"])})
+            for feature in data["features"]:
+                tolerance = 0.015 if layer == "house" else 0.005
+                national_features[layer].append({**feature, "geometry": overview_geometry(feature["geometry"], tolerance)})
         manifest["counts"][layer] = counts
 
-    if len(national_features) < 430:
-        raise ValueError(f"National congressional map incomplete: {len(national_features)} districts")
-    store(DATA / "US-house.geojson",
-          {"type": "FeatureCollection", "features": sorted(national_features, key=lambda f: f["properties"]["GEOID"])})
+    minimums = {"house": 430, "stateSenate": 1900, "stateHouse": 4700}
+    # US-house.geojson, US-stateSenate.geojson, US-stateHouse.geojson.
+    for layer, features in national_features.items():
+        if len(features) < minimums[layer]:
+            raise ValueError(f"National {layer} map incomplete: {len(features)} districts")
+        store(DATA / f"US-{layer}.geojson",
+              {"type": "FeatureCollection", "features": sorted(features, key=lambda f: f["properties"]["GEOID"])})
+        print(f"Ready: {layer}: {len(features)} national features", flush=True)
     store(DATA / "manifest.json", manifest)
-    print(f"Ready: {len(national_features)} national districts; {len(jobs)} state/layer files", flush=True)
     return 0
 
 
