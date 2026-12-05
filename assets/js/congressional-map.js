@@ -373,7 +373,7 @@ function alaskaProjection(w,h,fc,count){
 }
 function polygons(data,national){
  const {w,h}=canvas();
- const features=data.features.filter(f=>f.geometry?.coordinates?.length&&byFips[String(f.properties?.STATE)]);
+ const features=data.features.filter(f=>f.geometry?.coordinates?.length&&byFips[String(f.properties?.STATE)]&&currentCode(f)!==null);
  if(!features.length){status('No districts exist for this legislative chamber in the selected state.');return;}
  const fc={type:'FeatureCollection',features};
  let path,labelFeatures=features;
