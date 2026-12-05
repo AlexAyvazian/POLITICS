@@ -89,7 +89,7 @@ test('at-large states auto-select their sole district with an explicit geographi
  const script=read('assets/js/congressional-map.js');
  assert.match(script,/districtViewport\(/);
  assert.match(script,/features\.length===1/);
- assert.match(script,/No internal district boundaries/);
+ assert.match(script,/The entire state is one congressional district/);
  assert.match(script,/selectFeature\(features\[0\]\)/);
  assert.match(script,/atlasDistrictLabel/);
 });
@@ -301,7 +301,7 @@ test('national map labels distinguish incoming 120th Congress results from curre
  assert.match(js,/2026 U\.S\. Senate election results/);
  assert.match(js,/2026 governor election results/);
  assert.match(js,/2024 presidential statewide winner/);
- assert.match(js,/Select a state to drill into election results/);
+ assert.doesNotMatch(js,/Select a state to drill into election results/);
 });
 
 
@@ -316,7 +316,7 @@ test('national House map clips congressional water geometry to the U.S. land out
 
 test('Congressional Atlas election legend is a vertical side column and does not cover Alaska',()=>{
  const css=read('assets/css/congressional-map.css');
- const block=css.match(/\.atlasPartyLegend\{[^}]*\}/s);
+ const block=css.match(/(?:^|\n)\.atlasPartyLegend\{[^}]*\}/s);
  assert.ok(block,'atlas party legend style must exist');
  assert.match(block[0],/right:\s*14px/);
  assert.match(block[0],/top:\s*18px/);
