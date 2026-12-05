@@ -386,3 +386,29 @@ test('national State Senate and State House instructions live in a reserved stri
  assert.match(css,/\.atlasViewport\.hasInstruction #districtMap\s*\{[^}]*margin-top:\s*48px[^}]*height:\s*calc\(100% - 48px\)/s);
  assert.match(css,/\.atlasInstruction\s*\{[^}]*top:\s*0[^}]*height:\s*48px/s);
 });
+
+test('national State Senate and State House load individual district geometries and election records',async()=>{
+ const js=read('assets/js/congressional-map.js');
+ assert.doesNotMatch(js,/if\(!state&&layer!=='house'\)/);
+ assert.match(js,/nationalLegislativeBoundaries\(layer\)/);
+ assert.match(js,/if\(isState\)return 'unknown';/);
+ const source=js.slice(js.indexOf('async function nationalLegislativeBoundaries('),js.indexOf('async function refresh()'));
+ const states=[{abbr:'CA',fips:'06'},{abbr:'TX',fips:'48'},{abbr:'NE',fips:'31'},{abbr:'DC',fips:'11'}];
+ const loaded=[];
+ const ctx={states,model:setup(),boundaryAsset:(fips,layer)=>layer+'/'+fips,
+  geojson:async url=>{
+   const fips=url.split('/')[1];
+   if(fips==='48')throw Error('missing');
+   return {features:[{properties:{STATE:fips,GEOID:fips+'001'},geometry:{coordinates:[1]}}]};
+  },loadStateLegislativeElection:async code=>{loaded.push(code);}};
+ const run=vm.runInNewContext(source+'\nnationalLegislativeBoundaries',ctx);
+ const lower=await run('stateHouse');
+ assert.deepEqual(Array.from(lower.features,f=>f.properties.GEOID),['06001']);
+ assert.deepEqual(Array.from(lower.missingStates),['TX']);
+ assert.deepEqual(loaded.sort(),['CA','TX']);
+ loaded.length=0;
+ const upper=await run('stateSenate');
+ assert.deepEqual(Array.from(upper.features,f=>f.properties.GEOID),['06001','31001']);
+ assert.deepEqual(Array.from(upper.missingStates),['TX']);
+ assert.deepEqual(loaded.sort(),['CA','NE','TX']);
+});
