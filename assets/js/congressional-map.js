@@ -236,14 +236,14 @@ function updateLegend(){
    '<span class="atlasLegendPair"><i class="atlasPartySwatch rep" aria-hidden="true"></i> Republican county winner</span>'+
    '<span class="atlasLegendPair"><i class="atlasPartySwatch other" aria-hidden="true"></i> Other county winner</span>'+
    unavailable;
- }else if(state&&['stateSenate','stateHouse'].includes(layer)){
+ }else if(['stateSenate','stateHouse'].includes(layer)){
   legend.setAttribute('aria-label','Most recent district election result color key');
   legend.innerHTML=
    '<span class="atlasLegendPair"><i class="atlasPartySwatch dem" aria-hidden="true"></i> Democratic winner / leader</span>'+
    '<span class="atlasLegendPair"><i class="atlasPartySwatch rep" aria-hidden="true"></i> Republican winner / leader</span>'+
    '<span class="atlasLegendPair"><i class="atlasPartySwatch other" aria-hidden="true"></i> Other winner / leader</span>'+
    '<span class="atlasLegendPair"><i class="atlasPartySwatch split" aria-hidden="true"></i> Split multi-member district</span>'+
-   unavailable;
+   pending+unavailable;
  }else{
   legend.setAttribute('aria-label','Current political party color key');
   legend.innerHTML=
@@ -255,8 +255,8 @@ function updateLegend(){
 function updateAtlasInstruction(){
  const instruction=$('atlasInstruction'),viewport=$('atlasViewport');
  let text='';
- if(!state&&layer==='stateSenate')text='Choose a state to view its state senate districts.';
- else if(!state&&layer==='stateHouse')text='Choose a state to view its state house / assembly districts.';
+ if(!state&&layer==='stateSenate')text='Choose a state to view its state senate districts. Or select a district directly.';
+ else if(!state&&layer==='stateHouse')text='Choose a state to view its state house / assembly districts. Or select a district directly.';
  instruction.textContent=text;
  instruction.hidden=!text;
  viewport.classList.toggle('hasInstruction',Boolean(text));
@@ -289,6 +289,7 @@ function ui(){
  else if(!state&&layer==='senate')$('districtVintage').textContent='U.S. Senate seats · latest completed election for each seat class';
  else if(!state&&layer==='governor')$('districtVintage').textContent='Most recent governor election by state · 2026 / 2025 / 2024 / 2023 cycles';
  else if(!state&&layer==='president')$('districtVintage').textContent='2024 presidential statewide winner';
+ else if(!state&&['stateSenate','stateHouse'].includes(layer))$('districtVintage').textContent='Most recent election by district · '+layers[layer].vintage;
  else if(state&&(layer==='stateSenate'||layer==='stateHouse')){
   const info=schedule?.scheduleFor?.(layer,state,2026);
   if(info?.latestRegularYear){
@@ -313,7 +314,8 @@ function partyForFeature(feature){
  if(layer==='house'&&!isState){
   return houseElectionResult(code,currentCode(feature))?.mapParty||'unknown';
  }
- if(['stateSenate','stateHouse'].includes(layer)&&!isState){
+ if(['stateSenate','stateHouse'].includes(layer)){
+  if(isState)return 'unknown';
   const result=stateLegElectionResult(layer,code,currentCode(feature),feature);
   return ['democratic','republican','other','split','pending'].includes(result?.mapParty)?result.mapParty:'unknown';
  }
@@ -472,7 +474,8 @@ function polygons(data,national){
   if(national){
    const projection=d3.geoAlbersUsa().scale(1300).translate([487.5,305]);
    path=d3.geoPath(projection);
-   fitNationalRoot(w,h);
+   const outlinePath=fitNationalRoot(w,h);
+   if(['stateSenate','stateHouse'].includes(layer))plot(us,outlinePath,true);
    const clipId='atlasNationalLandClip';
    const defs=svg.append('defs');
    defs.append('clipPath').attr('id',clipId).attr('clipPathUnits','userSpaceOnUse')
@@ -492,7 +495,7 @@ function polygons(data,national){
    .text(f=>partyModel.districtMarker(layer,currentCode(f)));
   syncDistrictLabels(d3.zoomTransform(svg.node()).k);
  }
- if(!national&&features.length===1){
+ if(!national&&layer==='house'&&features.length===1){
   $('districtMapLabel').textContent=stateName()+(state==='DC'?' · 1 at-large delegate district':' · 1 at-large U.S. House district');
   selectFeature(features[0]);return;
  }
@@ -512,7 +515,7 @@ function polygons(data,national){
   display(meta(null,byCode[state].fips));
  }
 }
-function boundaryAsset(fips){return fips?BOUNDARY_ASSETS+'/'+layer+'/'+fips+'.geojson':BOUNDARY_ASSETS+'/US-house.geojson';}
+function boundaryAsset(fips,which=layer){return fips?BOUNDARY_ASSETS+'/'+which+'/'+fips+'.geojson':BOUNDARY_ASSETS+'/US-house.geojson';}
 async function geojson(url){
  const c=new AbortController(),timer=setTimeout(()=>c.abort(),30000);
  try{
@@ -523,6 +526,36 @@ async function geojson(url){
   return data;
  }finally{clearTimeout(timer);}
 }
+async function loadStateLegislativeElection(stateCode){
+ if(!stateLegResults||stateLegElectionData.has(stateCode))return;
+ try{
+  const electionData=await stateLegResults.loadState(stateCode);
+  if(electionData)stateLegElectionData.set(stateCode,electionData);
+ }catch(error){/* Districts remain unknown rather than using chamber control. */}
+}
+async function nationalLegislativeBoundaries(which){
+ const eligible=states.filter(s=>s.abbr!=='DC'&&!(which==='stateHouse'&&s.abbr==='NE'));
+ const features=[],missingStates=[];
+ // Limit concurrent large boundary requests.
+ for(let i=0;i<eligible.length;i+=6){
+  const batch=await Promise.all(eligible.slice(i,i+6).map(async stateRecord=>{
+   try{
+    const [data]=await Promise.all([
+     geojson(boundaryAsset(stateRecord.fips,which)),
+     loadStateLegislativeElection(stateRecord.abbr)
+    ]);
+    const valid=data.features.filter(f=>f.geometry?.coordinates?.length&&
+     String(f.properties?.STATE)===stateRecord.fips&&model.districtCode(f.properties,which)!==null);
+    return {state:stateRecord.abbr,features:valid};
+   }catch(error){return {state:stateRecord.abbr,features:[]};}
+  }));
+  for(const item of batch){
+   if(item.features.length)features.push(...item.features);
+   else missingStates.push(item.state);
+  }
+ }
+ return {type:'FeatureCollection',features,missingStates};
+}
 async function refresh(){
  const turn=++seq;ui();tipOff();deselect();
  if(layers[layer].type==='countyElection'){
@@ -530,23 +563,18 @@ async function refresh(){
   nationalStates();status('');hash();return;
  }
  if(state)stateOutline();else nationalStates();
- if(!state&&layer!=='house'){status('');hash();return;}
- if(state&&['stateSenate','stateHouse'].includes(layer)&&stateLegResults){
+ const legislative=['stateSenate','stateHouse'].includes(layer);
+ if(state&&legislative){
   status('Loading election results for '+stateName()+'…');
-  try{
-   const electionData=await stateLegResults.loadState(state);
-   if(turn!==seq)return;
-   if(electionData)stateLegElectionData.set(state,electionData);
-  }catch(error){
-   if(turn!==seq)return;
-  }
+  await loadStateLegislativeElection(state);
+  if(turn!==seq)return;
  }
  const key=layer+'|'+(state||'US');
- if(cache.has(key)){status('');polygons(cache.get(key),!state);hash();return;}
- status(state?'Loading official '+layers[layer].title+'…':'Loading national congressional district boundaries…');
+ if(cache.has(key)&&!cache.get(key).missingStates?.length){status('');polygons(cache.get(key),!state);hash();return;}
+ status(state?'Loading official '+layers[layer].title+'…':'Loading national '+layers[layer].title+'…');
  try{
   const fips=state?byCode[state].fips:null;
-  const data=await geojson(boundaryAsset(fips));
+  const data=!state&&legislative?await nationalLegislativeBoundaries(layer):await geojson(boundaryAsset(fips));
   if(turn!==seq)return;
   const valid=data.features.filter(f=>f.geometry?.coordinates?.length&&byFips[String(f.properties?.STATE)]);
   if(!valid.length){
@@ -554,7 +582,9 @@ async function refresh(){
    throw Error('Missing district GEOIDs');
   }
   const collection=model.rewindForD3({type:'FeatureCollection',features:valid});
-  cache.set(key,collection);status('');polygons(collection,!state);
+  collection.missingStates=data.missingStates||[];
+  cache.set(key,collection);polygons(collection,!state);
+  status(collection.missingStates.length?'District boundaries unavailable: '+collection.missingStates.join(', '):'');
  }catch(error){if(turn===seq)status('Cached map boundaries are temporarily unavailable. Please try again after the next snapshot update.');}
  finally{if(turn===seq)hash();}
 }
