@@ -305,6 +305,82 @@ test('company logo broker uses documented Context brand retrieval response befor
  assert.deepEqual(JSON.parse(calls[2].options.body).type,'by_name');
 });
 
+
+test('company logo broker accepts a short parent brand only after two providers agree',async()=>{
+ const kv=memoryKv();const calls=[];
+ const fetcher=async(url,options={})=>{
+  const u=new URL(url);calls.push(u.hostname);
+  if(u.hostname==='api.brandfetch.io')return new Response(JSON.stringify([{name:'Dell',domain:'dell.com'}]),{status:200,headers:{'Content-Type':'application/json'}});
+  if(u.hostname==='api.logo.dev')return new Response(JSON.stringify({data:[{name:'Dell',domain:'dell.com',logo_url:'https://img.logo.dev/dell.com'}]}),{status:200,headers:{'Content-Type':'application/json'}});
+  throw Error('later providers should not be needed after two-source agreement');
+ };
+ const res=await handle(req('/api/company-logo?name=DELL%20FEDERAL%20SYSTEMS%20L.P.'),{
+  COMPANY_LOGO_CACHE:kv,BRANDFETCH_CLIENT_ID:'public-client',LOGO_DEV_API_KEY:'logo-secret',
+  CONTEXT_DEV_API_KEY:'context-secret',NINJA_API_KEY:'ninja-secret'
+ },{},fetcher);
+ const body=await res.json();
+ assert.equal(body.found,true);
+ assert.equal(body.domain,'dell.com');
+ assert.equal(body.provider,'brandfetch+logo.dev');
+ assert.deepEqual(calls,['api.brandfetch.io','api.logo.dev']);
+});
+
+test('company logo broker can confirm a renamed subsidiary by shared domain across providers',async()=>{
+ const kv=memoryKv();const calls=[];
+ const fetcher=async(url,options={})=>{
+  const u=new URL(url);calls.push(u.hostname);
+  if(u.hostname==='api.brandfetch.io')return new Response(JSON.stringify([{name:'QTC Management',domain:'qtcm.com'}]),{status:200,headers:{'Content-Type':'application/json'}});
+  if(u.hostname==='api.logo.dev')return new Response(JSON.stringify({data:[]}),{status:200,headers:{'Content-Type':'application/json'}});
+  if(u.hostname==='api.context.dev')return new Response(JSON.stringify({
+   brand:{domain:'qtcm.com',title:'Leidos QTC Health Services',logos:[{url:'https://media.brand.dev/qtc.png',type:'icon'}]}
+  }),{status:200,headers:{'Content-Type':'application/json'}});
+  throw Error('API Ninjas should not be needed after domain confirmation');
+ };
+ const res=await handle(req('/api/company-logo?name=QTC%20MEDICAL%20SERVICES%20INC'),{
+  COMPANY_LOGO_CACHE:kv,BRANDFETCH_CLIENT_ID:'public-client',LOGO_DEV_API_KEY:'logo-secret',
+  CONTEXT_DEV_API_KEY:'context-secret',NINJA_API_KEY:'ninja-secret'
+ },{},fetcher);
+ const body=await res.json();
+ assert.equal(body.found,true);
+ assert.equal(body.domain,'qtcm.com');
+ assert.equal(body.provider,'brandfetch+context.dev');
+ assert.deepEqual(calls,['api.brandfetch.io','api.logo.dev','api.context.dev']);
+});
+
+test('company logo broker does not trust one ambiguous short-name provider result',async()=>{
+ const kv=memoryKv();
+ const fetcher=async(url)=>{
+  const u=new URL(url);
+  if(u.hostname==='api.brandfetch.io')return new Response(JSON.stringify([{name:'QTC',domain:'qtc.pe'}]),{status:200,headers:{'Content-Type':'application/json'}});
+  if(u.hostname==='api.logo.dev')return new Response(JSON.stringify({data:[]}),{status:200,headers:{'Content-Type':'application/json'}});
+  if(u.hostname==='api.context.dev')return new Response(JSON.stringify({}),{status:200,headers:{'Content-Type':'application/json'}});
+  if(u.hostname==='api.api-ninjas.com')return new Response('[]',{status:200,headers:{'Content-Type':'application/json'}});
+  throw Error('unexpected provider');
+ };
+ const res=await handle(req('/api/company-logo?name=QTC%20MEDICAL%20SERVICES%20INC'),{
+  COMPANY_LOGO_CACHE:kv,BRANDFETCH_CLIENT_ID:'public-client',LOGO_DEV_API_KEY:'logo-secret',
+  CONTEXT_DEV_API_KEY:'context-secret',NINJA_API_KEY:'ninja-secret'
+ },{},fetcher);
+ assert.equal((await res.json()).found,false);
+});
+
+test('company logo broker retries stale negative-cache entries after matcher upgrades',async()=>{
+ const kv=memoryKv();
+ await kv.put('company-logo:v1:dell-federal-systems',JSON.stringify({status:'miss',checkedAt:'2026-12-01T00:00:00Z'}));
+ let calls=0;
+ const fetcher=async(url)=>{
+  calls++;const u=new URL(url);
+  if(u.hostname==='api.brandfetch.io')return new Response(JSON.stringify([{name:'Dell',domain:'dell.com'}]),{status:200,headers:{'Content-Type':'application/json'}});
+  if(u.hostname==='api.logo.dev')return new Response(JSON.stringify({data:[{name:'Dell',domain:'dell.com',logo_url:'https://img.logo.dev/dell.com'}]}),{status:200,headers:{'Content-Type':'application/json'}});
+  throw Error('unexpected provider');
+ };
+ const res=await handle(req('/api/company-logo?name=DELL%20FEDERAL%20SYSTEMS%20L.P.'),{
+  COMPANY_LOGO_CACHE:kv,BRANDFETCH_CLIENT_ID:'public-client',LOGO_DEV_API_KEY:'logo-secret'
+ },{},fetcher);
+ assert.equal((await res.json()).found,true);
+ assert.equal(calls,2);
+});
+
 test('company logo broker negative-caches a confirmed miss so unknown companies do not repeatedly consume credits',async()=>{
  const kv=memoryKv();let calls=0;
  const fetcher=async(url)=>{
