@@ -33,6 +33,36 @@ test('all 50 states have the latest scheduled Governor and U.S. Senate election 
  }
 });
 
+function senateSeatRace(state,seat){
+ for(const year of seat.resultYears){
+  const raw=year===2026?current?.senate?.[state]:history?.senate?.[year]?.[state];
+  if(!raw)continue;
+  if(Array.isArray(raw.races)&&raw.races.length){
+   const chosen=seat.latestWasSpecial?raw.races.find(r=>r.special===true):raw.races.find(r=>r.special!==true);
+   if(chosen)return {year,result:chosen};
+  }
+  return {year,result:raw};
+ }
+ return null;
+}
+
+test('all 100 U.S. Senate seats resolve independently to their latest election result',()=>{
+ const states=Object.keys(s.governors).sort();
+ const missing=[];
+ let seats=0;
+ for(const state of states){
+  const definitions=s.senateSeats(state,2026);
+  assert.equal(definitions.length,2,state+' must expose two Senate seat classes');
+  seats+=definitions.length;
+  for(const seat of definitions){
+   const race=senateSeatRace(state,seat);
+   if(!race)missing.push(state+' Class '+seat.class);
+  }
+ }
+ assert.equal(seats,100);
+ assert.deepEqual(missing,[],'Senate seat result gaps: '+missing.join(', '));
+});
+
 test('latest statewide races have county results wherever the source reports county geography',()=>{
  const states=Object.keys(s.governors).sort();
  for(const office of ['governor','senate']){
