@@ -21,12 +21,13 @@ test('House district colors come from the 2026 result rather than current 119th 
  assert.match(js,/pending/);
 });
 
-test('national Senate and Governor layers use only 2026 outcomes and do not fall back to stale prior races',()=>{
+test('national Senate and Governor layers prefer 2026 and fall back only through the verified election schedule',()=>{
  const js=read('assets/js/congressional-map.js');
- assert.match(js,/US_ELECTION_2026.*senate/s);
- assert.match(js,/US_ELECTION_2026.*governor/s);
- assert.match(js,/if\(nationwide\)return nationwide\?\.\[which\]\?\.\[stateCode\]\|\|null/);
- assert.match(js,/No 2026 race/);
+ assert.match(js,/US_ELECTION_2026/);
+ assert.match(js,/POLITICS_ELECTION_RESULTS/);
+ assert.match(js,/scheduledResultYears/);
+ assert.match(js,/for\(const year of scheduledResultYears\(which,stateCode\)\)/);
+ assert.doesNotMatch(js,/No 2026 race/);
 });
 
 test('uncalled races have an explicit pending yellow map state',()=>{
