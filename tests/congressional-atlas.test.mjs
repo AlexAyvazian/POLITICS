@@ -390,7 +390,7 @@ test('national State Senate and State House instructions live in a reserved stri
 test('national State Senate and State House load individual district geometries and election records',async()=>{
  const js=read('assets/js/congressional-map.js');
  assert.doesNotMatch(js,/if\(!state&&layer!=='house'\)/);
- assert.match(js,/nationalLegislativeBoundaries\(layer\)/);
+ assert.match(js,/nationalLegislativeBoundaries\(layer,/);
  assert.match(js,/if\(isState\)return 'unknown';/);
  const source=js.slice(js.indexOf('async function nationalLegislativeBoundaries('),js.indexOf('async function refresh()'));
  const states=[{abbr:'CA',fips:'06'},{abbr:'TX',fips:'48'},{abbr:'NE',fips:'31'},{abbr:'DC',fips:'11'}];
@@ -402,13 +402,31 @@ test('national State Senate and State House load individual district geometries 
    return {features:[{properties:{STATE:fips,GEOID:fips+'001'},geometry:{coordinates:[1]}}]};
   },loadStateLegislativeElection:async code=>{loaded.push(code);}};
  const run=vm.runInNewContext(source+'\nnationalLegislativeBoundaries',ctx);
- const lower=await run('stateHouse');
+ const progress=[];
+ const lower=await run('stateHouse',(partial,finished,total)=>progress.push({count:partial.features.length,finished,total}));
+ assert.equal(progress.length,2);
+ assert.equal(progress[0].finished,1);
+ assert.equal(progress.at(-1).finished,2);
  assert.deepEqual(Array.from(lower.features,f=>f.properties.GEOID),['06001']);
  assert.deepEqual(Array.from(lower.missingStates),['TX']);
  assert.deepEqual(loaded.sort(),['CA','TX']);
  loaded.length=0;
  const upper=await run('stateSenate');
- assert.deepEqual(Array.from(upper.features,f=>f.properties.GEOID),['06001','31001']);
+ assert.deepEqual(Array.from(upper.features,f=>f.properties.GEOID).sort(),['06001','31001']);
  assert.deepEqual(Array.from(upper.missingStates),['TX']);
  assert.deepEqual(loaded.sort(),['CA','NE','TX']);
+});
+
+test('each of the six Atlas maps is a separate page with an immutable map type and its own SVG',()=>{
+ const pages={house:'congressional.html',stateSenate:'congressional-state-senate.html',stateHouse:'congressional-state-house.html',senate:'congressional-us-senate.html',governor:'congressional-governors.html',president:'congressional-president.html'};
+ for(const [layer,path] of Object.entries(pages)){
+  const html=read(path);
+  assert.ok(html.includes('data-atlas-map="'+layer+'"'),path);
+  assert.equal([...html.matchAll(/<svg id="districtMap"/g)].length,1,path);
+  assert.ok(html.includes('data-atlas-layer="'+layer+'" aria-pressed="true"'),path);
+ }
+ const js=read('assets/js/congressional-map.js');
+ assert.match(js,/const layer=Object.hasOwn\(MAP_PAGES/);
+ assert.match(js,/location.assign\(MAP_PAGES\[value\]\)/);
+ assert.doesNotMatch(js,/layer=value/);
 });
