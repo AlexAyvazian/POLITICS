@@ -69,6 +69,22 @@ test('state legislative panel displays validated matching names and warns about 
  assert.equal(app.requests.filter(x=>x.includes('assets/data/legislators/ca.json')).length,1);
  assert.equal(app.requests.filter(x=>x.includes('openstates-snapshot')).length,0);
 });
+test('Governor view shows the latest election winner before separate current-officeholder context',async()=>{
+ const app=mount();
+ app.choose({
+  state:'CA',scope:'state',layer:'governor',district:null,geoid:'06',
+  electionDate:'2026-11-03',electionStatus:'certified',sourceUrl:'https://example.test/governor',
+  electionResult:{winner:'Incoming Governor',mapParty:'democratic',winnerPct:52.1}
+ });
+ await wait();await wait();
+ const election=app.box.innerHTML.indexOf('Incoming Governor');
+ const current=app.box.innerHTML.indexOf('Gavin Newsom');
+ assert.ok(election>=0);
+ assert.ok(current>=0);
+ assert.ok(election<current,'latest election result must appear before current-term governor context');
+ assert.match(app.box.innerHTML,/Current governor/);
+});
+
 test('state overview renders dated governor, statewide legislative breakdown and both senators',async()=>{
  const app=mount();
  app.choose({state:'CA',scope:'state',layer:'house',district:null,geoid:'06'});
