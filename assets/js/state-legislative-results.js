@@ -125,22 +125,24 @@ async function loadState(stateCode){
  const state=String(stateCode||'').toUpperCase();
  if(!/^[A-Z]{2}$/.test(state))return null;
  if(cache.has(state))return cache.get(state);
- const localCurrent=root.POLITICS_STATE_LEGISLATIVE_2026?.states?.[state]||null;
- const localHistory=root.POLITICS_STATE_LEGISLATIVE_HISTORY?.states?.[state]||null;
+ const currentRegistry=root.POLITICS_STATE_LEGISLATIVE_2026?.states||null;
+ const historyRegistry=root.POLITICS_STATE_LEGISLATIVE_HISTORY?.states||null;
+ const localCurrent=currentRegistry?.[state]||{stateSenate:{},stateHouse:{}};
+ const localHistory=historyRegistry?.[state]||{stateSenate:{},stateHouse:{}};
  const localSpecials=root.POLITICS_STATE_LEGISLATIVE_SPECIALS?.states?.[state]||{stateSenate:{},stateHouse:{}};
- const currentTask=localCurrent?Promise.resolve(null):getJson(CURRENT_ROOT+state+'.json');
- const historyTask=localHistory?Promise.resolve(null):getJson(HISTORY_ROOT+state.toLowerCase());
+ const currentTask=currentRegistry?Promise.resolve(null):getJson(CURRENT_ROOT+state+'.json');
+ const historyTask=historyRegistry?Promise.resolve(null):getJson(HISTORY_ROOT+state.toLowerCase());
  const task=Promise.allSettled([currentTask,historyTask]).then(results=>{
-  const currentPayload=!localCurrent&&results[0].status==='fulfilled'?results[0].value:null;
-  const historyPayload=!localHistory&&results[1].status==='fulfilled'?results[1].value:null;
-  const normalizedCurrent=localCurrent||
+  const currentPayload=!currentRegistry&&results[0].status==='fulfilled'?results[0].value:null;
+  const historyPayload=!historyRegistry&&results[1].status==='fulfilled'?results[1].value:null;
+  const normalizedCurrent=currentRegistry?localCurrent:
    (currentPayload?normalizeCurrent(currentPayload)[state]||{stateSenate:{},stateHouse:{}}:{stateSenate:{},stateHouse:{}});
-  const normalizedHistory=localHistory||
+  const normalizedHistory=historyRegistry?localHistory:
    (historyPayload?normalizeHistory(state,historyPayload):{stateSenate:{},stateHouse:{}});
   return {
    state,current:normalizedCurrent,history:normalizedHistory,specials:localSpecials,
-   currentStatus:localCurrent?'local':results[0].status==='fulfilled'?'loaded':'unavailable',
-   historyStatus:localHistory?'local':results[1].status==='fulfilled'?'loaded':'unavailable'
+   currentStatus:currentRegistry?'local':results[0].status==='fulfilled'?'loaded':'unavailable',
+   historyStatus:historyRegistry?'local':results[1].status==='fulfilled'?'loaded':'unavailable'
   };
  });
  cache.set(state,task);
