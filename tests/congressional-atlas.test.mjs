@@ -141,6 +141,7 @@ test('statewide elected offices drill into county election results instead of pa
  assert.match(js,/function countyElectionMap/);
  assert.match(js,/countyElectionResult/);
  assert.match(js,/scope:'county'/);
+ assert.match(html,/assets\/data\/elections\/us-election-history\.js/);
  assert.match(html,/assets\/data\/elections\/ca-statewide\.js/);
 });
 
@@ -150,7 +151,7 @@ test('statewide county maps use election winners while current officeholders rem
  assert.match(js,/data-election-party/);
  assert.match(js,/county winner/i);
  assert.match(js,/US_ELECTION_2026/);
- assert.match(political,/2026 Governor election/);
+ assert.match(political,/Election result/);
  assert.match(political,/Current U\.S\. senators — 119th Congress/);
 });
 
@@ -187,7 +188,8 @@ test('statewide county-result layers use an election-result legend instead of a 
  const js=read('assets/js/congressional-map.js');
  assert.match(js,/Democratic '\+unit\+' winner/);
  assert.match(js,/Republican '\+unit\+' winner/);
- assert.match(js,/state==='AK'\?'House district':'county'/);
+ assert.doesNotMatch(js,/state==='AK'\?'House district':'county'/);
+ assert.match(js,/county election winner color key/);
  assert.match(js,/Result unavailable/);
  assert.match(js,/function updateLegend/);
 });
@@ -227,13 +229,11 @@ test('Alaska legislative districts use an Alaska-centered projection instead of 
  assert.match(js,/geoConicEqualArea/);
 });
 
-test('Alaska statewide election layers use House districts, not borough county-equivalents',()=>{
+test('Alaska statewide election layers never substitute State House districts for county-equivalent results',()=>{
  const js=read('assets/js/congressional-map.js');
- assert.match(js,/function alaskaStatewideElectionMap/);
- assert.match(js,/state==='AK'/);
- assert.match(js,/stateHouse\/02\.geojson/);
- assert.match(js,/House district results/i);
- assert.doesNotMatch(js,/Alaska.*county results unavailable/i);
+ assert.doesNotMatch(js,/function alaskaStatewideElectionMap/);
+ assert.doesNotMatch(js,/stateHouse\/02\.geojson[^\n]*election/);
+ assert.match(js,/Alaska borough\/census-area results are not available/i);
 });
 
 
@@ -282,6 +282,21 @@ test('national statewide legends describe most recent outcomes and keep local wi
  assert.doesNotMatch(js,/No 2026 race \/ unavailable/);
  assert.match(js,/Result unavailable/);
  assert.match(js,/Democratic '\+unit\+' winner/);
+});
+
+test('historical election cache provides nationwide county fallbacks for president governor and senate',()=>{
+ const ctx={window:{}};
+ vm.runInNewContext(read('assets/data/elections/us-election-history.js'),ctx);
+ const d=ctx.window.POLITICS_ELECTION_RESULTS;
+ assert.equal(Object.keys(d.president[2024]).length,51);
+ assert.equal(Object.keys(d.governor[2023]).length,3);
+ assert.equal(Object.keys(d.governor[2025]).length,2);
+ assert.ok(Object.keys(d.governor[2024]).length>=9);
+ assert.ok(Object.keys(d.senate[2022]).length>=30);
+ assert.ok(Object.keys(d.senate[2024]).length>=30);
+ assert.equal(Object.keys(d.president[2024].CA.units).length,58);
+ assert.equal(Object.keys(d.governor[2023].LA.units).length,64);
+ assert.equal(d.president[2024].AK.units&&Object.keys(d.president[2024].AK.units).length,0);
 });
 
 test('certified 2024 presidential state winner cache covers fifty states and DC',()=>{
