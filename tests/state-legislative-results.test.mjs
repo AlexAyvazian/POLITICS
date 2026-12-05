@@ -89,6 +89,30 @@ test('historical shard scripts merge post-2022 state results into one local regi
  assert.ok(Object.keys(d.states).length>=49);
 });
 
+test('canceled-general supplement records seats decided before November without inventing votes',()=>{
+ const ctx={window:{}};
+ for(const path of [
+  'assets/data/elections/state-legislative-2026.js',
+  'assets/data/elections/state-legislative-history-a-g.js',
+  'assets/data/elections/state-legislative-history-h-m.js',
+  'assets/data/elections/state-legislative-history-n-r.js',
+  'assets/data/elections/state-legislative-history-s-w.js',
+  'assets/data/elections/state-legislative-decided-without-general.js'
+ ])vm.runInNewContext(read(path),ctx);
+ const current=ctx.window.POLITICS_STATE_LEGISLATIVE_2026.states;
+ const history=ctx.window.POLITICS_STATE_LEGISLATIVE_HISTORY.states;
+ assert.equal(current.OK.stateHouse['21'].winner,'Cody Maynard');
+ assert.equal(current.OK.stateHouse['21'].mapParty,'republican');
+ assert.equal(current.OK.stateHouse['21'].totalVotes,null);
+ assert.equal(current.OK.stateHouse['97'].winner,'Aletia Haynes Timmons');
+ assert.equal(current.OK.stateHouse['97'].winnerVotes,3872);
+ assert.equal(history.FL.stateSenate['17'][0].winner,'Carlos Guillermo Smith');
+ assert.equal(history.HI.stateSenate['1'][0].winner,'Lorraine Rodero Inouye');
+ assert.equal(history.LA.stateSenate['3'][0].winner,'Joseph Bouie');
+ assert.equal(history.LA.stateHouse['102'][0].winner,'Delisha Boyd');
+ assert.equal(history.OK.stateSenate['11'][0].winner,'Regina Goodwin');
+});
+
 test('district resolver accepts Census/result aliases without inventing a fuzzy match',()=>{
  const api=load();
  const stateData={
