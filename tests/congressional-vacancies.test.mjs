@@ -24,7 +24,8 @@ test('verified vacancy records never override a verified current incumbent or re
  const {model,vacancies}=load();
  const evidence=model.verifiedVacancy(vacancies,{layer:'house',state:'TX',district:'23'},'2026-11-02');
  assert.equal(model.districtPartyWithVacancies('republican',evidence),'republican');
- assert.equal(model.verifiedVacancy(vacancies,{layer:'house',state:'TX',district:'23'},'2026-12-01'),null);
+ const afterReview=new Date(vacancies.reviewBy+'T00:00:00Z');afterReview.setUTCDate(afterReview.getUTCDate()+1);
+ assert.equal(model.verifiedVacancy(vacancies,{layer:'house',state:'TX',district:'23'},afterReview.toISOString().slice(0,10)),null);
 });
 test('confirmed vacancies are rendered in icy white and displayed as vacant',()=>{
  const css=read('assets/css/congressional-map.css');
