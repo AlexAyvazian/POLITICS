@@ -111,9 +111,20 @@ const oddYearLegislatures=Object.freeze({
  VA:Object.freeze({stateSenate:{anchor:2023,step:4},stateHouse:{anchor:2025,step:2}})
 });
 const no2026FourYearSenates=Object.freeze({KS:2024,NM:2024,SC:2024});
+function newJerseySenateCycle(from=2000,to=2036){
+ const years=[];
+ for(let decade=Math.floor(from/10)*10;decade<=to;decade+=10){
+  for(const suffix of [1,3,7]){
+   const year=decade+suffix;
+   if(year>=from&&year<=to)years.push(year);
+  }
+ }
+ return uniqSorted(years);
+}
 function legislativeCycle(stateCode,layer,from=2000,to=2036){
  const row=legislatures[stateCode]?.[layer];
  if(!row)return [];
+ if(stateCode==='NJ'&&layer==='stateSenate')return newJerseySenateCycle(from,to);
  const odd=oddYearLegislatures[stateCode]?.[layer];
  if(odd)return cycleYears(odd.anchor,odd.step,from,to);
  if(row.termYears===2)return cycleYears(2026,2,from,to);
