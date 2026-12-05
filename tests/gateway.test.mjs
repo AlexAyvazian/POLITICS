@@ -343,8 +343,36 @@ test('company logo broker can confirm a renamed subsidiary by shared domain acro
  const body=await res.json();
  assert.equal(body.found,true);
  assert.equal(body.domain,'qtcm.com');
- assert.equal(body.provider,'brandfetch+context.dev');
+ assert.equal(body.provider,'context.dev');
  assert.deepEqual(calls,['api.brandfetch.io','api.logo.dev','api.context.dev']);
+});
+
+
+test('company logo broker can fall back from a legal subsidiary name to a verified parent brand token',async()=>{
+ const kv=memoryKv();const calls=[];
+ const fetcher=async(url,options={})=>{
+  const u=new URL(url);calls.push({host:u.hostname,body:options.body||''});
+  if(u.hostname==='api.brandfetch.io')return new Response('[]',{status:200,headers:{'Content-Type':'application/json'}});
+  if(u.hostname==='api.logo.dev')return new Response(JSON.stringify({data:[]}),{status:200,headers:{'Content-Type':'application/json'}});
+  if(u.hostname==='api.context.dev'){
+   const body=JSON.parse(options.body||'{}');
+   if(body.name==='KBR WYLE SERVICES')return new Response(JSON.stringify({}),{status:200,headers:{'Content-Type':'application/json'}});
+   if(body.name==='KBR')return new Response(JSON.stringify({
+    brand:{domain:'kbr.com',title:'KBR',logos:[{url:'https://media.brand.dev/kbr.png',type:'icon'}]}
+   }),{status:200,headers:{'Content-Type':'application/json'}});
+  }
+  if(u.hostname==='api.api-ninjas.com')return new Response('[]',{status:200,headers:{'Content-Type':'application/json'}});
+  throw Error('unexpected provider');
+ };
+ const res=await handle(req('/api/company-logo?name=KBR%20WYLE%20SERVICES%20LLC'),{
+  COMPANY_LOGO_CACHE:kv,BRANDFETCH_CLIENT_ID:'public-client',LOGO_DEV_API_KEY:'logo-secret',
+  CONTEXT_DEV_API_KEY:'context-secret',NINJA_API_KEY:'ninja-secret'
+ },{},fetcher);
+ const body=await res.json();
+ assert.equal(body.found,true);
+ assert.equal(body.domain,'kbr.com');
+ assert.equal(body.provider,'context.dev-parent');
+ assert.equal(calls.filter(x=>x.host==='api.context.dev').length,2);
 });
 
 test('company logo broker does not trust one ambiguous short-name provider result',async()=>{
