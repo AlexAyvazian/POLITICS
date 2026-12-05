@@ -131,6 +131,16 @@ test('state executive roster has all fifty verified NGA governor names with clea
 });
 
 
+test('state legislative district fills use latest actual election result before current-incumbent fallback',()=>{
+ const html=read('congressional.html'),js=read('assets/js/congressional-map.js');
+ assert.match(html,/assets\/js\/state-legislative-results\.js/);
+ assert.ok(html.indexOf('assets/js/state-legislative-results.js')<html.indexOf('assets/js/congressional-map.js'));
+ assert.match(js,/POLITICS_STATE_LEGISLATIVE_RESULTS/);
+ assert.match(js,/stateLegResults\.resolve/);
+ assert.match(js,/await stateLegResults\.loadState/);
+ assert.match(js,/stateLegElectionResult/);
+});
+
 test('statewide elected offices drill into county election results instead of painting one whole state',()=>{
  const js=read('assets/js/congressional-map.js');
  const html=read('congressional.html');
