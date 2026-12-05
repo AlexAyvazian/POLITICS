@@ -24,8 +24,13 @@ function districtCode(props,layer){
  if(id.length!==size+2)return null;
  const suffix=id.slice(2);
  if(/^[0-9]+$/.test(suffix))return suffix;
+ if(['stateSenate','stateHouse'].includes(layer)&&/^[A-Za-z0-9-]+$/.test(suffix)){
+  // Census encodes Alaska/MD-style alphanumeric districts with leading zero
+  // padding, while Vermont uses the compact suffix itself (ADD, A-1, etc.).
+  return suffix.replace(/^0+(?=[A-Za-z0-9])/,'')||suffix;
+ }
  const basename=String(props?.BASENAME||'').trim();
- if(['stateSenate','stateHouse'].includes(layer)&&/^[A-Za-z0-9]+$/.test(basename))return basename;
+ if(['stateSenate','stateHouse'].includes(layer)&&/^[A-Za-z0-9-]+$/.test(basename))return basename;
  return null;
 }
 function liveTerm(person,asOf){
