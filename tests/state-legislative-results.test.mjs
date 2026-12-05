@@ -63,15 +63,30 @@ test('Election Wrld history keeps actual winner flags, specials and multi-member
  assert.equal(old.mapParty,'split');
 });
 
-test('loadState prefers the local 2026 snapshot and only fetches historical results',async()=>{
- const window={POLITICS_STATE_LEGISLATIVE_2026:{states:{CA:{stateSenate:{'2':{year:2026,mapParty:'democratic'}},stateHouse:{}}}}};
+test('loadState uses fully local current and historical snapshots when both are available',async()=>{
+ const window={
+  POLITICS_STATE_LEGISLATIVE_2026:{states:{CA:{stateSenate:{'2':{year:2026,mapParty:'democratic'}},stateHouse:{}}}},
+  POLITICS_STATE_LEGISLATIVE_HISTORY:{states:{CA:{stateSenate:{'2':[{year:2024,mapParty:'republican'}]},stateHouse:{}}}}
+ };
  const requested=[];
  const fetch=async url=>{requested.push(url);return {ok:true,json:async()=>({})};};
  vm.runInNewContext(read('assets/js/state-legislative-results.js'),{window,globalThis:window,fetch,AbortSignal:{timeout:()=>({})}});
  const loaded=await window.POLITICS_STATE_LEGISLATIVE_RESULTS.loadState('CA');
  assert.equal(loaded.current.stateSenate['2'].year,2026);
- assert.equal(requested.length,1);
- assert.match(requested[0],/electionwrld\.com/);
+ assert.equal(loaded.history.stateSenate['2'][0].year,2024);
+ assert.equal(requested.length,0);
+});
+
+test('historical shard scripts merge post-2022 state results into one local registry',()=>{
+ const ctx={window:{}};
+ for(const shard of ['a-g','h-m','n-r','s-w'])vm.runInNewContext(read('assets/data/elections/state-legislative-history-'+shard+'.js'),ctx);
+ const d=ctx.window.POLITICS_STATE_LEGISLATIVE_HISTORY;
+ assert.ok(d.states.CA);
+ assert.ok(d.states.NJ);
+ assert.ok(d.states.VA);
+ assert.ok(d.states.LA);
+ assert.ok(d.states.MS);
+ assert.ok(Object.keys(d.states).length>=49);
 });
 
 test('district resolver prefers a 2026 result, otherwise latest historical actual election',()=>{
