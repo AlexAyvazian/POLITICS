@@ -31,6 +31,12 @@ test('Issue Stances uses the requested two hallway scopes and door labels',()=>{
  assert.doesNotMatch(js,/Candidate for State (?:House|Senate)/);
 });
 
+test('Issue Stances daily refresh does not query the unseated 120th Congress API before January 3 2027',()=>{
+ const updater=read('scripts/update_issue_hallways.py');
+ assert.match(updater,/directory_congresses\s*=\s*\[119\]\s*if\s+today\s*<\s*date\(2027,\s*1,\s*3\)\s*else\s*\[119,\s*120\]/);
+ assert.match(updater,/for number in directory_congresses:/);
+});
+
 test('Issue Stances lobby uses the requested American Eagle patriotic wallpaper and circular portal selectors',()=>{
  const css=read('assets/css/issue-stances.css');
  const lobbyImage='wallpaper/American-Eagle-Flag-Patriotic-4th-png-Graphics-113400236-1.jpeg';
