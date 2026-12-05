@@ -89,6 +89,18 @@ test('historical shard scripts merge post-2022 state results into one local regi
  assert.ok(Object.keys(d.states).length>=49);
 });
 
+test('district resolver accepts Census/result aliases without inventing a fuzzy match',()=>{
+ const api=load();
+ const stateData={
+  current:{stateSenate:{ADD:{year:2026,mapParty:'democratic'},A:{year:2026,mapParty:'republican'}},stateHouse:{'A-1':{year:2026,mapParty:'democratic'}}},
+  history:{stateSenate:{},stateHouse:{}}
+ };
+ assert.equal(api.resolveAliases(stateData,'stateSenate',['Addison','ADD'])?.year,2026);
+ assert.equal(api.resolveAliases(stateData,'stateSenate',['00A','A'])?.mapParty,'republican');
+ assert.equal(api.resolveAliases(stateData,'stateHouse',['Addison-1','A-1'])?.mapParty,'democratic');
+ assert.equal(api.resolveAliases(stateData,'stateHouse',['not-a-real-district']),null);
+});
+
 test('district resolver prefers a 2026 result, otherwise latest historical actual election',()=>{
  const api=load();
  const stateData={
