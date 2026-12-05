@@ -261,23 +261,26 @@ test('Alaska election-result joins normalize zero-padded House district IDs',()=
 });
 
 
-test('national statewide maps color 2026 election states from the election cache instead of current officeholder control',()=>{
+test('national statewide maps use schedule-aware election fallback instead of current officeholder control',()=>{
  const js=read('assets/js/congressional-map.js');
  assert.match(js,/function nationalStateParty/);
  assert.match(js,/US_PRESIDENT_2024_STATE_WINNERS/);
- assert.match(js,/US_ELECTION_2026/);
- assert.match(js,/\?\.\[which\]\?\.\[stateCode\]\?\.mapParty/);
+ assert.match(js,/POLITICS_ELECTION_SCHEDULE/);
+ assert.match(js,/scheduledResultYears/);
+ assert.match(js,/electionFor\(which,stateCode\)/);
  assert.doesNotMatch(js,/partyResolver\(\{layer:which,state:stateCode,scope:'state'/);
 });
 
-test('national statewide legends describe 2026 outcomes and keep local winner legend',()=>{
+test('national statewide legends describe most recent outcomes and keep local winner legend',()=>{
  const js=read('assets/js/congressional-map.js');
  assert.match(js,/Democratic 2024 state winner/);
  assert.match(js,/Republican 2024 state winner/);
+ assert.match(js,/Most recent .* election result color key/);
  assert.match(js,/Democratic winner/);
  assert.match(js,/Republican winner/);
  assert.match(js,/Pending \/ uncalled/);
- assert.match(js,/No 2026 race \/ unavailable/);
+ assert.doesNotMatch(js,/No 2026 race \/ unavailable/);
+ assert.match(js,/Result unavailable/);
  assert.match(js,/Democratic '\+unit\+' winner/);
 });
 
@@ -298,8 +301,8 @@ test('certified 2024 presidential state winner cache covers fifty states and DC'
 test('national map labels distinguish incoming 120th Congress results from current-term records',()=>{
  const js=read('assets/js/congressional-map.js');
  assert.match(js,/Incoming 120th Congress/);
- assert.match(js,/2026 U\.S\. Senate election results/);
- assert.match(js,/2026 governor election results/);
+ assert.match(js,/Most recent U\.S\. Senate election by state/);
+ assert.match(js,/Most recent governor election by state/);
  assert.match(js,/2024 presidential statewide winner/);
  assert.doesNotMatch(js,/Select a state to drill into election results/);
 });
