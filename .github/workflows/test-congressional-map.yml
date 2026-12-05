@@ -16,6 +16,8 @@ on:
       - "assets/css/politics.css"
       - "congressional.html"
       - "tests/congressional*.test.mjs"
+      - "tests/state-legislative*.test.mjs"
+      - "assets/js/state-legislative-results.js"
       - "tests/test_boundary_snapshot.py"
       - "scripts/audit_congressional_geometry.mjs"
       - "scripts/audit_party_coverage.mjs"
@@ -50,6 +52,8 @@ jobs:
         run: node --test tests/congressional-chrome.test.mjs
       - name: Verify Congressional Atlas and boundary gateway regression tests
         run: node --test tests/congressional*.test.mjs
+      - name: Verify state legislative election normalization and polygon coverage
+        run: node --test tests/state-legislative*.test.mjs
       - name: Audit all 153 state/layer boundary maps using actual D3
         run: node scripts/audit_congressional_geometry.mjs
       - name: Verify political incumbent joins against all 50 states
