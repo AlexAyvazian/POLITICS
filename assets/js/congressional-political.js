@@ -157,6 +157,11 @@ function render(){
   chunks.push(row('Vice President','JD Vance · Republican'));
   chunks.push(note('As of 11/01/2026 · '+link('https://www.usa.gov/presidents','USAGov current officeholders')));
  }else{
+  if(layer==='governor'&&scope==='state'){
+   const year=String(s.electionDate||'').slice(0,4)||'Most recent';
+   chunks.push(heading(year+' Governor Election result'));
+   chunks.push(...electionSummary(s));
+  }
   if(ns){
    chunks.push(heading('State political control'));
    chunks.push(row('Governor',party(ns.governor)));
@@ -174,8 +179,8 @@ function render(){
    chunks.push(note('D.C. is not a state and has no governor or state legislature. Its elected council is not represented by these state legislative layers.'));
   }
   if(layer==='governor'||scope==='state'){
-   if(gv){chunks.push(heading('Governor'));chunks.push(person({name:gv,party:ns?party(ns.governor):'Party not reported'}));
-    chunks.push(note('NGA roster · '+esc(governors.asOf)+' · '+link(governors.sourceUrl,'source')));}
+   if(gv){chunks.push(heading(layer==='governor'?'Current governor':'Governor'));chunks.push(person({name:gv,party:ns?party(ns.governor):'Party not reported'}));
+    chunks.push(note('Current-term context · NGA roster · '+esc(governors.asOf)+' · '+link(governors.sourceUrl,'source')));}
   }
   if(layer==='house'){
    if(scope==='district'){
@@ -190,9 +195,9 @@ function render(){
     else chunks.push(...people.map(p=>person(p,'federal')));
    }else chunks.push(note('Choose a U.S. House district to see its current representative.'));
   }
-  if((layer==='senate'||layer==='governor')&&scope==='state'){
+  if(layer==='senate'&&scope==='state'){
    const year=String(s.electionDate||'').slice(0,4)||'Most recent';
-   chunks.push(heading(year+' '+(layer==='senate'?'U.S. Senate':'Governor')+' Election result'));
+   chunks.push(heading(year+' U.S. Senate Election result'));
    chunks.push(...electionSummary(s));
   }
   if(layer==='senate'||scope==='state'){
