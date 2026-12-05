@@ -336,7 +336,7 @@ test('certified 2024 presidential state winner cache covers fifty states and DC'
 test('national map labels distinguish incoming 120th Congress results from current-term records',()=>{
  const js=read('assets/js/congressional-map.js');
  assert.match(js,/Incoming 120th Congress/);
- assert.match(js,/Most recent U\.S\. Senate election by state/);
+ assert.match(js,/U\.S\. Senate seats · latest completed election for each seat class/);
  assert.match(js,/Most recent governor election by state/);
  assert.match(js,/2024 presidential statewide winner/);
  assert.doesNotMatch(js,/Select a state to drill into election results/);
