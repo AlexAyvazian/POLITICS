@@ -1391,6 +1391,7 @@ async function fetchLobbyingBulk(u,fetcher=fetch){
 
 const COMPANY_LOGO_MISS_TTL=30*24*60*60;
 const COMPANY_LOGO_TRANSIENT_TTL=6*60*60;
+const COMPANY_LOGO_MATCH_VERSION=2;
 function companyLogoKey(name){
  const core=companyNameCore(name).toLowerCase().replace(/[^a-z0-9]+/g,' ').trim().replace(/\s+/g,'-');
  return 'company-logo:v1:'+core.slice(0,180);
@@ -1407,6 +1408,14 @@ function companyAcronym(value){
  const words=companyNameCore(value).split(/\s+/).filter(Boolean);
  return words.length>1?words.map(x=>x[0]).join(''):'';
 }
+const COMPANY_MATCH_STOPWORDS=new Set([
+ 'AND','FEDERAL','GOVERNMENT','GOVT','SYSTEM','SYSTEMS','SERVICE','SERVICES','SOLUTION','SOLUTIONS',
+ 'MARKETING','MANAGEMENT','HEALTH','MEDICAL','TECH','TECHNOLOGY','TECHNOLOGIES','DEFENSE','DEFENCE',
+ 'AEROSPACE','SECURITY','SUPPORT','OPERATIONS','OPERATING','INTERNATIONAL','GLOBAL','MISSION'
+]);
+function companyDistinctiveTokens(value){
+ return companyNameCore(value).split(/\s+/).filter(token=>token.length>=3&&!COMPANY_MATCH_STOPWORDS.has(token));
+}
 function companyCandidateScore(query,candidate){
  const q=companyNameCore(query),c=companyNameCore(candidate);
  if(!q||!c)return 0;
@@ -1416,16 +1425,43 @@ function companyCandidateScore(query,candidate){
  const short=q.length<c.length?q:c,long=q.length<c.length?c:q;
  if(short.length>=6&&long.startsWith(short+' '))return 90;
  if(short.length>=7&&long.includes(short))return 88;
+ const qTokens=new Set(companyDistinctiveTokens(query));
+ const shared=companyDistinctiveTokens(candidate).filter(token=>qTokens.has(token));
+ if(shared.length)return 72;
  return 0;
 }
-function bestCompanyCandidate(query,rows){
+function rankCompanyCandidate(query,rows){
  let best=null,score=0;
  for(const row of Array.isArray(rows)?rows:[]){
   const candidateName=row?.name||row?.brand?.name||row?.company_name||'';
   const next=companyCandidateScore(query,candidateName);
   if(next>score){best=row;score=next;}
  }
- return score>=88?best:null;
+ return {row:best,score};
+}
+function candidateConsensusKey(item){
+ const domain=String(item?.domain||'').trim().toLowerCase();
+ if(domain)return 'domain:'+domain;
+ const core=companyNameCore(item?.name||'');
+ return core?'name:'+core:'';
+}
+function considerCompanyCandidate(tentatives,item){
+ if(!item||item.score<72||!safeHttps(item.logoUrl))return null;
+ if(item.score>=88)return {found:true,provider:item.provider,name:item.name,domain:item.domain||'',logoUrl:item.logoUrl};
+ const key=candidateConsensusKey(item);
+ if(!key)return null;
+ const prior=tentatives.find(entry=>candidateConsensusKey(entry)===key&&entry.provider!==item.provider);
+ if(prior){
+  return {
+   found:true,
+   provider:prior.provider+'+'+item.provider,
+   name:prior.name||item.name,
+   domain:prior.domain||item.domain||'',
+   logoUrl:prior.logoUrl||item.logoUrl
+  };
+ }
+ tentatives.push(item);
+ return null;
 }
 function safeHttps(value){
  try{const u=new URL(String(value||''));return u.protocol==='https:'?u.toString():null;}catch{return null;}
@@ -1439,17 +1475,22 @@ async function logoProviderJson(url,options,fetcher){
 }
 async function resolveCompanyLogo(name,env,fetcher=fetch){
  let transient=false;
+ const tentatives=[];
  const clientId=key(env,'BRANDFETCH_CLIENT_ID');
  if(clientId){
   const url='https://api.brandfetch.io/v2/search/'+encodeURIComponent(name)+'?c='+encodeURIComponent(clientId);
   const r=await logoProviderJson(url,{headers:{Accept:'application/json'}},fetcher);
   if(r.state==='error')transient=true;
   if(r.state==='ok'){
-   const candidate=bestCompanyCandidate(name,Array.isArray(r.data)?r.data:r.data?.results);
+   const ranked=rankCompanyCandidate(name,Array.isArray(r.data)?r.data:r.data?.results);
+   const candidate=ranked.row;
    const domain=String(candidate?.domain||candidate?.brand?.domain||'').trim().toLowerCase();
    if(/^(?:[a-z0-9-]+\.)+[a-z]{2,}$/i.test(domain)){
-    return {found:true,provider:'brandfetch',name:String(candidate?.name||name),domain,
-     logoUrl:'https://cdn.brandfetch.io/domain/'+encodeURIComponent(domain)+'?c='+encodeURIComponent(clientId)};
+    const accepted=considerCompanyCandidate(tentatives,{
+     score:ranked.score,provider:'brandfetch',name:String(candidate?.name||name),domain,
+     logoUrl:'https://cdn.brandfetch.io/domain/'+encodeURIComponent(domain)+'?c='+encodeURIComponent(clientId)
+    });
+    if(accepted)return accepted;
    }
   }
  }
@@ -1459,10 +1500,16 @@ async function resolveCompanyLogo(name,env,fetcher=fetch){
   const r=await logoProviderJson(url,{headers:{Accept:'application/json',Authorization:'Bearer '+logoDev}},fetcher);
   if(r.state==='error')transient=true;
   if(r.state==='ok'){
-   const candidate=bestCompanyCandidate(name,r.data?.data||r.data?.results);
+   const ranked=rankCompanyCandidate(name,r.data?.data||r.data?.results);
+   const candidate=ranked.row;
    const logoUrl=safeHttps(candidate?.logo_url||candidate?.logoUrl);
    const domain=String(candidate?.domain||'').trim().toLowerCase();
-   if(logoUrl)return {found:true,provider:'logo.dev',name:String(candidate?.name||name),domain,logoUrl};
+   if(logoUrl){
+    const accepted=considerCompanyCandidate(tentatives,{
+     score:ranked.score,provider:'logo.dev',name:String(candidate?.name||name),domain,logoUrl
+    });
+    if(accepted)return accepted;
+   }
   }
  }
  const contextKey=key(env,'CONTEXT_DEV_API_KEY');
@@ -1475,13 +1522,19 @@ async function resolveCompanyLogo(name,env,fetcher=fetch){
   if(r.state==='error')transient=true;
   if(r.state==='ok'){
    const brand=r.data?.brand&&typeof r.data.brand==='object'?r.data.brand:null;
-   if(brand&&companyCandidateScore(name,brand.title||brand.name||name)>=88){
+   if(brand){
     const logos=Array.isArray(brand.logos)?brand.logos:[];
     const picked=logos.find(item=>item?.type==='icon'&&safeHttps(item?.url))||
       logos.find(item=>safeHttps(item?.url));
     const logoUrl=safeHttps(picked?.url);
     const domain=String(brand.domain||'').trim().toLowerCase();
-    if(logoUrl)return {found:true,provider:'context.dev',name:String(brand.title||brand.name||name),domain,logoUrl};
+    if(logoUrl){
+     const accepted=considerCompanyCandidate(tentatives,{
+      score:companyCandidateScore(name,brand.title||brand.name||name),
+      provider:'context.dev',name:String(brand.title||brand.name||name),domain,logoUrl
+     });
+     if(accepted)return accepted;
+    }
    }
   }
  }
@@ -1491,13 +1544,20 @@ async function resolveCompanyLogo(name,env,fetcher=fetch){
   const r=await logoProviderJson(url,{headers:{Accept:'application/json','X-Api-Key':ninja}},fetcher);
   if(r.state==='error')transient=true;
   if(r.state==='ok'){
-   const candidate=bestCompanyCandidate(name,Array.isArray(r.data)?r.data:r.data?.results);
+   const ranked=rankCompanyCandidate(name,Array.isArray(r.data)?r.data:r.data?.results);
+   const candidate=ranked.row;
    const logoUrl=safeHttps(candidate?.image_thumbnail||candidate?.image);
-   if(logoUrl)return {found:true,provider:'api-ninjas',name:String(candidate?.name||name),domain:'',logoUrl};
+   if(logoUrl){
+    const accepted=considerCompanyCandidate(tentatives,{
+     score:ranked.score,provider:'api-ninjas',name:String(candidate?.name||name),domain:'',logoUrl
+    });
+    if(accepted)return accepted;
+   }
   }
  }
  return {found:false,transient};
 }
+
 async function fetchCompanyLogo(u,env,fetcher=fetch){
  const name=String(u.searchParams.get('name')||'').trim();
  if(name.length<2||name.length>180||/[\u0000-\u001f<>]/.test(name))return json({error:'Invalid company name'},400);
@@ -1510,7 +1570,7 @@ async function fetchCompanyLogo(u,env,fetcher=fetch){
   return json({found:true,cached:true,provider:cached.provider||'cache',name:cached.name||name,
    domain:cached.domain||'',logoUrl:cached.logoUrl},200,86400);
  }
- if(cached?.status==='miss')return json({found:false,cached:true,name},200,21600);
+ if(cached?.status==='miss'&&cached?.matchVersion===COMPANY_LOGO_MATCH_VERSION)return json({found:false,cached:true,name},200,21600);
  const result=await resolveCompanyLogo(name,env,fetcher);
  const now=new Date().toISOString();
  if(result.found){
@@ -1519,7 +1579,7 @@ async function fetchCompanyLogo(u,env,fetcher=fetch){
   return json({...result,cached:false},200,86400);
  }
  const ttl=result.transient?COMPANY_LOGO_TRANSIENT_TTL:COMPANY_LOGO_MISS_TTL;
- try{await cache.put(cacheKey,JSON.stringify({status:'miss',checkedAt:now,transient:!!result.transient}),{expiration_ttl:ttl});}catch{}
+ try{await cache.put(cacheKey,JSON.stringify({status:'miss',checkedAt:now,transient:!!result.transient,matchVersion:COMPANY_LOGO_MATCH_VERSION}),{expiration_ttl:ttl});}catch{}
  return json({found:false,cached:false,name},200,result.transient?900:21600);
 }
 
