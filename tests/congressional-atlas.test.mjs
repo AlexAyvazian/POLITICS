@@ -303,3 +303,25 @@ test('national map labels distinguish incoming 120th Congress results from curre
  assert.match(js,/2024 presidential statewide winner/);
  assert.match(js,/Select a state to drill into election results/);
 });
+
+
+test('national House map clips congressional water geometry to the U.S. land outline using the same Albers projection as us-atlas',()=>{
+ const js=read('assets/js/congressional-map.js');
+ assert.match(js,/objects\.nation/,'national land outline must come from the bundled us-atlas topology');
+ assert.match(js,/scale\(1300\)\.translate\(\[487\.5,305\]\)/,'district geometry must use the same projection as counties-albers-10m');
+ assert.match(js,/atlasNationalLandClip/,'national House districts must be clipped to the U.S. land outline');
+ assert.match(js,/clip-path.*atlasNationalLandClip/s);
+ assert.match(js,/atlasNationalLandOutline/,'a clean national shoreline must be drawn over district fills');
+});
+
+test('Congressional Atlas election legend is a vertical side column and does not cover Alaska',()=>{
+ const css=read('assets/css/congressional-map.css');
+ const block=css.match(/\.atlasPartyLegend\{[^}]*\}/s);
+ assert.ok(block,'atlas party legend style must exist');
+ assert.match(block[0],/right:\s*14px/);
+ assert.match(block[0],/top:\s*18px/);
+ assert.match(block[0],/flex-direction:\s*column/);
+ assert.match(block[0],/align-items:\s*flex-start/);
+ assert.doesNotMatch(block[0],/left:\s*14px/,'legend should no longer sit over Alaska on the lower left');
+ assert.doesNotMatch(block[0],/bottom:\s*41px/,'legend should no longer be a bottom horizontal strip');
+});
