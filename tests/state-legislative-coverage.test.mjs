@@ -13,7 +13,8 @@ for(const path of [
  'assets/data/elections/state-legislative-history-h-m.js',
  'assets/data/elections/state-legislative-history-n-r.js',
  'assets/data/elections/state-legislative-history-s-w.js',
- 'assets/data/elections/state-legislative-decided-without-general.js'
+ 'assets/data/elections/state-legislative-decided-without-general.js',
+ 'assets/data/elections/state-legislative-specials-2025-2026.js'
 ])vm.runInNewContext(read(path),ctx);
 vm.runInNewContext(read('assets/js/state-legislative-results.js'),{
  window:ctx.window,globalThis:ctx.window,
@@ -32,7 +33,8 @@ const allowed=new Set(['democratic','republican','other','split','pending']);
 function localStateData(state){
  return {
   current:current[state]||{stateSenate:{},stateHouse:{}},
-  history:history[state]||{stateSenate:{},stateHouse:{}}
+  history:history[state]||{stateSenate:{},stateHouse:{}},
+  specials:ctx.window.POLITICS_STATE_LEGISLATIVE_SPECIALS?.states?.[state]||{stateSenate:{},stateHouse:{}}
  };
 }
 function audit(layer,folder){
