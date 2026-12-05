@@ -144,6 +144,25 @@ function senateCycle(stateCode,from=2000,to=2036){
  for(const [year,codes] of Object.entries(senateSpecials))if(codes.includes(stateCode))years.push(Number(year));
  return uniqSorted(years);
 }
+const senateClassNumber=Object.freeze({I:1,II:2,III:3});
+function senateSeatYears(stateCode,klass,through=2026){
+ if(!senateClassAnchor[klass]||!(senateClassByState[stateCode]||[]).includes(klass))return [];
+ const regular=cycleYears(senateClassAnchor[klass],6,2000,through).filter(year=>year<=through);
+ const special=publishedEvents('senate',stateCode,{from:2026,to:Math.min(through,2032)})
+  .filter(row=>row?.kind==='special'&&Number(row?.seatClass)===senateClassNumber[klass])
+  .map(row=>Number(String(row.date||'').slice(0,4)))
+  .filter(Number.isFinite);
+ return uniqSorted([...regular,...special]).filter(year=>year<=through).sort((a,b)=>b-a);
+}
+function senateSeats(stateCode,through=2026){
+ return (senateClassByState[stateCode]||[]).map(klass=>{
+  const resultYears=senateSeatYears(stateCode,klass,through);
+  const latestResultYear=resultYears[0]||null;
+  const latestWasSpecial=Boolean(latestResultYear&&publishedEvents('senate',stateCode,{from:latestResultYear,to:latestResultYear})
+   .some(row=>row?.kind==='special'&&Number(row?.seatClass)===senateClassNumber[klass]));
+  return Object.freeze({class:klass,classNumber:senateClassNumber[klass],latestResultYear,latestWasSpecial,resultYears:Object.freeze(resultYears)});
+ });
+}
 function governorCycle(stateCode,from=2000,to=2036){
  const row=governors[stateCode];
  return row?cycleYears(row.latestRegularElection,row.termYears,from,to):[];
@@ -194,5 +213,5 @@ function scheduleFor(layer,stateCode,through=2026){
   staggered:Boolean(chamber&&chamber.termYears===4&&chamber.seatsUp2026>0&&chamber.seatsUp2026<chamber.seats),
   source:layer==='senate'?SOURCES.senate:layer==='governor'?SOURCES.governors:(layer==='stateSenate'||layer==='stateHouse')?SOURCES.stateLegislatures2026:layer==='house'?SOURCES.house:null});
 }
-root.POLITICS_ELECTION_SCHEDULE=Object.freeze({AS_OF,SOURCES,classStates:Object.freeze(classStates),senateClassByState:Object.freeze(senateClassByState),senateSpecials,governors:Object.freeze(governors),legislatures:Object.freeze(legislatures),publishedEvents,yearsFor,resultYears,nextYear,latestRegularYear,scheduleFor});
+root.POLITICS_ELECTION_SCHEDULE=Object.freeze({AS_OF,SOURCES,classStates:Object.freeze(classStates),senateClassByState:Object.freeze(senateClassByState),senateSpecials,senateSeatYears,senateSeats,governors:Object.freeze(governors),legislatures:Object.freeze(legislatures),publishedEvents,yearsFor,resultYears,nextYear,latestRegularYear,scheduleFor});
 })(typeof window!=='undefined'?window:globalThis);
