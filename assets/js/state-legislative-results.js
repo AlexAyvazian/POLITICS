@@ -143,8 +143,19 @@ async function loadState(stateCode){
  cache.set(state,task);
  return task;
 }
+function resolveAliases(stateData,layer,aliases){
+ const seen=new Set();
+ for(const alias of Array.isArray(aliases)?aliases:[aliases]){
+  const key=normDistrict(alias);
+  if(!key||seen.has(key))continue;
+  seen.add(key);
+  const result=resolveLoaded(stateData,layer,key);
+  if(result)return result;
+ }
+ return null;
+}
 function resolve(stateData,layer,districtCode){return resolveLoaded(stateData,layer,districtCode);}
 root.POLITICS_STATE_LEGISLATIVE_RESULTS=Object.freeze({
- CURRENT_ROOT,HISTORY_ROOT,partyClass,normDistrict,normalizeCurrent,normalizeHistory,latest,resolveLoaded,loadState,resolve
+ CURRENT_ROOT,HISTORY_ROOT,partyClass,normDistrict,normalizeCurrent,normalizeHistory,latest,resolveLoaded,resolveAliases,loadState,resolve
 });
 })(typeof window!=='undefined'?window:globalThis);
