@@ -10,6 +10,17 @@ function load(){
  return window.POLITICS_STATE_LEGISLATIVE_RESULTS;
 }
 
+test('local 2026 state legislative cache is loaded before the runtime result router',()=>{
+ const ctx={window:{}};
+ vm.runInNewContext(read('assets/data/elections/state-legislative-2026.js'),ctx);
+ const d=ctx.window.POLITICS_STATE_LEGISLATIVE_2026;
+ assert.ok(d?.states?.CA?.stateSenate?.['2']);
+ assert.ok(d?.states?.CA?.stateHouse?.['1']);
+ assert.equal(d.states.CA.stateSenate['2'].year,2026);
+ assert.match(d.states.CA.stateSenate['2'].source,/California Secretary of State/);
+ assert.ok(Object.keys(d.states).length>=40);
+});
+
 test('Call the Map 2026 rows normalize single and multi-member district leaders',()=>{
  const api=load();
  const payload={
