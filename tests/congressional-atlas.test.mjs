@@ -153,6 +153,17 @@ test('state legislative district fills use latest actual election result before 
  assert.match(js,/stateLegElectionResult/);
 });
 
+test('U.S. Senate state drilldown exposes both seat classes and routes counties through the selected seat',()=>{
+ const html=read('congressional.html'),js=read('assets/js/congressional-map.js');
+ assert.match(html,/id="senateSeatTabs"/);
+ assert.match(js,/function senateSeatRace/);
+ assert.match(js,/function senateStateParty/);
+ assert.match(js,/function chooseSenateSeat/);
+ assert.match(js,/senateSeatClass/);
+ assert.match(js,/schedule\?\.senateSeats/);
+ assert.match(js,/layer==='senate'\?selectedSenateRace/);
+});
+
 test('statewide elected offices drill into county election results instead of painting one whole state',()=>{
  const js=read('assets/js/congressional-map.js');
  const html=read('congressional.html');
