@@ -11,13 +11,24 @@ const layers={
  governor:{title:'Governors',type:'countyElection',vintage:'County election results'},
  president:{title:'President',type:'countyElection',vintage:'County election results'}
 };
+const MAP_PAGES=Object.freeze({
+ house:'congressional.html',stateSenate:'congressional-state-senate.html',
+ stateHouse:'congressional-state-house.html',senate:'congressional-us-senate.html',
+ governor:'congressional-governors.html',president:'congressional-president.html'
+});
+const layer=Object.hasOwn(MAP_PAGES,document.body.dataset.atlasMap)?document.body.dataset.atlasMap:'house';
+const route=location.hash.replace(/^#/,'').split('/');
+if(Object.hasOwn(MAP_PAGES,route[1])&&route[1]!==layer){
+ location.replace(MAP_PAGES[route[1]]+location.hash);
+ return;
+}
 const BOUNDARY_ASSETS='assets/data/congressional';
 const svg=d3.select('#districtMap'),tip=$('congressTooltip'),cache=new Map();
 const us=window.topojson.feature(window.US_ATLAS,window.US_ATLAS.objects.states).features.filter(f=>byFips[String(f.id).padStart(2,'0')]);
 const nation=window.topojson.feature(window.US_ATLAS,window.US_ATLAS.objects.nation);
 const countyFeatures=window.topojson.feature(window.US_ATLAS,window.US_ATLAS.objects.counties).features;
 const outlines=new Map(us.map(f=>[String(f.id).padStart(2,'0'),f]));
-let state=null,layer='house',district=null,selectedCounty=null,pendingCode=null,pendingGeoid=null,senateSeatClass=null,seq=0,root,zoom,home=d3.zoomIdentity,chosen=null,partyResolver=null;
+let state=null,district=null,selectedCounty=null,pendingCode=null,pendingGeoid=null,senateSeatClass=null,seq=0,root,zoom,home=d3.zoomIdentity,chosen=null,partyResolver=null;
 const stateLegElectionData=new Map();
 const stateName=()=>byCode[state]?.name||'United States';
 const digits=()=>layer==='house'?2:3;
@@ -515,7 +526,7 @@ function polygons(data,national){
   display(meta(null,byCode[state].fips));
  }
 }
-function boundaryAsset(fips,which=layer){return fips?BOUNDARY_ASSETS+'/'+which+'/'+fips+'.geojson':BOUNDARY_ASSETS+'/US-house.geojson';}
+function boundaryAsset(fips,which=layer){return fips?BOUNDARY_ASSETS+'/'+which+'/'+fips+'.geojson':BOUNDARY_ASSETS+'/US-'+which+'.geojson';}
 async function geojson(url){
  const c=new AbortController(),timer=setTimeout(()=>c.abort(),30000);
  try{
@@ -533,12 +544,21 @@ async function loadStateLegislativeElection(stateCode){
   if(electionData)stateLegElectionData.set(stateCode,electionData);
  }catch(error){/* Districts remain unknown rather than using chamber control. */}
 }
-async function nationalLegislativeBoundaries(which){
+async function nationalLegislativeBoundaries(which,onProgress=()=>{},isCurrent=()=>true){
  const eligible=states.filter(s=>s.abbr!=='DC'&&!(which==='stateHouse'&&s.abbr==='NE'));
  const features=[],missingStates=[];
- // Limit concurrent large boundary requests.
- for(let i=0;i<eligible.length;i+=6){
-  const batch=await Promise.all(eligible.slice(i,i+6).map(async stateRecord=>{
+ // Prefer a compact national snapshot; state files are the transitional fallback.
+ try{
+  const data=await geojson(boundaryAsset(null,which));
+  if(data.features.length<(which==='stateSenate'?1900:4700))throw Error('Incomplete national snapshot');
+  await Promise.all(eligible.map(s=>loadStateLegislativeElection(s.abbr)));
+  return {type:'FeatureCollection',features:data.features,missingStates:[]};
+ }catch(error){/* Fall back to independently loaded state boundaries. */}
+ let next=0,finished=0;
+ async function worker(){
+  while(next<eligible.length&&isCurrent()){
+   const stateRecord=eligible[next++];
+   let item;
    try{
     const [data]=await Promise.all([
      geojson(boundaryAsset(stateRecord.fips,which)),
@@ -546,14 +566,15 @@ async function nationalLegislativeBoundaries(which){
     ]);
     const valid=data.features.filter(f=>f.geometry?.coordinates?.length&&
      String(f.properties?.STATE)===stateRecord.fips&&model.districtCode(f.properties,which)!==null);
-    return {state:stateRecord.abbr,features:valid};
-   }catch(error){return {state:stateRecord.abbr,features:[]};}
-  }));
-  for(const item of batch){
+    item={state:stateRecord.abbr,features:valid};
+   }catch(error){item={state:stateRecord.abbr,features:[]};}
+   if(!isCurrent())return;
    if(item.features.length)features.push(...item.features);
    else missingStates.push(item.state);
+   onProgress({type:'FeatureCollection',features:[...features],missingStates:[...missingStates]},++finished,eligible.length);
   }
  }
+ await Promise.all(Array.from({length:6},worker));
  return {type:'FeatureCollection',features,missingStates};
 }
 async function refresh(){
@@ -574,7 +595,16 @@ async function refresh(){
  status(state?'Loading official '+layers[layer].title+'…':'Loading national '+layers[layer].title+'…');
  try{
   const fips=state?byCode[state].fips:null;
-  const data=!state&&legislative?await nationalLegislativeBoundaries(layer):await geojson(boundaryAsset(fips));
+  const data=!state&&legislative?await nationalLegislativeBoundaries(layer,(partial,finished,total)=>{
+   if(turn!==seq)return;
+   if(partial.features.length){
+    const collection=model.rewindForD3({type:'FeatureCollection',features:partial.features});
+    const group=root.select('.atlasNationalDistricts');
+    if(group.empty())polygons(collection,true);
+    else plot(collection.features,d3.geoPath(d3.geoAlbersUsa().scale(1300).translate([487.5,305])),false,group);
+   }
+   status('Loading '+layers[layer].title+' · '+finished+' / '+total+' states');
+  },()=>turn===seq):await geojson(boundaryAsset(fips));
   if(turn!==seq)return;
   const valid=data.features.filter(f=>f.geometry?.coordinates?.length&&byFips[String(f.properties?.STATE)]);
   if(!valid.length){
@@ -599,10 +629,8 @@ function chooseSenateSeat(klass){
  senateSeatClass=klass;refresh();return true;
 }
 function chooseLayer(value){
- if(!layers[value]||value===layer)return;
- layer=value;pendingCode=null;pendingGeoid=null;
- senateSeatClass=layer==='senate'&&state?defaultSenateSeatClass(state):null;
- refresh();
+ if(!Object.hasOwn(MAP_PAGES,value)||value===layer)return;
+ location.assign(MAP_PAGES[value]);
 }
 function find(){
  const text=$('districtSearch').value.trim();if(!text)return;
@@ -621,9 +649,7 @@ function find(){
  }
  status('No matching geography. Try California, CA-05, or a district number.');
 }
-const route=location.hash.replace(/^#/,'').split('/');
 if(byCode[route[0]])state=route[0];
-if(layers[route[1]])layer=route[1];
 if(layer==='senate'&&/^(I|II|III)$/.test(route[2]||''))senateSeatClass=route[2];
 else if(/^\d{1,3}$/.test(route[2]||''))pendingCode=route[2];
 if(layer==='senate'&&state&&!senateSeatClass)senateSeatClass=defaultSenateSeatClass(state);
