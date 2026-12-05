@@ -30,6 +30,21 @@ test('senate classes and specials create state-specific fallback years',()=>{
  assert.deepEqual(Array.from(s.resultYears('senate','AK',2026).slice(0,3)),[2026,2022,2020]);
 });
 
+test('U.S. Senate schedule keeps both seats separate by class and applies special-election overrides',()=>{
+ const ca=s.senateSeats('CA',2026);
+ assert.deepEqual(ca.map(x=>x.class),['I','III']);
+ assert.equal(ca.find(x=>x.class==='I').latestResultYear,2024);
+ assert.equal(ca.find(x=>x.class==='III').latestResultYear,2022);
+ const fl=s.senateSeats('FL',2026);
+ assert.equal(fl.find(x=>x.class==='I').latestResultYear,2024);
+ assert.equal(fl.find(x=>x.class==='III').latestResultYear,2026);
+ assert.equal(fl.find(x=>x.class==='III').latestWasSpecial,true);
+ const ak=s.senateSeats('AK',2026);
+ assert.deepEqual(ak.map(x=>x.class),['II','III']);
+ assert.equal(ak.find(x=>x.class==='II').latestResultYear,2026);
+ assert.equal(ak.find(x=>x.class==='III').latestResultYear,2022);
+});
+
 test('governors use each states actual latest cycle and future term',()=>{
  for(const [state,latest,next] of [['AZ',2026,2030],['VA',2025,2029],['WA',2024,2028],['LA',2023,2027],['NH',2026,2028]]){
   assert.equal(s.latestRegularYear('governor',state,2026),latest,state);
