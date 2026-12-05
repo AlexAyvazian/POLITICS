@@ -127,12 +127,16 @@ body[data-view="congress"] button,body[data-view="congress"] input,body[data-vie
 #districtMap .atlasFeature[data-party="vacant"]{fill:#e9faff;stroke:#a3e5ff;stroke-width:1.25}
 #districtMap .atlasFeature[data-party="unknown"]{fill:#344d68}
 #districtMap .atlasFeature[data-party]:hover{filter:brightness(1.19)}
+#districtMap .atlasNationalLandOutline{
+ fill:none;stroke:#b6cce0;stroke-width:1.15;vector-effect:non-scaling-stroke;
+ pointer-events:none;opacity:.95
+}
 #districtMap .atlasFeature[data-party][data-active="true"]{
  stroke:#f0fdff;stroke-width:2;filter:brightness(1.18) drop-shadow(0 0 5px rgba(151,232,255,.50));
 }
 .atlasPartyLegend{
- position:absolute;z-index:4;left:14px;bottom:41px;max-width:min(650px,calc(100% - 105px));
- display:flex;align-items:center;gap:8px 15px;flex-wrap:wrap;
+ position:absolute;z-index:4;right:14px;top:18px;max-width:min(230px,calc(100% - 28px));
+ display:flex;flex-direction:column;align-items:flex-start;gap:8px;flex-wrap:nowrap;
  padding:10px 12px;border:1px solid rgba(174,218,244,.23);
  border-radius:11px;background:rgba(5,12,28,.83);
  box-shadow:0 5px 26px rgba(0,0,0,.24);
@@ -150,7 +154,7 @@ body[data-view="congress"] button,body[data-view="congress"] input,body[data-vie
 .atlasPartySwatch.unknown{background:#344d68}
 .atlasPartyLegend small{font-size:10px;color:#a3b7ce;width:100%;line-height:1.35}
 @media(max-width:650px){
- .atlasPartyLegend{left:8px;bottom:36px;padding:7px;max-width:calc(100% - 60px);gap:4px 8px;font-size:10px}
+ .atlasPartyLegend{right:8px;top:8px;padding:7px;max-width:175px;gap:5px;font-size:9px}
  .atlasPartyLegend small{font-size:9px}
 }
 /* Keep the district NUMERAL at constant physical size during zoom. Geometry,
