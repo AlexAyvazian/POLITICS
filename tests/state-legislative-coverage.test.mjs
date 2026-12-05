@@ -43,8 +43,9 @@ function audit(layer,folder){
   const geo=JSON.parse(read('assets/data/congressional/'+folder+'/'+file));
   for(const feature of geo.features||[]){
    if(!feature?.geometry)continue;
-   summary.features++;
    const code=model.districtCode(feature.properties,layer);
+   if(code===null)continue;
+   summary.features++;
    const aliases=model.districtAliases(feature.properties,layer);
    const result=api.resolveAliases(localStateData(state),layer,aliases);
    if(result&&allowed.has(result.mapParty)){summary.resolved++;continue;}
