@@ -15,8 +15,11 @@ const SOURCES=Object.freeze({
  governorTerms:'https://www.nga.org/governors/powers-and-authority/',
  stateLegislatures2026:'https://www.ncsl.org/elections-and-campaigns/2026-legislative-races-by-state-and-chamber',
  stateLegislatures2024:'https://www.ncsl.org/elections-and-campaigns/2024-legislative-races-by-state-and-chamber',
- stateElections2025:'https://www.ncsl.org/elections-and-campaigns/ncsl-state-elections-2025'
+ stateElections2025:'https://www.ncsl.org/elections-and-campaigns/ncsl-state-elections-2025',
+ calendar:'https://www.electionwrld.com/data'
 });
+const publishedCalendar=Array.isArray(root.POLITICS_PUBLISHED_ELECTION_CALENDAR?.rows)?root.POLITICS_PUBLISHED_ELECTION_CALENDAR.rows:[];
+const publishedOffice=Object.freeze({president:'President',house:'US House',senate:'US Senate',governor:'Governor',stateSenate:'State Senate',stateHouse:'State House'});
 const uniqSorted=values=>[...new Set(values.filter(Number.isFinite))].sort((a,b)=>a-b);
 const cycleYears=(anchor,step,from=2000,to=2036)=>{
  const out=[];
@@ -145,7 +148,21 @@ function governorCycle(stateCode,from=2000,to=2036){
  const row=governors[stateCode];
  return row?cycleYears(row.latestRegularElection,row.termYears,from,to):[];
 }
-function yearsFor(layer,stateCode,{from=2000,to=2036}={}){
+function publishedEvents(layer,stateCode,{district=null,from=2026,to=2032}={}){
+ const office=publishedOffice[layer],state=String(stateCode||'').toUpperCase();
+ if(!office||!state)return [];
+ const wantedDistrict=district===null||district===undefined?null:String(Number(district)||district).replace(/^0+/,'')||'0';
+ return publishedCalendar.filter(row=>{
+  if(row?.office!==office||String(row?.state||'').toUpperCase()!==state)return false;
+  const year=Number(String(row?.date||'').slice(0,4));
+  if(!Number.isFinite(year)||year<from||year>to)return false;
+  if(wantedDistrict===null)return true;
+  if(row?.district===null||row?.district===undefined||row?.district==='')return true;
+  const rowDistrict=String(Number(row.district)||row.district).replace(/^0+/,'')||'0';
+  return rowDistrict===wantedDistrict;
+ }).slice().sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+}
+function cycleOnlyYears(layer,stateCode,from,to){
  if(layer==='president')return cycleYears(2024,4,from,to);
  if(layer==='house')return cycleYears(2026,2,from,to);
  if(layer==='senate')return senateCycle(stateCode,from,to);
@@ -153,11 +170,19 @@ function yearsFor(layer,stateCode,{from=2000,to=2036}={}){
  if(layer==='stateSenate'||layer==='stateHouse')return legislativeCycle(stateCode,layer,from,to);
  return [];
 }
+function yearsFor(layer,stateCode,{from=2000,to=2036}={}){
+ if((layer==='stateSenate'||layer==='stateHouse')&&!legislatures[stateCode]?.[layer])return [];
+ const base=cycleOnlyYears(layer,stateCode,from,to);
+ const published=publishedEvents(layer,stateCode,{from:Math.max(2026,from),to:Math.min(2032,to)}).map(row=>Number(String(row.date).slice(0,4)));
+ return uniqSorted([...base,...published]);
+}
 function resultYears(layer,stateCode,through=2026){
  return yearsFor(layer,stateCode,{from:2000,to:through}).filter(y=>y<=through).sort((a,b)=>b-a);
 }
 function nextYear(layer,stateCode,after=2026){
- return yearsFor(layer,stateCode,{from:after+1,to:after+12}).find(y=>y>after)||null;
+ const published=publishedEvents(layer,stateCode,{from:after+1,to:Math.min(2032,after+12)}).find(row=>Number(String(row.date).slice(0,4))>after);
+ if(published)return Number(String(published.date).slice(0,4));
+ return cycleOnlyYears(layer,stateCode,after+1,after+12).find(y=>y>after)||null;
 }
 function latestRegularYear(layer,stateCode,through=2026){return resultYears(layer,stateCode,through)[0]||null;}
 function scheduleFor(layer,stateCode,through=2026){
@@ -169,5 +194,5 @@ function scheduleFor(layer,stateCode,through=2026){
   staggered:Boolean(chamber&&chamber.termYears===4&&chamber.seatsUp2026>0&&chamber.seatsUp2026<chamber.seats),
   source:layer==='senate'?SOURCES.senate:layer==='governor'?SOURCES.governors:(layer==='stateSenate'||layer==='stateHouse')?SOURCES.stateLegislatures2026:layer==='house'?SOURCES.house:null});
 }
-root.POLITICS_ELECTION_SCHEDULE=Object.freeze({AS_OF,SOURCES,classStates:Object.freeze(classStates),senateClassByState:Object.freeze(senateClassByState),senateSpecials,governors:Object.freeze(governors),legislatures:Object.freeze(legislatures),yearsFor,resultYears,nextYear,latestRegularYear,scheduleFor});
+root.POLITICS_ELECTION_SCHEDULE=Object.freeze({AS_OF,SOURCES,classStates:Object.freeze(classStates),senateClassByState:Object.freeze(senateClassByState),senateSpecials,governors:Object.freeze(governors),legislatures:Object.freeze(legislatures),publishedEvents,yearsFor,resultYears,nextYear,latestRegularYear,scheduleFor});
 })(typeof window!=='undefined'?window:globalThis);
