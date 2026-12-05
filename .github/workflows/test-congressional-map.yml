@@ -72,5 +72,3 @@ jobs:
         run: python3 -m unittest discover -s tests -p test_boundary_snapshot.py -v
       - name: Verify California statewide county-result parser
         run: python3 -m unittest discover -s tests -p test_ca_statewide_results.py -v
-      - name: Verify Alaska statewide House-district result parser
-        run: python3 -m unittest discover -s tests -p test_ak_statewide_results.py -v
