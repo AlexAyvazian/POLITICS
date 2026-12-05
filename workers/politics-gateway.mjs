@@ -1391,7 +1391,7 @@ async function fetchLobbyingBulk(u,fetcher=fetch){
 
 const COMPANY_LOGO_MISS_TTL=30*24*60*60;
 const COMPANY_LOGO_TRANSIENT_TTL=6*60*60;
-const COMPANY_LOGO_MATCH_VERSION=2;
+const COMPANY_LOGO_MATCH_VERSION=3;
 function companyLogoKey(name){
  const core=companyNameCore(name).toLowerCase().replace(/[^a-z0-9]+/g,' ').trim().replace(/\s+/g,'-');
  return 'company-logo:v1:'+core.slice(0,180);
@@ -1529,11 +1529,10 @@ async function resolveCompanyLogo(name,env,fetcher=fetch){
     const logoUrl=safeHttps(picked?.url);
     const domain=String(brand.domain||'').trim().toLowerCase();
     if(logoUrl){
-     const accepted=considerCompanyCandidate(tentatives,{
-      score:companyCandidateScore(name,brand.title||brand.name||name),
-      provider:'context.dev',name:String(brand.title||brand.name||name),domain,logoUrl
-     });
-     if(accepted)return accepted;
+     const score=companyCandidateScore(name,brand.title||brand.name||name);
+     if(score>=72){
+      return {found:true,provider:'context.dev',name:String(brand.title||brand.name||name),domain,logoUrl};
+     }
     }
    }
   }
@@ -1552,6 +1551,32 @@ async function resolveCompanyLogo(name,env,fetcher=fetch){
      score:ranked.score,provider:'api-ninjas',name:String(candidate?.name||name),domain:'',logoUrl
     });
     if(accepted)return accepted;
+   }
+  }
+ }
+ if(contextKey){
+  const originalCore=companyNameCore(name);
+  const parentToken=companyDistinctiveTokens(name)[0]||'';
+  if(parentToken.length>=3&&parentToken.length<=12&&originalCore.startsWith(parentToken+' ')){
+   const r=await logoProviderJson('https://api.context.dev/v1/brand/retrieve',{
+    method:'POST',
+    headers:{Accept:'application/json','Content-Type':'application/json',Authorization:'Bearer '+contextKey},
+    body:JSON.stringify({type:'by_name',name:parentToken,maxSpeed:true,maxAgeMs:31536000000})
+   },fetcher);
+   if(r.state==='error')transient=true;
+   if(r.state==='ok'){
+    const brand=r.data?.brand&&typeof r.data.brand==='object'?r.data.brand:null;
+    if(brand){
+     const logos=Array.isArray(brand.logos)?brand.logos:[];
+     const picked=logos.find(item=>item?.type==='icon'&&safeHttps(item?.url))||
+       logos.find(item=>safeHttps(item?.url));
+     const logoUrl=safeHttps(picked?.url);
+     const domain=String(brand.domain||'').trim().toLowerCase();
+     const title=String(brand.title||brand.name||'');
+     if(logoUrl&&companyCandidateScore(parentToken,title)>=88&&companyCandidateScore(name,title)>=72){
+      return {found:true,provider:'context.dev-parent',name:title||parentToken,domain,logoUrl};
+     }
+    }
    }
   }
  }
