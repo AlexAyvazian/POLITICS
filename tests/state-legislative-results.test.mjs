@@ -113,6 +113,36 @@ test('canceled-general supplement records seats decided before November without 
  assert.equal(history.OK.stateSenate['11'][0].winner,'Regina Goodwin');
 });
 
+test('real 2025-2026 special-election overlay supersedes stale regular results by date',()=>{
+ const ctx={window:{}};
+ for(const path of [
+  'assets/data/elections/state-legislative-2026.js',
+  'assets/data/elections/state-legislative-history-a-g.js',
+  'assets/data/elections/state-legislative-history-h-m.js',
+  'assets/data/elections/state-legislative-history-n-r.js',
+  'assets/data/elections/state-legislative-history-s-w.js',
+  'assets/data/elections/state-legislative-decided-without-general.js',
+  'assets/data/elections/state-legislative-specials-2025-2026.js'
+ ])vm.runInNewContext(read(path),ctx);
+ const current=ctx.window.POLITICS_STATE_LEGISLATIVE_2026.states;
+ const history=ctx.window.POLITICS_STATE_LEGISLATIVE_HISTORY.states;
+ const specials=ctx.window.POLITICS_STATE_LEGISLATIVE_SPECIALS.states;
+ const api=load();
+ const fl=api.resolveLoaded({current:current.FL,history:history.FL,specials:specials.FL},'stateSenate','15');
+ assert.equal(fl.electionDate,'2025-09-02');
+ assert.equal(fl.winner,'LaVon Bracy Davis');
+ const la=api.resolveLoaded({current:current.LA,history:history.LA,specials:specials.LA},'stateSenate','3');
+ assert.equal(la.electionDate,'2026-03-14');
+ assert.equal(la.winner,'Sidney Barthelemy II');
+ const ms77=api.resolveLoaded({current:current.MS,history:history.MS,specials:specials.MS},'stateHouse','77');
+ assert.equal(ms77.electionDate,'2026-12-01');
+ assert.equal(ms77.winner,'Melissa Sullivan');
+ const ms70=api.resolveLoaded({current:current.MS,history:history.MS,specials:specials.MS},'stateHouse','70');
+ assert.equal(ms70.electionDate,'2026-12-01');
+ assert.equal(ms70.mapParty,'pending');
+ assert.equal(ms70.winner,null);
+});
+
 test('district resolver accepts Census/result aliases without inventing a fuzzy match',()=>{
  const api=load();
  const stateData={
