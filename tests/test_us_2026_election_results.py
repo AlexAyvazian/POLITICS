@@ -46,6 +46,17 @@ class ElectionCacheTests(unittest.TestCase):
             ],
         }
 
+    def test_accepts_current_v2_open_data_schema(self):
+        self.races["schema_version"]="ctm-results-open-data-v2"
+        self.counties["schema_version"]="ctm-results-open-data-v2"
+        data=source.build_cache(self.races,self.counties)
+        self.assertEqual(data["house"]["CA-01"]["winner"],"Mike McGuire")
+
+    def test_rejects_unknown_open_data_schema(self):
+        self.races["schema_version"]="ctm-results-open-data-v99"
+        with self.assertRaisesRegex(ValueError,"Unexpected election-result schema"):
+            source.build_cache(self.races,self.counties)
+
     def test_builds_called_house_results_and_keeps_uncalled_house_seats_pending(self):
         data = source.build_cache(self.races, self.counties)
         called = data["house"]["CA-01"]
