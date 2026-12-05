@@ -207,8 +207,8 @@ test('statewide election map labels the election and county-result source instea
 
 test('statewide county-result layers use an election-result legend instead of a vacancy legend',()=>{
  const js=read('assets/js/congressional-map.js');
- assert.match(js,/Democratic '\+unit\+' winner/);
- assert.match(js,/Republican '\+unit\+' winner/);
+ assert.match(js,/Democratic county winner/);
+ assert.match(js,/Republican county winner/);
  assert.doesNotMatch(js,/state==='AK'\?'House district':'county'/);
  assert.match(js,/county election winner color key/);
  assert.match(js,/Result unavailable/);
@@ -302,7 +302,7 @@ test('national statewide legends describe most recent outcomes and keep local wi
  assert.match(js,/Pending \/ uncalled/);
  assert.doesNotMatch(js,/No 2026 race \/ unavailable/);
  assert.match(js,/Result unavailable/);
- assert.match(js,/Democratic '\+unit\+' winner/);
+ assert.match(js,/Democratic county winner/);
 });
 
 test('historical election cache provides nationwide county fallbacks for president governor and senate',()=>{
