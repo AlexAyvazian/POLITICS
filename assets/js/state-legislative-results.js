@@ -109,10 +109,12 @@ function latest(records){
 }
 function resolveLoaded(stateData,layer,districtCode){
  if(!stateData||!['stateSenate','stateHouse'].includes(layer))return null;
- const key=normDistrict(districtCode);
+ const key=normDistrict(districtCode),records=[];
  const current=stateData.current?.[layer]?.[key]||null;
- if(current)return current;
- return latest(stateData.history?.[layer]?.[key]||[]);
+ if(current)records.push(current);
+ records.push(...(stateData.history?.[layer]?.[key]||[]));
+ records.push(...(stateData.specials?.[layer]?.[key]||[]));
+ return latest(records);
 }
 async function getJson(url){
  const response=await fetch(url,{headers:{Accept:'application/json'},credentials:'omit',cache:'default',signal:AbortSignal.timeout(30000)});
@@ -125,6 +127,7 @@ async function loadState(stateCode){
  if(cache.has(state))return cache.get(state);
  const localCurrent=root.POLITICS_STATE_LEGISLATIVE_2026?.states?.[state]||null;
  const localHistory=root.POLITICS_STATE_LEGISLATIVE_HISTORY?.states?.[state]||null;
+ const localSpecials=root.POLITICS_STATE_LEGISLATIVE_SPECIALS?.states?.[state]||{stateSenate:{},stateHouse:{}};
  const currentTask=localCurrent?Promise.resolve(null):getJson(CURRENT_ROOT+state+'.json');
  const historyTask=localHistory?Promise.resolve(null):getJson(HISTORY_ROOT+state.toLowerCase());
  const task=Promise.allSettled([currentTask,historyTask]).then(results=>{
@@ -135,7 +138,7 @@ async function loadState(stateCode){
   const normalizedHistory=localHistory||
    (historyPayload?normalizeHistory(state,historyPayload):{stateSenate:{},stateHouse:{}});
   return {
-   state,current:normalizedCurrent,history:normalizedHistory,
+   state,current:normalizedCurrent,history:normalizedHistory,specials:localSpecials,
    currentStatus:localCurrent?'local':results[0].status==='fulfilled'?'loaded':'unavailable',
    historyStatus:localHistory?'local':results[1].status==='fulfilled'?'loaded':'unavailable'
   };
