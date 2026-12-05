@@ -1,7 +1,7 @@
 /* Standalone Congressional Atlas: geographic boundaries and election-result interactions. */
 (function(){
 'use strict';
-const $=id=>document.getElementById(id),d3=window.d3,states=window.GEO_STATES,model=window.CONGRESSIONAL_MODEL,partyModel=window.CONGRESSIONAL_POLITICAL_MODEL;
+const $=id=>document.getElementById(id),d3=window.d3,states=window.GEO_STATES,model=window.CONGRESSIONAL_MODEL,partyModel=window.CONGRESSIONAL_POLITICAL_MODEL,schedule=window.POLITICS_ELECTION_SCHEDULE;
 const byFips=Object.fromEntries(states.map(s=>[s.fips,s])),byCode=Object.fromEntries(states.map(s=>[s.abbr,s]));
 const layers={
  house:{title:'U.S. House districts',type:'district',id:0,vintage:'120th Congress · January 2026 Census boundaries'},
@@ -42,15 +42,38 @@ const meta=(feature,fips)=>{
   sourceUrl:electionResult?.pageUrl||electionResult?.sourceUrl||null,
   electionTitle:electionResult?.title||null,electionResult};
 };
-function electionFor(which,stateCode){
- if(['senate','governor'].includes(which)){
-  const nationwide=window.US_ELECTION_2026;
-  if(nationwide)return nationwide?.[which]?.[stateCode]||null;
+function scheduledResultYears(which,stateCode){
+ const years=schedule?.resultYears?.(which,stateCode,2026);
+ return Array.isArray(years)&&years.length?years:[2026,2025,2024,2023,2022,2020];
+}
+function raceYear(race){return Number(String(race?.electionDate||'').slice(0,4))||null;}
+function electionByYear(which,stateCode,year){
+ if(year===2026&&['senate','governor'].includes(which)){
+  const race=window.US_ELECTION_2026?.[which]?.[stateCode]||null;
+  if(race)return race;
  }
- if(stateCode==='AK')return window.AK_STATEWIDE_ELECTION_RESULTS?.[which]||null;
- if(stateCode!=='CA')return null;
- if(which==='governor')return window.CA_GOVERNOR_2026_RESULTS||null;
- return window.STATEWIDE_ELECTION_RESULTS?.states?.CA?.[which]||null;
+ if(stateCode==='AK'){
+  const race=window.AK_STATEWIDE_ELECTION_RESULTS?.[which]||null;
+  if(race&&raceYear(race)===year)return race;
+ }
+ if(stateCode==='CA'){
+  if(which==='governor'){
+   const race=window.CA_GOVERNOR_2026_RESULTS||null;
+   if(race&&raceYear(race)===year)return race;
+  }
+  const race=window.STATEWIDE_ELECTION_RESULTS?.states?.CA?.[which]||null;
+  if(race&&raceYear(race)===year)return race;
+ }
+ return window.POLITICS_ELECTION_RESULTS?.[which]?.[year]?.[stateCode]||
+  window.US_ELECTION_HISTORY?.[which]?.[year]?.[stateCode]||null;
+}
+function electionFor(which,stateCode){
+ if(!stateCode)return null;
+ for(const year of scheduledResultYears(which,stateCode)){
+  const race=electionByYear(which,stateCode,year);
+  if(race)return race;
+ }
+ return null;
 }
 function countyElectionResult(which,stateCode,countyFips){
  const race=electionFor(which,stateCode);
@@ -63,7 +86,7 @@ function alaskaElectionResult(which,districtCode){
 }
 function nationalStateParty(which,stateCode){
  if(which==='president')return window.US_PRESIDENT_2024_STATE_WINNERS?.states?.[stateCode]||'unknown';
- const result=window.US_ELECTION_2026?.[which]?.[stateCode]?.mapParty||'unknown';
+ const result=electionFor(which,stateCode)?.mapParty||'unknown';
  return ['democratic','republican','other','split','pending'].includes(result)?result:'unknown';
 }
 function status(text){$('congressLoading').hidden=!text;$('congressLoading').textContent=text||'';}
@@ -161,14 +184,14 @@ function updateLegend(){
     '<span class="atlasLegendPair"><i class="atlasPartySwatch rep" aria-hidden="true"></i> Republican 2024 state winner</span>'+
     unavailable;
   }else{
-   legend.setAttribute('aria-label','2026 '+layers[layer].title+' election result color key');
+   legend.setAttribute('aria-label','Most recent '+layers[layer].title+' election result color key');
    legend.innerHTML=
     '<span class="atlasLegendPair"><i class="atlasPartySwatch dem" aria-hidden="true"></i> Democratic winner</span>'+
     '<span class="atlasLegendPair"><i class="atlasPartySwatch rep" aria-hidden="true"></i> Republican winner</span>'+
     '<span class="atlasLegendPair"><i class="atlasPartySwatch other" aria-hidden="true"></i> Other winner</span>'+
     '<span class="atlasLegendPair"><i class="atlasPartySwatch split" aria-hidden="true"></i> Split multiple races</span>'+
     pending+
-    '<span class="atlasLegendPair"><i class="atlasPartySwatch unknown" aria-hidden="true"></i> No 2026 race / unavailable</span>';
+    '<span class="atlasLegendPair"><i class="atlasPartySwatch unknown" aria-hidden="true"></i> Result unavailable</span>';
   }
  }else if(layers[layer].type==='countyElection'){
   const unit=state==='AK'?'House district':'county';
@@ -202,10 +225,16 @@ function ui(){
  $('congressBack').hidden=!state;
  $('districtMapLabel').textContent=stateName()+' · '+layers[layer].title;
  if(!state&&layer==='house')$('districtVintage').textContent='Incoming 120th Congress · 2026 House election results';
- else if(!state&&layer==='senate')$('districtVintage').textContent='2026 U.S. Senate election results';
- else if(!state&&layer==='governor')$('districtVintage').textContent='2026 governor election results';
+ else if(!state&&layer==='senate')$('districtVintage').textContent='Most recent U.S. Senate election by state · regular classes plus special elections';
+ else if(!state&&layer==='governor')$('districtVintage').textContent='Most recent governor election by state · 2026 / 2025 / 2024 / 2023 cycles';
  else if(!state&&layer==='president')$('districtVintage').textContent='2024 presidential statewide winner';
- else $('districtVintage').textContent=layers[layer].vintage;
+ else if(state&&(layer==='stateSenate'||layer==='stateHouse')){
+  const info=schedule?.scheduleFor?.(layer,state,2026);
+  if(info?.latestRegularYear){
+   const cycle=info.staggered?info.latestRegularYear+' + prior district cycle':String(info.latestRegularYear);
+   $('districtVintage').textContent='Regular election schedule: '+cycle+(info.nextRegularYear?' · next '+info.nextRegularYear:'');
+  }else $('districtVintage').textContent=layers[layer].vintage;
+ }else $('districtVintage').textContent=layers[layer].vintage;
  document.querySelectorAll('[data-atlas-layer]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.atlasLayer===layer)));
 }
 function syncDistrictLabels(k){
@@ -321,9 +350,10 @@ function countyElectionMap(){
    status('County election results have not been published to this map yet.');
   else status('');
  }else{
+  const expected=schedule?.latestRegularYear?.(layer,state,2026)||null;
   $('districtMapLabel').textContent=stateName()+' · '+layers[layer].title+' · County results unavailable';
-  $('districtVintage').textContent='County boundaries shown · Election results unavailable for this state';
-  status('County election results are not yet available for '+stateName()+'.');
+  $('districtVintage').textContent=expected?'Most recent scheduled election: '+expected+' · county results not yet imported':'County boundaries shown · Election results unavailable for this state';
+  status('County election results are not yet available for '+stateName()+(expected?' for its '+expected+' '+layers[layer].title+' election.':'.'));
  }
  display(meta(null,stateRecord.fips));
 }
