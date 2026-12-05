@@ -77,6 +77,22 @@ test('loadState uses fully local current and historical snapshots when both are 
  assert.equal(requested.length,0);
 });
 
+test('a loaded local registry treats states with no current-cycle race as intentionally empty, not a reason to hit the network',async()=>{
+ const window={
+  POLITICS_STATE_LEGISLATIVE_2026:{states:{CA:{stateSenate:{},stateHouse:{}}}},
+  POLITICS_STATE_LEGISLATIVE_HISTORY:{states:{VA:{stateSenate:{'1':[{year:2023,mapParty:'democratic'}]},stateHouse:{'1':[{year:2025,mapParty:'republican'}]}}}}
+ };
+ const requested=[];
+ const fetch=async url=>{requested.push(url);throw Error('network should not be used when local registries are loaded');};
+ vm.runInNewContext(read('assets/js/state-legislative-results.js'),{window,globalThis:window,fetch,AbortSignal:{timeout:()=>({})}});
+ const loaded=await window.POLITICS_STATE_LEGISLATIVE_RESULTS.loadState('VA');
+ assert.deepEqual(Object.keys(loaded.current.stateSenate),[]);
+ assert.equal(loaded.history.stateHouse['1'][0].year,2025);
+ assert.equal(loaded.currentStatus,'local');
+ assert.equal(loaded.historyStatus,'local');
+ assert.equal(requested.length,0);
+});
+
 test('historical shard scripts merge post-2022 state results into one local registry',()=>{
  const ctx={window:{}};
  for(const shard of ['a-g','h-m','n-r','s-w'])vm.runInNewContext(read('assets/data/elections/state-legislative-history-'+shard+'.js'),ctx);
