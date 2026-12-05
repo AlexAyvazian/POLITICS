@@ -41,9 +41,23 @@ def _party(code):
 def build_race(payload,title,page_url,data_source_url=None):
     pair=payload.get("pair") or {}
     a,b=pair.get("a"),pair.get("b")
-    candidates={str(row.get("name")):str(row.get("party") or "") for row in payload.get("candidates") or []}
+    candidate_rows=[row for row in (payload.get("candidates") or []) if isinstance(row,dict)]
+    candidates={}
+    display_names={}
+    for row in candidate_rows:
+        party=str(row.get("party") or "")
+        key=str(row.get("key") or "").strip()
+        name=str(row.get("name") or "").strip()
+        if key:
+            candidates[key]=party
+            display_names[key]=name or key
+        if name:
+            candidates[name]=party
+            display_names[name]=name
     if not a or not b or a not in candidates or b not in candidates:
         raise ValueError("Missing Alaska statewide comparison pair")
+    a_name=display_names.get(a,a)
+    b_name=display_names.get(b,b)
     districts={}
     for row in payload.get("units") or []:
         if not isinstance(row,list) or len(row)<4:continue
@@ -55,13 +69,15 @@ def build_race(payload,title,page_url,data_source_url=None):
             continue
         if not 1<=district<=40:continue
         a_wins=av>bv
-        winner=a if a_wins else b
-        runner=b if a_wins else a
+        winner_key=a if a_wins else b
+        runner_key=b if a_wins else a
+        winner=display_names.get(winner_key,winner_key)
+        runner=display_names.get(runner_key,runner_key)
         winner_votes=av if a_wins else bv
         runner_votes=bv if a_wins else av
         districts[str(district)]={
             "district":district,
-            "party":_party(candidates.get(winner)),
+            "party":_party(candidates.get(winner_key)),
             "winner":winner,
             "winnerVotes":winner_votes,
             "winnerPct":round(winner_votes/total*100,1) if total else None,
