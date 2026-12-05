@@ -1,0 +1,67 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {readFileSync} from 'node:fs';
+
+const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+function load(){
+ const window={};
+ vm.runInNewContext(read('assets/js/state-legislative-results.js'),{window,globalThis:window,fetch:async()=>{throw Error('not used')},AbortSignal:{timeout:()=>({})}});
+ return window.POLITICS_STATE_LEGISLATIVE_RESULTS;
+}
+
+test('Call the Map 2026 rows normalize single and multi-member district leaders',()=>{
+ const api=load();
+ const payload={
+  last_updated_utc:'2026-11-27T20:37:00Z',
+  columns:[{name:'state'},{name:'chamber'},{name:'district'},{name:'contest'},{name:'seats'},{name:'candidate'},{name:'party'},{name:'votes'},{name:'share_pct'},{name:'leads'},{name:'uncontested'},{name:'held_by_before'},{name:'total_votes'},{name:'precincts_reporting'},{name:'precincts_total'},{name:'count_updated_utc'},{name:'source'},{name:'source_url'},{name:'source_read_utc'}],
+  rows:[
+   ['CA','upper','2','State Senate District 2',1,'Damon Connolly','D',315270,74.76,'no','no','D',421736,null,null,'2026-11-27T20:37:00Z','California Secretary of State','https://example.test/ca','2026-11-28T10:25:19Z'],
+   ['CA','upper','2','State Senate District 2',1,'Tief Gibbs','R',106466,25.24,'no','no','D',421736,null,null,'2026-11-27T20:37:00Z','California Secretary of State','https://example.test/ca','2026-11-28T10:25:19Z'],
+   ['NH','lower','1','State House District 1',2,'A','D',100,40,'no','no','S',250,null,null,'2026-11-27T20:37:00Z','New Hampshire Secretary of State','https://example.test/nh','2026-11-28T10:25:19Z'],
+   ['NH','lower','1','State House District 1',2,'B','R',90,36,'no','no','S',250,null,null,'2026-11-27T20:37:00Z','New Hampshire Secretary of State','https://example.test/nh','2026-11-28T10:25:19Z'],
+   ['NH','lower','1','State House District 1',2,'C','D',60,24,'no','no','S',250,null,null,'2026-11-27T20:37:00Z','New Hampshire Secretary of State','https://example.test/nh','2026-11-28T10:25:19Z']
+  ]
+ };
+ const rows=api.normalizeCurrent(payload);
+ assert.equal(rows.CA.stateSenate['2'].year,2026);
+ assert.equal(rows.CA.stateSenate['2'].mapParty,'democratic');
+ assert.equal(rows.CA.stateSenate['2'].leader,'Damon Connolly');
+ assert.equal(rows.NH.stateHouse['1'].mapParty,'split');
+ assert.deepEqual(Array.from(rows.NH.stateHouse['1'].leaders),['A','B']);
+});
+
+test('Election Wrld history keeps actual winner flags, specials and multi-member splits',()=>{
+ const api=load();
+ const payload={
+  'ocd-division/country:us/state:nj/sldl:35':[
+   {year:2023,date:'2023-11-07',special:false,seats:2,candidates:[
+    {name:'Old D',party:'D',votes:10,winner:true},{name:'Old R',party:'R',votes:9,winner:true}]},
+   {year:2025,date:'2025-04-15',special:true,seats:1,candidates:[
+    {name:'New D',party:'D',votes:20,winner:true},{name:'Other R',party:'R',votes:15,winner:false}]}
+  ]
+ };
+ const rows=api.normalizeHistory('NJ',payload);
+ assert.equal(rows.stateHouse['35'].length,2);
+ const latest=api.latest(rows.stateHouse['35']);
+ assert.equal(latest.year,2025);
+ assert.equal(latest.special,true);
+ assert.equal(latest.winner,'New D');
+ assert.equal(latest.mapParty,'democratic');
+ const old=rows.stateHouse['35'].find(x=>x.year===2023);
+ assert.equal(old.mapParty,'split');
+});
+
+test('district resolver prefers a 2026 result, otherwise latest historical actual election',()=>{
+ const api=load();
+ const stateData={
+  current:{stateSenate:{'2':{year:2026,electionDate:'2026-11-03',mapParty:'democratic'}},stateHouse:{}},
+  history:{stateSenate:{
+   '2':[{year:2024,electionDate:'2024-11-05',mapParty:'republican'}],
+   '1':[{year:2025,electionDate:'2025-01-07',special:true,mapParty:'democratic'},{year:2024,electionDate:'2024-11-05',mapParty:'republican'}]
+  },stateHouse:{}}
+ };
+ assert.equal(api.resolveLoaded(stateData,'stateSenate','002').year,2026);
+ assert.equal(api.resolveLoaded(stateData,'stateSenate','001').year,2025);
+ assert.equal(api.resolveLoaded(stateData,'stateSenate','099'),null);
+});
