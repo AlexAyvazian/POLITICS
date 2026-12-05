@@ -63,6 +63,17 @@ test('Election Wrld history keeps actual winner flags, specials and multi-member
  assert.equal(old.mapParty,'split');
 });
 
+test('loadState prefers the local 2026 snapshot and only fetches historical results',async()=>{
+ const window={POLITICS_STATE_LEGISLATIVE_2026:{states:{CA:{stateSenate:{'2':{year:2026,mapParty:'democratic'}},stateHouse:{}}}}};
+ const requested=[];
+ const fetch=async url=>{requested.push(url);return {ok:true,json:async()=>({})};};
+ vm.runInNewContext(read('assets/js/state-legislative-results.js'),{window,globalThis:window,fetch,AbortSignal:{timeout:()=>({})}});
+ const loaded=await window.POLITICS_STATE_LEGISLATIVE_RESULTS.loadState('CA');
+ assert.equal(loaded.current.stateSenate['2'].year,2026);
+ assert.equal(requested.length,1);
+ assert.match(requested[0],/electionwrld\.com/);
+});
+
 test('district resolver prefers a 2026 result, otherwise latest historical actual election',()=>{
  const api=load();
  const stateData={
