@@ -325,3 +325,26 @@ test('Congressional Atlas election legend is a vertical side column and does not
  assert.doesNotMatch(block[0],/left:\s*14px/,'legend should no longer sit over Alaska on the lower left');
  assert.doesNotMatch(block[0],/bottom:\s*41px/,'legend should no longer be a bottom horizontal strip');
 });
+
+
+test('Congressional Atlas removes the bottom interaction hint from every map view',()=>{
+ const html=read('congressional.html');
+ const js=read('assets/js/congressional-map.js');
+ assert.doesNotMatch(html,/id="atlasHint"/);
+ assert.doesNotMatch(js,/atlasHint/);
+ assert.doesNotMatch(html,/Select a state · Scroll to zoom · Drag to move/);
+ assert.doesNotMatch(js,/Scroll to zoom · Drag to move/);
+});
+
+test('national State Senate and State House instructions live in a reserved strip above the map, not the map overlay status',()=>{
+ const html=read('congressional.html');
+ const js=read('assets/js/congressional-map.js');
+ const css=read('assets/css/congressional-map.css');
+ assert.match(html,/id="atlasInstruction"[^>]*hidden/);
+ assert.match(js,/function updateAtlasInstruction\(\)/);
+ assert.match(js,/Choose a state to view its state senate districts\./);
+ assert.match(js,/Choose a state to view its state house \/ assembly districts\./);
+ assert.doesNotMatch(js,/status\('Choose a state to view its '/);
+ assert.match(css,/\.atlasViewport\.hasInstruction #districtMap\s*\{[^}]*margin-top:\s*48px[^}]*height:\s*calc\(100% - 48px\)/s);
+ assert.match(css,/\.atlasInstruction\s*\{[^}]*top:\s*0[^}]*height:\s*48px/s);
+});
