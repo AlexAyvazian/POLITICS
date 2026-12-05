@@ -67,6 +67,7 @@ test('state legislative district codes preserve compact Census alphanumeric iden
  assert.equal(c.districtCode({GEOID:'50ADD',BASENAME:'Addison'},'stateSenate'),'ADD');
  assert.equal(c.districtCode({GEOID:'50A-1',BASENAME:'Addison-1'},'stateHouse'),'A-1');
  assert.equal(c.districtCode({GEOID:'2401A',BASENAME:'1A'},'stateHouse'),'1A');
+ assert.equal(c.districtCode({GEOID:'09ZZZ',BASENAME:'State Senate Districts not defined'},'stateSenate'),null);
  assert.deepEqual(Array.from(c.districtAliases({GEOID:'50ADD',BASENAME:'Addison'},'stateSenate')),['ADD','Addison','ADDISON']);
  assert.ok(c.districtAliases({GEOID:'33001',BASENAME:'Belknap 01'},'stateHouse').includes('BELKNAP_1'));
  assert.ok(c.districtAliases({GEOID:'0200A',BASENAME:'A'},'stateSenate').includes('A'));
