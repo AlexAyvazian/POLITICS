@@ -25,6 +25,19 @@ class AlaskaStatewideResultTests(unittest.TestCase):
             "unit_leaders":leaders,
         }
 
+    def test_build_race_accepts_pair_keys_that_differ_from_display_names(self):
+        payload=self.sample()
+        payload["pair"]={"a":'Jonathan S. "JKT" Kreiss-Tomkins',"b":"Bernadette M. Wilson"}
+        payload["candidates"]=[
+            {"key":'Jonathan S. "JKT" Kreiss-Tomkins',"name":"Jonathan S. “JKT” Kreiss-Tomkins","party":"D"},
+            {"key":"Bernadette M. Wilson","name":"Bernadette M. Wilson","party":"R"},
+        ]
+        for row in payload["units"]:
+            row[1],row[2]=120,80
+        race=build_race(payload,"Governor","https://example.test/governor")
+        self.assertEqual(race["districts"]["1"]["winner"],"Jonathan S. “JKT” Kreiss-Tomkins")
+        self.assertEqual(race["districts"]["1"]["party"],"democratic")
+
     def test_build_race_requires_and_publishes_all_40_house_districts(self):
         race=build_race(self.sample(),"U.S. Senate","https://example.test/senate")
         self.assertEqual(len(race["districts"]),40)
