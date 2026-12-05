@@ -40,7 +40,7 @@ def _indexes(payload: dict) -> dict[str, int]:
 
 
 def _records(payload: dict) -> list[dict]:
-    if payload.get("schema_version") != "ctm-results-open-data-v1":
+    if payload.get("schema_version") not in {"ctm-results-open-data-v1","ctm-results-open-data-v2"}:
         raise ValueError("Unexpected election-result schema")
     indexes = _indexes(payload)
     rows = payload.get("rows")
