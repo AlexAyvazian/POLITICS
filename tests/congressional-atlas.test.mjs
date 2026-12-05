@@ -256,6 +256,8 @@ test('Alaska statewide election layers never substitute State House districts fo
  assert.doesNotMatch(js,/function alaskaStatewideElectionMap/);
  assert.doesNotMatch(js,/stateHouse\/02\.geojson[^\n]*election/);
  assert.match(js,/Alaska borough\/census-area results are not available/i);
+ assert.match(js,/house district/i);
+ assert.match(js,/unit\.kind/);
 });
 
 
