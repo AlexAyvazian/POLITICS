@@ -61,6 +61,14 @@ test('multipolygon congressional islands rewind each exterior and hole independe
  }
 });
 
+test('state legislative district codes preserve compact Census alphanumeric identifiers',()=>{
+ const c=setup();
+ assert.equal(c.districtCode({GEOID:'0200A',BASENAME:'A'},'stateSenate'),'A');
+ assert.equal(c.districtCode({GEOID:'50ADD',BASENAME:'Addison'},'stateSenate'),'ADD');
+ assert.equal(c.districtCode({GEOID:'50A-1',BASENAME:'Addison-1'},'stateHouse'),'A-1');
+ assert.equal(c.districtCode({GEOID:'2401A',BASENAME:'1A'},'stateHouse'),'1A');
+});
+
 test('D.C. delegate district remains distinct from state at-large district code',()=>{
  const c=setup();
  assert.equal(c.districtCode({GEOID:'1198'},'house'),'98');
