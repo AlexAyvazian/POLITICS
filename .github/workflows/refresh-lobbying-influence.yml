@@ -40,7 +40,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: lobbying-influence-daily
+  group: lobbying-influence-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
@@ -61,7 +61,7 @@ jobs:
         run: node --test tests/lobbying-influence.test.mjs tests/lda-search.test.mjs
 
   publish:
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 180
