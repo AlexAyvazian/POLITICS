@@ -76,30 +76,30 @@ test('DC at-large nonvoting delegate uses verified fallback only when the primar
  assert.equal(find('DC','98').winner,'Primary cache winner');
 });
 
-test('uncalled state legislative races are yellow even when leaders span multiple parties',()=>{
+test('only explicit uncalled indicators trigger yellow, not certification metadata',()=>{
  const js=read('assets/js/congressional-map.js');
  const start=js.indexOf('const PARTY_EVIDENCE='),end=js.indexOf('function updateAtlasInstruction',start);
  const classify=vm.runInNewContext(js.slice(start,end)+'\nlegendParty',{});
  for(const layer of ['stateHouse','stateSenate']){
-  for(const party of ['democratic','republican','other','split']){
-   assert.equal(classify({status:'unofficial',mapParty:party,leader:'Leading candidate',leaders:['Leading candidate']},layer,'CA'),'pending');
-  }
-  assert.equal(classify({status:'counting',mapParty:'split',winner:'Provisional name'},layer,'CA'),'pending');
-  assert.equal(classify({status:'certified',mapParty:'democratic',winner:'Confirmed winner'},layer,'CA'),'democratic');
-  assert.equal(classify({status:'historical',mapParty:'republican',winner:'Historical winner'},layer,'CA'),'republican');
+  assert.equal(classify({status:'unofficial',mapParty:'democratic',leader:'Candidate'},layer,'CA'),'democratic');
+  assert.equal(classify({status:'unofficial',mapParty:'republican',leader:'Candidate'},layer,'CA'),'republican');
+  assert.equal(classify({status:'unofficial',mapParty:'other',leader:'Candidate'},layer,'NE'),layer==='stateSenate'?'nonpartisan':'other');
+  for(const status of ['pending','uncalled','counting'])assert.equal(classify({status,mapParty:'split',leader:'Candidate'},layer,'CA'),'pending');
+  assert.equal(classify({status:'unofficial',mapParty:'pending'},layer,'CA'),'pending');
+  assert.equal(classify({status:'certified',mapParty:'democratic'},layer,'CA'),'democratic');
   assert.equal(classify(null,layer,'CA'),'unknown');
  }
 });
-test('pending election takes precedence over a real current vacancy on the election map',()=>{
+test('only an actual vacancy is white and explicit pending races are yellow',()=>{
  const js=read('assets/js/congressional-map.js');
  const start=js.indexOf('const PARTY_EVIDENCE='),end=js.indexOf('function updateAtlasInstruction',start);
  const classify=vm.runInNewContext(js.slice(start,end)+'\nlegislativeMapParty',{});
  const vacant={status:'vacant'};
- assert.equal(classify({status:'unofficial',mapParty:'republican',leader:'Leading candidate'},'stateHouse','CA',vacant),'pending');
+ assert.equal(classify({status:'counting',mapParty:'republican'},'stateHouse','CA',vacant),'pending');
+ assert.equal(classify({status:'unofficial',mapParty:'republican'},'stateHouse','CA',null),'republican');
  assert.equal(classify(null,'stateHouse','CA',vacant),'vacant');
- assert.equal(classify({status:'certified',mapParty:'republican',winner:'Winner'},'stateHouse','CA',vacant),'vacant');
+ assert.equal(classify({status:'certified',mapParty:'republican'},'stateHouse','CA',vacant),'vacant');
  assert.equal(classify(null,'stateHouse','CA',null),'unknown');
- assert.equal(classify({status:'certified',mapParty:'other',winner:'Winner'},'stateSenate','NE',null),'nonpartisan');
 });
 
 test('Senate statewide control uses verified caucuses, not independent ballot labels',()=>{
