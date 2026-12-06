@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
 
 const read = p => readFileSync(new URL('../'+p,import.meta.url),'utf8');
 
@@ -49,4 +50,29 @@ test('vacancies use icy white in map and swatch, without changing confirmed red/
  assert.doesNotMatch(css,/#districtMap \.atlasFeature\[data-party="vacant"\][^}]*#c58d35/);
  assert.match(css,/#districtMap \.atlasFeature\[data-party="democratic"\]\{fill:#2466d3\}/);
  assert.match(css,/#districtMap \.atlasFeature\[data-party="republican"\]\{fill:#c43c49\}/);
+});
+
+test('verified party evidence restores condensed results without assigning an unsupported party',()=>{
+ const js=read('assets/js/congressional-map.js');
+ const start=js.indexOf('const PARTY_EVIDENCE='),end=js.indexOf('function updateAtlasInstruction',start);
+ assert.ok(start>=0&&end>start);
+ const classify=vm.runInNewContext(js.slice(start,end)+'\nlegendParty',{});
+ const record={mapParty:'other',leader:'Jesse Battles',electionDate:'2026-11-03'};
+ assert.equal(classify(record,'stateSenate','AL'),'independent');
+ assert.equal(classify({...record,electionDate:'2028-11-07'},'stateSenate','AL'),'other');
+ assert.equal(classify({mapParty:'other',winner:"Pa'ele Kiakona",electionDate:'2026-11-03'},'stateHouse','HI'),'green');
+ assert.equal(classify({mapParty:'split'},'stateHouse','AZ'),'mixedUnspecified');
+ assert.equal(classify({mapParty:'pending'},'stateHouse','AZ'),'pending');
+ assert.equal(classify(null,'stateHouse','AZ'),'unknown');
+});
+test('DC at-large nonvoting delegate uses verified fallback only when the primary cache omits it',()=>{
+ const js=read('assets/js/congressional-map.js');
+ const start=js.indexOf('const houseRaceId='),end=js.indexOf('function stateLegElectionResult',start);
+ const w={US_ELECTION_2026:{house:{}}};
+ const find=vm.runInNewContext(js.slice(start,end)+'\nhouseElectionResult',{window:w});
+ assert.equal(find('DC','98').winner,'Robert White');
+ assert.equal(find('DC','98').mapParty,'democratic');
+ assert.equal(find('CA','01'),null);
+ w.US_ELECTION_2026.house['DC-AL']={mapParty:'democratic',winner:'Primary cache winner'};
+ assert.equal(find('DC','98').winner,'Primary cache winner');
 });
