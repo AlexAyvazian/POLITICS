@@ -231,7 +231,12 @@ function legendParty(result,which,stateCode){
  if(raw==='pending'||['pending','uncalled','counting'].includes(result.status)&&!result.winner)return 'pending';
  if(which==='stateSenate'&&stateCode==='NE')return 'nonpartisan';
  if(['democratic','republican'].includes(raw))return raw;
- if(raw==='split')return which==='senate'?'split':'mixed';
+ if(raw==='split'){
+  if(which==='senate')return 'split';
+  const selected=(result.candidates||[]).filter(c=>c.winner===true||c.outcome==='won'||result.winners?.includes(c.name)||result.leaders?.includes(c.name));
+  const parties=new Set(selected.map(c=>String(c.party||'').toLowerCase()));
+  return parties.size===2&&parties.has('democratic')&&parties.has('republican')?'mixed':'other';
+ }
  const name=result.winner||result.leader;
  const winner=result.candidates?.find(c=>c.name===name||c.winner===true||c.outcome==='won');
  const code=String(winner?.partyCode||winner?.party||result.winnerPartyCode||result.leaderPartyCode||result.winnerParty||result.leaderParty||raw).trim().toLowerCase();
@@ -318,8 +323,8 @@ function paintPartyColors(){
  root.selectAll('.atlasFeature:not(.atlasCounty):not(.atlasElectionDistrict)').attr('data-party',partyForFeature);
 }
 function canvas(){
- const el=$('atlasViewport'),reserved=el.classList.contains('hasInstruction')?48:0;
- const w=Math.max(250,el.clientWidth),h=Math.max(240,el.clientHeight-reserved);
+ const mapElement=svg.node();
+ const w=Math.max(1,mapElement.clientWidth),h=Math.max(1,mapElement.clientHeight);
  svg.attr('viewBox','0 0 '+w+' '+h).selectAll('*').remove();
  const mixed=svg.append('defs').append('pattern').attr('id','atlasMixedParty').attr('patternUnits','userSpaceOnUse').attr('width',8).attr('height',8).attr('patternTransform','rotate(45)');
  mixed.append('rect').attr('width',8).attr('height',8).attr('fill','#2466d3');
