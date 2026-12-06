@@ -46,3 +46,13 @@
 @media(max-width:1000px){.foreignAgents .continentGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:30px}.foreignAgents .continentMap{height:min(38vw,300px)}.foreignAgents .agentRow{grid-template-columns:1fr 1fr}.foreignAgents .agentRow a{justify-self:start}}
 @media(max-width:650px){.foreignAgents .agentsApp{width:min(100% - 16px,1500px);margin-top:8px}.foreignAgents .continentGrid{grid-template-columns:1fr;gap:26px}.foreignAgents .continentMap{height:min(67vw,300px)}.foreignAgents .countryGrid{grid-template-columns:1fr 1fr}.foreignAgents .agentStage{padding:12px}.foreignAgents .agentRow{grid-template-columns:1fr}.foreignAgents .header .stats{width:100%}.foreignAgents .header .stat{flex:1}.foreignAgents .directorySwitch{justify-content:flex-start}}
 @media(max-width:430px){.foreignAgents .countryGrid{grid-template-columns:1fr}}
+
+/* Foreign Agents only: horizontal name — logo — registrant identity. */
+.foreignAgents .agentRow{grid-template-columns:minmax(0,2.2fr) minmax(140px,1fr) minmax(90px,.55fr) auto}
+.foreignAgents .agentRow .agentPersonIdentity{display:flex;align-items:center;gap:9px;min-width:0;flex-wrap:nowrap}
+.foreignAgents .agentPersonName{min-width:0;flex:0 1 auto;overflow-wrap:anywhere}
+.foreignAgents .agentIdentityDash{flex:0 0 auto;color:#7898ad}
+.foreignAgents .agentRegistrantLogo{width:52px;height:52px;flex:0 0 52px;padding:4px}
+.foreignAgents .agentRow .agentBusinessName{font-size:11px;min-width:0;overflow-wrap:anywhere}
+@media(max-width:1000px){.foreignAgents .agentRow{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}.foreignAgents .agentPersonIdentity{grid-column:1 / -1}}
+@media(max-width:650px){.foreignAgents .agentRow{grid-template-columns:minmax(0,1fr)}}
