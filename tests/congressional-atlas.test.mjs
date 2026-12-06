@@ -211,8 +211,8 @@ test('statewide election map labels the election and county-result source instea
  const js=read('assets/js/congressional-map.js');
  assert.match(js,/County results/);
  assert.match(js,/electionDate/);
- assert.match(js,/certified/i);
- assert.match(js,/unofficial/i);
+ assert.match(js,/Uncalled/);
+ assert.doesNotMatch(js,/result.status==='unofficial'/);
  assert.match(js,/sourceUrl/);
 });
 

@@ -11,7 +11,7 @@ test('third page opens with a browse-by-state directory, not a member search',()
  assert.match(page,/assets\/css\/records\.css/);
  assert.match(page,/assets\/js\/states\.js/);
  assert.match(page,/County Atlas/);
- assert.match(page,/Congressional Atlas/);
+ assert.match(page,/Electoral Maps/);
  assert.doesNotMatch(page,/id="memberSearch"|id="memberChamber"|id="districtMap"|id="mapSvg"|leaflet/);
  assert.match(page,/Choose your state/);
 });

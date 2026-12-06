@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 
-test('Congressional Atlas uses the shared POLITICS navigation and keeps its two-row inset toolbar',()=>{
+test('Electoral Maps uses the shared POLITICS navigation and keeps its two-row inset toolbar',()=>{
  const html=read('congressional.html');
  const css=read('assets/css/congressional-chrome.css');
  assert.match(html,/class="unifiedTopNav"/);
  assert.match(html,/class="unifiedTabs"/);
- assert.match(html,/href="congressional\.html" aria-current="page">Congressional Atlas<\/a>/);
+ assert.match(html,/href="congressional\.html" aria-current="page">Electoral Maps<\/a>/);
  assert.match(html,/assets\/css\/unified-nav\.css/);
  assert.match(html,/class="atlasFind atlasToolbarFields"/);
  assert.match(html,/assets\/css\/congressional-chrome\.css/);
