@@ -12,13 +12,35 @@ test('county national view has no instructional map overlay while state-specific
  assert.match(map,/state\.name\+' · state averages; select any county for local figures'/);
  assert.match(css,/#view-map \.mapLabel:empty\s*\{\s*display:\s*none/);
 });
-test('congressional legend contains exactly three public labels, no explanatory paragraph',()=>{
- const html=read('congressional.html');
- const legend=html.match(/<div id="atlasPartyLegend"[^>]*>([\s\S]*?)<\/div>/)?.[1];
- assert.ok(legend,'party legend exists');
- assert.deepEqual([...legend.matchAll(/<span class="atlasLegendPair">[^<]*<i[^>]*><\/i>\s*([^<]+)<\/span>/g)].map(x=>x[1].trim()),
-  ['Democratic','Republican','Vacant']);
- assert.doesNotMatch(legend,/Other \/ split|Unverified|Current officeholders|Missing or unmatched|<small>/);
+test('all six independent map legends contain exactly the requested labels in order',()=>{
+ const expected={
+  'congressional.html':['Democratic','Republican','Independent','Uncalled'],
+  'congressional-state-senate.html':['Democratic','Republican','Independent','Non Partisan','Vacant','Uncalled'],
+  'congressional-state-house.html':['Democratic','Republican','Independent','Vacant','Uncalled','Unicameral'],
+  'congressional-us-senate.html':['Democratic','Republican','Split Control','Uncalled'],
+  'congressional-governors.html':['Democratic','Republican','Independent','Uncalled'],
+  'congressional-president.html':['Democratic','Republican','Uncalled']
+ };
+ const js=read('assets/js/congressional-map.js');
+ const config=js.match(/const LEGEND_ITEMS=Object.freeze\(\{([\s\S]*?)\}\);/)[1];
+ for(const [path,labels] of Object.entries(expected)){
+  const html=read(path);
+  const legend=html.match(/<div id="atlasPartyLegend"[^>]*>([\s\S]*?)<\/div>/)?.[1];
+  assert.ok(legend,path);
+  assert.deepEqual([...legend.matchAll(/<span class="atlasLegendPair">[^<]*<i[^>]*><\/i>\s*([^<]+)<\/span>/g)].map(x=>x[1].trim()),labels,path);
+  const layer=html.match(/data-atlas-map="([^"]+)"/)[1];
+  const row=config.split('\n').find(line=>line.trim().startsWith(layer+':'));
+  assert.deepEqual([...row.matchAll(/\['[^']+','([^']+)'\]/g)].map(x=>x[1]),labels,path+' runtime');
+ }
+});
+test('legend swatches and feature fills agree for independent, split, nonpartisan and unicameral categories',()=>{
+ const css=read('assets/css/congressional-map.css');
+ for(const [party,color] of [['independent','#654095'],['split','#654095'],['nonpartisan','#c8cdd3'],['unicameral','#7b8796'],['pending','#d7ae37']]){
+  assert.ok(css.includes('[data-party="'+party+'"]{fill:'+color));
+  assert.ok(css.includes('.atlasPartySwatch.'+party+'{background:'+color));
+ }
+ assert.ok(css.includes('body[data-atlas-map="house"] #districtMap .atlasFeature[data-party="independent"]{fill:#af84df}'));
+ assert.ok(css.includes('body[data-atlas-map="house"] .atlasPartySwatch.independent{background:#af84df}'));
 });
 test('vacancies use icy white in map and swatch, without changing confirmed red/blue color values',()=>{
  const css=read('assets/css/congressional-map.css');
