@@ -515,7 +515,7 @@ function verifiedPartyEvidence(result,which,stateCode){
  return PARTY_EVIDENCE.find(([st,l,n,d])=>st===stateCode&&l===which&&n===name&&d===result?.electionDate)||null;
 }
 function legendParty(result,which,stateCode){
- if(executive?.isOffice(which))return executive.color(result);
+ if(typeof executive!=='undefined'&&executive?.isOffice(which))return executive.color(result);
  if(!result)return 'unknown';
  const raw=String(result.mapParty||result.party||'').toLowerCase();
  if(raw==='pending'||['pending','uncalled','counting'].includes(result.status))return 'pending';
