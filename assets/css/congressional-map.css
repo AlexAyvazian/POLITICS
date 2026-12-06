@@ -140,6 +140,8 @@ body[data-atlas-map="house"] #districtMap .atlasFeature[data-party="independent"
 #districtMap .atlasFeature[data-party="nonpartisan"]{fill:#c8cdd3}
 #districtMap .atlasFeature[data-party="unicameral"]{fill:#7b8796;stroke-dasharray:3 2}
 #districtMap .atlasFeature[data-party="mixed"]{fill:url(#atlasMixedParty)}
+#districtMap .atlasFeature[data-party="mixedUnspecified"]{fill:url(#atlasMixedUnspecified)}
+#districtMap .atlasFeature[data-party="green"]{fill:#449b68}
 #districtMap .atlasFeature[data-party="pending"]{fill:#d7ae37;stroke:#ffe59a;stroke-width:1.05}
 #districtMap .atlasFeature[data-party="vacant"]{fill:#e9faff;stroke:#a3e5ff;stroke-width:1.25}
 #districtMap .atlasFeature[data-party="unknown"]{fill:#344d68}
