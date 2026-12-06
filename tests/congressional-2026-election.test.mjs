@@ -35,7 +35,7 @@ test('uncalled races have an explicit pending yellow map state',()=>{
  const js=read('assets/js/congressional-map.js');
  assert.match(css,/data-party="pending"/);
  assert.match(css,/atlasPartySwatch\.pending/);
- assert.match(js,/Pending \/ uncalled/);
+ assert.match(js,/\['pending','Uncalled'\]/);
 });
 
 test('the boundary generator identifies House geography as 120th Congress while records remain current-term data',()=>{
