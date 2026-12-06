@@ -36,12 +36,11 @@ test('all six independent map legends contain exactly the requested labels in or
 });
 test('legend swatches and feature fills agree for independent, split, nonpartisan and unicameral categories',()=>{
  const css=read('assets/css/congressional-map.css');
- for(const [party,color] of [['independent','#8970c3'],['split','#8970c3'],['nonpartisan','#c8cdd3'],['unicameral','#7b8796'],['pending','#d7ae37']]){
+ for(const [party,color] of [['independent','#af84df'],['split','#8970c3'],['nonpartisan','#c8cdd3'],['unicameral','#7b8796'],['pending','#d7ae37']]){
   assert.ok(css.includes('[data-party="'+party+'"]{fill:'+color));
   assert.ok(css.includes('.atlasPartySwatch.'+party+'{background:'+color));
  }
- assert.ok(css.includes('body[data-atlas-map="house"] #districtMap .atlasFeature[data-party="independent"]{fill:#af84df}'));
- assert.ok(css.includes('body[data-atlas-map="house"] .atlasPartySwatch.independent{background:#af84df}'));
+ assert.doesNotMatch(css,/body\[data-atlas-map[^\n]*independent/);
 });
 test('vacancies use icy white in map and swatch, without changing confirmed red/blue color values',()=>{
  const css=read('assets/css/congressional-map.css');
@@ -75,4 +74,30 @@ test('DC at-large nonvoting delegate uses verified fallback only when the primar
  assert.equal(find('CA','01'),null);
  w.US_ELECTION_2026.house['DC-AL']={mapParty:'democratic',winner:'Primary cache winner'};
  assert.equal(find('DC','98').winner,'Primary cache winner');
+});
+
+test('uncalled state legislative races are yellow even when leaders span multiple parties',()=>{
+ const js=read('assets/js/congressional-map.js');
+ const start=js.indexOf('const PARTY_EVIDENCE='),end=js.indexOf('function updateAtlasInstruction',start);
+ const classify=vm.runInNewContext(js.slice(start,end)+'\nlegendParty',{});
+ for(const layer of ['stateHouse','stateSenate']){
+  for(const party of ['democratic','republican','other','split']){
+   assert.equal(classify({status:'unofficial',mapParty:party,leader:'Leading candidate',leaders:['Leading candidate']},layer,'CA'),'pending');
+  }
+  assert.equal(classify({status:'counting',mapParty:'split',winner:'Provisional name'},layer,'CA'),'pending');
+  assert.equal(classify({status:'certified',mapParty:'democratic',winner:'Confirmed winner'},layer,'CA'),'democratic');
+  assert.equal(classify({status:'historical',mapParty:'republican',winner:'Historical winner'},layer,'CA'),'republican');
+  assert.equal(classify(null,layer,'CA'),'unknown');
+ }
+});
+test('pending election takes precedence over a real current vacancy on the election map',()=>{
+ const js=read('assets/js/congressional-map.js');
+ const start=js.indexOf('const PARTY_EVIDENCE='),end=js.indexOf('function updateAtlasInstruction',start);
+ const classify=vm.runInNewContext(js.slice(start,end)+'\nlegislativeMapParty',{});
+ const vacant={status:'vacant'};
+ assert.equal(classify({status:'unofficial',mapParty:'republican',leader:'Leading candidate'},'stateHouse','CA',vacant),'pending');
+ assert.equal(classify(null,'stateHouse','CA',vacant),'vacant');
+ assert.equal(classify({status:'certified',mapParty:'republican',winner:'Winner'},'stateHouse','CA',vacant),'vacant');
+ assert.equal(classify(null,'stateHouse','CA',null),'unknown');
+ assert.equal(classify({status:'certified',mapParty:'other',winner:'Winner'},'stateSenate','NE',null),'nonpartisan');
 });
