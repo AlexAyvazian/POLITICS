@@ -134,8 +134,8 @@ body[data-view="congress"] button,body[data-view="congress"] input,body[data-vie
 #districtMap .atlasFeature[data-party="democratic"]{fill:#2466d3}
 #districtMap .atlasFeature[data-party="republican"]{fill:#c43c49}
 #districtMap .atlasFeature[data-party="other"]{fill:#344d68}
-#districtMap .atlasFeature[data-party="split"]{fill:#654095}
-#districtMap .atlasFeature[data-party="independent"]{fill:#654095}
+#districtMap .atlasFeature[data-party="split"]{fill:#8970c3}
+#districtMap .atlasFeature[data-party="independent"]{fill:#8970c3}
 body[data-atlas-map="house"] #districtMap .atlasFeature[data-party="independent"]{fill:#af84df}
 #districtMap .atlasFeature[data-party="nonpartisan"]{fill:#c8cdd3}
 #districtMap .atlasFeature[data-party="unicameral"]{fill:#7b8796;stroke-dasharray:3 2}
@@ -165,8 +165,8 @@ body[data-atlas-map="house"] #districtMap .atlasFeature[data-party="independent"
 .atlasPartySwatch.dem{background:#2466d3}
 .atlasPartySwatch.rep{background:#c43c49}
 .atlasPartySwatch.other{background:#9780d5}
-.atlasPartySwatch.split{background:#654095}
-.atlasPartySwatch.independent{background:#654095}
+.atlasPartySwatch.split{background:#8970c3}
+.atlasPartySwatch.independent{background:#8970c3}
 body[data-atlas-map="house"] .atlasPartySwatch.independent{background:#af84df}
 .atlasPartySwatch.nonpartisan{background:#c8cdd3}
 .atlasPartySwatch.unicameral{background:#7b8796;border-style:dashed}
