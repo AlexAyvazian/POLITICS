@@ -132,7 +132,7 @@ function senateStateParty(stateCode){
  if(seats.length!==2)return 'unknown';
  const races=seats.map(seat=>senateSeatRace(stateCode,seat.class));
  if(races.some(race=>!race))return 'unknown';
- const parties=races.map(race=>race?.mapParty||'unknown');
+ const parties=races.map(race=>legendParty(race,'senate',stateCode));
  if(parties.includes('pending'))return 'pending';
  if(parties.some(party=>!['democratic','republican','other'].includes(party)))return 'unknown';
  return new Set(parties).size===1?parties[0]:'split';
@@ -144,8 +144,7 @@ function countyElectionResult(which,stateCode,countyFips){
 function nationalStateParty(which,stateCode){
  if(which==='president')return window.US_PRESIDENT_2024_STATE_WINNERS?.states?.[stateCode]||'unknown';
  if(which==='senate')return senateStateParty(stateCode);
- const result=electionFor(which,stateCode)?.mapParty||'unknown';
- return ['democratic','republican','other','split','pending'].includes(result)?result:'unknown';
+ return legendParty(electionFor(which,stateCode),which,stateCode);
 }
 function status(text){$('congressLoading').hidden=!text;$('congressLoading').textContent=text||'';}
 function tipOff(){tip.hidden=true;}
@@ -210,58 +209,35 @@ function hash(){
  const detail=layer==='senate'&&state?senateSeatClass:(district?currentCode(district):null);
  try{history.replaceState(null,'','#'+[state||'US',layer,detail].filter(Boolean).join('/'));}catch{}
 }
+const LEGEND_ITEMS=Object.freeze({
+ house:[['dem','Democratic'],['rep','Republican'],['independent','Independent'],['pending','Uncalled']],
+ stateSenate:[['dem','Democratic'],['rep','Republican'],['independent','Independent'],['nonpartisan','Non Partisan'],['vacant','Vacant'],['pending','Uncalled']],
+ stateHouse:[['dem','Democratic'],['rep','Republican'],['independent','Independent'],['vacant','Vacant'],['pending','Uncalled'],['unicameral','Unicameral']],
+ senate:[['dem','Democratic'],['rep','Republican'],['split','Split Control'],['pending','Uncalled']],
+ governor:[['dem','Democratic'],['rep','Republican'],['independent','Independent'],['pending','Uncalled']],
+ president:[['dem','Democratic'],['rep','Republican'],['pending','Uncalled']]
+});
 function updateLegend(){
  const legend=$('atlasPartyLegend');
  if(!legend)return;
- const pending='<span class="atlasLegendPair"><i class="atlasPartySwatch pending" aria-hidden="true"></i> Pending / uncalled</span>';
- const unavailable='<span class="atlasLegendPair"><i class="atlasPartySwatch unknown" aria-hidden="true"></i> Result unavailable</span>';
- if(layer==='house'){
-  legend.setAttribute('aria-label','2026 U.S. House election result color key');
-  legend.innerHTML=
-   '<span class="atlasLegendPair"><i class="atlasPartySwatch dem" aria-hidden="true"></i> Democratic winner</span>'+
-   '<span class="atlasLegendPair"><i class="atlasPartySwatch rep" aria-hidden="true"></i> Republican winner</span>'+
-   '<span class="atlasLegendPair"><i class="atlasPartySwatch other" aria-hidden="true"></i> Other winner</span>'+
-   pending+unavailable;
- }else if(layers[layer].type==='countyElection'&&!state){
-  if(layer==='president'){
-   legend.setAttribute('aria-label','2024 presidential statewide winner color key');
-   legend.innerHTML=
-    '<span class="atlasLegendPair"><i class="atlasPartySwatch dem" aria-hidden="true"></i> Democratic 2024 state winner</span>'+
-    '<span class="atlasLegendPair"><i class="atlasPartySwatch rep" aria-hidden="true"></i> Republican 2024 state winner</span>'+
-    unavailable;
-  }else{
-   legend.setAttribute('aria-label','Most recent '+layers[layer].title+' election result color key');
-   legend.innerHTML=
-    '<span class="atlasLegendPair"><i class="atlasPartySwatch dem" aria-hidden="true"></i> Democratic winner</span>'+
-    '<span class="atlasLegendPair"><i class="atlasPartySwatch rep" aria-hidden="true"></i> Republican winner</span>'+
-    '<span class="atlasLegendPair"><i class="atlasPartySwatch other" aria-hidden="true"></i> Other winner</span>'+
-    '<span class="atlasLegendPair"><i class="atlasPartySwatch split" aria-hidden="true"></i> '+(layer==='senate'?'Seats split by party':'Split multiple races')+'</span>'+
-    pending+
-    '<span class="atlasLegendPair"><i class="atlasPartySwatch unknown" aria-hidden="true"></i> Result unavailable</span>';
-  }
- }else if(layers[layer].type==='countyElection'){
-  const unit='county';
-  legend.setAttribute('aria-label','county election winner color key');
-  legend.innerHTML=
-   '<span class="atlasLegendPair"><i class="atlasPartySwatch dem" aria-hidden="true"></i> Democratic county winner</span>'+
-   '<span class="atlasLegendPair"><i class="atlasPartySwatch rep" aria-hidden="true"></i> Republican county winner</span>'+
-   '<span class="atlasLegendPair"><i class="atlasPartySwatch other" aria-hidden="true"></i> Other county winner</span>'+
-   unavailable;
- }else if(['stateSenate','stateHouse'].includes(layer)){
-  legend.setAttribute('aria-label','Most recent district election result color key');
-  legend.innerHTML=
-   '<span class="atlasLegendPair"><i class="atlasPartySwatch dem" aria-hidden="true"></i> Democratic winner / leader</span>'+
-   '<span class="atlasLegendPair"><i class="atlasPartySwatch rep" aria-hidden="true"></i> Republican winner / leader</span>'+
-   '<span class="atlasLegendPair"><i class="atlasPartySwatch other" aria-hidden="true"></i> Other winner / leader</span>'+
-   '<span class="atlasLegendPair"><i class="atlasPartySwatch split" aria-hidden="true"></i> Split multi-member district</span>'+
-   pending+unavailable;
- }else{
-  legend.setAttribute('aria-label','Current political party color key');
-  legend.innerHTML=
-   '<span class="atlasLegendPair"><i class="atlasPartySwatch dem" aria-hidden="true"></i> Democratic</span>'+
-   '<span class="atlasLegendPair"><i class="atlasPartySwatch rep" aria-hidden="true"></i> Republican</span>'+
-   '<span class="atlasLegendPair"><i class="atlasPartySwatch vacant" aria-hidden="true"></i> Vacant</span>';
- }
+ legend.setAttribute('aria-label',layers[layer].title+' color key');
+ legend.innerHTML=LEGEND_ITEMS[layer].map(([key,label])=>
+  '<span class="atlasLegendPair"><i class="atlasPartySwatch '+key+'" aria-hidden="true"></i> '+label+'</span>').join('');
+}
+// Do not equate missing data, third-party results or multi-member splits with Independents.
+function legendParty(result,which,stateCode){
+ if(!result)return 'unknown';
+ const raw=String(result.mapParty||result.party||'').toLowerCase();
+ if(which==='stateSenate'&&stateCode==='NE')return 'nonpartisan';
+ if(raw==='pending'||['pending','uncalled','counting'].includes(result.status)&&!result.winner)return 'pending';
+ if(['democratic','republican'].includes(raw))return raw;
+ if(raw==='split')return which==='senate'?'split':'mixed';
+ const name=result.winner||result.leader;
+ const winner=result.candidates?.find(c=>c.name===name||c.winner===true||c.outcome==='won');
+ const code=String(winner?.partyCode||winner?.party||result.winnerPartyCode||result.leaderPartyCode||result.winnerParty||result.leaderParty||raw).trim().toLowerCase();
+ if(['i','ind','independent'].includes(code)||raw==='independent')return ['house','stateSenate','stateHouse','governor'].includes(which)?'independent':'other';
+ if(['np','npa','nonpartisan','non-partisan','non partisan'].includes(code)||raw==='nonpartisan')return which==='stateSenate'?'nonpartisan':'other';
+ return raw==='other'?'other':'unknown';
 }
 function updateAtlasInstruction(){
  const instruction=$('atlasInstruction'),viewport=$('atlasViewport');
@@ -323,12 +299,13 @@ function partyForFeature(feature){
  const code=byFips[fips]?.abbr;
  if(!code)return 'unknown';
  if(layer==='house'&&!isState){
-  return houseElectionResult(code,currentCode(feature))?.mapParty||'unknown';
+  return legendParty(houseElectionResult(code,currentCode(feature)),layer,code);
  }
  if(['stateSenate','stateHouse'].includes(layer)){
-  if(isState)return 'unknown';
-  const result=stateLegElectionResult(layer,code,currentCode(feature),feature);
-  return ['democratic','republican','other','split','pending'].includes(result?.mapParty)?result.mapParty:'unknown';
+  if(isState)return layer==='stateHouse'&&code==='NE'?'unicameral':'unknown';
+  if(partyModel.verifiedVacancy(window.POLITICS_VERIFIED_VACANCIES,{layer,state:code,district:currentCode(feature)}))return 'vacant';
+  if(layer==='stateSenate'&&code==='NE')return 'nonpartisan';
+  return legendParty(stateLegElectionResult(layer,code,currentCode(feature),feature),layer,code);
  }
  if(layers[layer].type==='countyElection'&&isState)return nationalStateParty(layer,code);
  if(typeof partyResolver!=='function')return 'unknown';
@@ -412,7 +389,7 @@ function countyElectionMap(){
  root.selectAll('path.atlasCounty').data(features,f=>String(f.id).padStart(5,'0')).join('path')
   .attr('d',path)
   .attr('class','atlasFeature atlasCounty')
-  .attr('data-party',f=>countyElectionResult(layer,state,String(f.id).padStart(5,'0'))?.mapParty||countyElectionResult(layer,state,String(f.id).padStart(5,'0'))?.party||'unknown')
+  .attr('data-party',f=>legendParty(countyElectionResult(layer,state,String(f.id).padStart(5,'0')),layer,state))
   .attr('data-election-party',f=>countyElectionResult(layer,state,String(f.id).padStart(5,'0'))?.mapParty||countyElectionResult(layer,state,String(f.id).padStart(5,'0'))?.party||'unknown')
   .attr('role','button').attr('tabindex',0)
   .attr('aria-label',f=>{
@@ -608,7 +585,7 @@ async function refresh(){
   if(turn!==seq)return;
   const valid=data.features.filter(f=>f.geometry?.coordinates?.length&&byFips[String(f.properties?.STATE)]);
   if(!valid.length){
-   if(data.features.length===0&&state){status('No '+layers[layer].title.toLowerCase()+' exist in '+stateName()+'.');return;}
+   if(data.features.length===0&&state){status(layer==='stateHouse'&&state==='NE'?'Nebraska has a unicameral legislature. See the State Senate map.':'No '+layers[layer].title.toLowerCase()+' exist in '+stateName()+'.');return;}
    throw Error('Missing district GEOIDs');
   }
   const collection=model.rewindForD3({type:'FeatureCollection',features:valid});
