@@ -136,8 +136,8 @@ function render(){
    if(result.demName)chunks.push(row(result.demName,Number.isFinite(result.demPct)?result.demPct.toFixed(1)+'%':'Democratic'));
    if(result.repName)chunks.push(row(result.repName,Number.isFinite(result.repPct)?result.repPct.toFixed(1)+'%':'Republican'));
    if(Number.isFinite(result.marginPts)&&!Number.isFinite(result.winnerPct))chunks.push(row('Winning margin',result.marginPts.toFixed(1)+' points'));
-   const statusLabel=s.electionStatus==='final'||s.electionStatus==='certified'?'Certified result':s.electionStatus==='called'?'Called result':s.electionStatus==='counting'||s.electionStatus==='unofficial'?'Current count':'Result status unavailable';
-   chunks.push(note(statusLabel+' · '+esc(s.electionDate||'date unavailable')+
+   const statusLabel=['pending','counting','uncalled'].includes(s.electionStatus)||result.mapParty==='pending'?'Uncalled · ':'';
+   chunks.push(note(statusLabel+esc(s.electionDate||'date unavailable')+
     (s.sourceUrl?' · '+link(s.sourceUrl,'election source'):'')+'.'));
   }else{
    chunks.push(note(unit+' result is not available in the loaded election dataset for this state.'));
