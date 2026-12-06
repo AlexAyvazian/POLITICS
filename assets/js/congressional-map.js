@@ -39,7 +39,12 @@ const houseRaceId=(stateCode,districtCode)=>{
 };
 function houseElectionResult(stateCode,districtCode){
  if(!stateCode||districtCode===null||districtCode===undefined)return null;
- return window.US_ELECTION_2026?.house?.[houseRaceId(stateCode,districtCode)]||null;
+ const id=houseRaceId(stateCode,districtCode);
+ const cached=window.US_ELECTION_2026?.house?.[id];
+ if(cached)return cached;
+ // Non-voting delegate omitted from the 435 voting-seat source.
+ if(id==='DC-AL')return {raceId:'DC-AL',state:'DC',electionDate:'2026-11-03',status:'called',title:'District of Columbia non-voting House delegate',winner:'Robert White',winnerParty:'democratic',mapParty:'democratic',source:'Ballotpedia / DC Board of Elections',sourceUrl:"https://ballotpedia.org/United_States_House_of_Representatives_election_in_the_District_of_Columbia%2C_2026",candidates:[{name:'Robert White',party:'democratic',partyCode:'D',outcome:'won',votes:157979,sharePct:87.8},{name:'Denise Rosado',party:'republican',partyCode:'R',votes:11583,sharePct:6.4},{name:'Kymone Freeman',party:'green',partyCode:'G',votes:10275,sharePct:5.7}],totalVotes:179837};
+ return null;
 }
 function stateLegElectionResult(which,stateCode,districtCode,feature=null){
  if(!stateCode||districtCode===null||districtCode===undefined||!stateLegResults)return null;
@@ -225,17 +230,284 @@ function updateLegend(){
   '<span class="atlasLegendPair"><i class="atlasPartySwatch '+key+'" aria-hidden="true"></i> '+label+'</span>').join('');
 }
 // Do not equate missing data, third-party results or multi-member splits with Independents.
+// Party evidence restores labels discarded by condensed source caches. Match exact contest date and person; never apply to a new winner.
+const PARTY_EVIDENCE=[
+ [
+  "AL",
+  "stateSenate",
+  "Jesse Battles",
+  "2026-11-03",
+  "independent",
+  "https://ballotpedia.org/Alabama_State_Senate_District_10"
+ ],
+ [
+  "AK",
+  "stateSenate",
+  "Bryce Edgmon",
+  "2026-11-03",
+  "independent",
+  "https://alaskabeacon.com/voter-guides/contests/senate-district-s-2026-state-senate/"
+ ],
+ [
+  "AK",
+  "stateHouse",
+  "Rebecca Himschoot",
+  "2026-11-03",
+  "independent",
+  "https://ballot-access.org/2026/11/19/eight-independents-elected-to-alaska-legislature/"
+ ],
+ [
+  "AK",
+  "stateHouse",
+  "Kathy C. Simpler",
+  "2026-11-03",
+  "independent",
+  "https://ballot-access.org/2026/11/19/eight-independents-elected-to-alaska-legislature/"
+ ],
+ [
+  "AK",
+  "stateHouse",
+  "Brent Johnson",
+  "2026-11-03",
+  "independent",
+  "https://ballot-access.org/2026/11/19/eight-independents-elected-to-alaska-legislature/"
+ ],
+ [
+  "AK",
+  "stateHouse",
+  "Ky Holland",
+  "2026-11-03",
+  "independent",
+  "https://ballot-access.org/2026/11/19/eight-independents-elected-to-alaska-legislature/"
+ ],
+ [
+  "AK",
+  "stateHouse",
+  "Calvin R. Schrage",
+  "2026-11-03",
+  "independent",
+  "https://ballot-access.org/2026/11/19/eight-independents-elected-to-alaska-legislature/"
+ ],
+ [
+  "AK",
+  "stateHouse",
+  "Alyse S. Galvin",
+  "2026-11-03",
+  "independent",
+  "https://ballot-access.org/2026/11/19/eight-independents-elected-to-alaska-legislature/"
+ ],
+ [
+  "AK",
+  "stateHouse",
+  "Joy Cottle",
+  "2026-11-03",
+  "independent",
+  "https://ballot-access.org/2026/11/19/eight-independents-elected-to-alaska-legislature/"
+ ],
+ [
+  "HI",
+  "stateHouse",
+  "Pa'ele Kiakona",
+  "2026-11-03",
+  "green",
+  "https://ballotpedia.org/Hawaii_House_of_Representatives_District_14"
+ ],
+ [
+  "MA",
+  "stateHouse",
+  "Susannah M. Whipps",
+  "2026-11-03",
+  "independent",
+  "https://www.sec.state.ma.us/divisions/elections/research-and-statistics/2026-state-election-candidates.htm"
+ ],
+ [
+  "ME",
+  "stateHouse",
+  "Shawn Saindon",
+  "2026-11-03",
+  "independent",
+  "https://speaker.maine.gov/house/HouseActivities/HouseCalendarDetails/699"
+ ],
+ [
+  "ME",
+  "stateHouse",
+  "Clinton E. Collamore",
+  "2026-11-03",
+  "independent",
+  "https://speaker.maine.gov/house/HouseActivities/HouseCalendarDetails/699"
+ ],
+ [
+  "ME",
+  "stateHouse",
+  "Sharon C. Frost",
+  "2026-11-03",
+  "independent",
+  "https://ballotpedia.org/Maine_House_of_Representatives_District_58"
+ ],
+ [
+  "MS",
+  "stateSenate",
+  "Lane Taylor",
+  "2025-04-15",
+  "republican",
+  "https://ballotpedia.org/Mississippi_State_Legislature"
+ ],
+ [
+  "MS",
+  "stateSenate",
+  "Justin Pope",
+  "2025-12-02",
+  "democratic",
+  "https://ballotpedia.org/Justin_Pope"
+ ],
+ [
+  "MS",
+  "stateSenate",
+  "Kamesha Mumford",
+  "2025-12-02",
+  "democratic",
+  "https://ballotpedia.org/Kamesha_Mumford"
+ ],
+ [
+  "MS",
+  "stateHouse",
+  "Perry Van Bailey",
+  "2025-04-22",
+  "republican",
+  "https://ballotpedia.org/Mississippi_House_of_Representatives"
+ ],
+ [
+  "MS",
+  "stateHouse",
+  "Otha Williams III",
+  "2025-11-04",
+  "democratic",
+  "https://ballotpedia.org/Mississippi_House_of_Representatives"
+ ],
+ [
+  "MS",
+  "stateHouse",
+  "Shanda Yates",
+  "2023-11-07",
+  "independent",
+  "https://ballotpedia.org/Shanda_Yates"
+ ],
+ [
+  "MS",
+  "stateHouse",
+  "Melissa Sullivan",
+  "2026-12-01",
+  "independent",
+  "https://www.sos.ms.gov/content/CandidateQualifying/default.aspx"
+ ],
+ [
+  "MS",
+  "stateHouse",
+  "Gregory Elliott",
+  "2025-04-22",
+  "democratic",
+  "https://ballotpedia.org/Gregory_Elliott"
+ ],
+ [
+  "MS",
+  "stateHouse",
+  "Angela Cockerham",
+  "2023-11-07",
+  "independent",
+  "https://ballotpedia.org/Angela_Cockerham"
+ ],
+ [
+  "NC",
+  "stateHouse",
+  "April Montgomery",
+  "2026-11-03",
+  "independent",
+  "https://ballotpedia.org/North_Carolina_state_legislative_election_results%2C_2026"
+ ],
+ [
+  "OR",
+  "stateSenate",
+  "Wlnsvey Campos",
+  "2024-11-05",
+  "democratic",
+  "https://ballotpedia.org/Wlnsvey_Campos"
+ ],
+ [
+  "RI",
+  "stateHouse",
+  "Allan W. Fung",
+  "2026-11-03",
+  "independent",
+  "https://ballotpedia.org/Allan_Fung"
+ ],
+ [
+  "TN",
+  "stateHouse",
+  "John Bradley",
+  "2026-11-03",
+  "independent",
+  "https://ballotpedia.org/Tennessee_House_of_Representatives_District_93"
+ ],
+ [
+  "UT",
+  "stateHouse",
+  "PATRICK BELMONT",
+  "2026-11-03",
+  "independent",
+  "https://vote.utah.gov/2026-candidate-filings/"
+ ],
+ [
+  "UT",
+  "stateHouse",
+  "SERGIO SOTELO",
+  "2026-11-03",
+  "independent",
+  "https://vote.utah.gov/2026-candidate-filings/"
+ ],
+ [
+  "VT",
+  "stateHouse",
+  "JED LIPSKY",
+  "2026-11-03",
+  "independent",
+  "https://ballotpedia.org/Vermont_election_results%2C_2026"
+ ],
+ [
+  "VT",
+  "stateHouse",
+  "LAURA SIBILIA",
+  "2026-11-03",
+  "independent",
+  "https://ballotpedia.org/Vermont_election_results%2C_2026"
+ ],
+ [
+  "VT",
+  "stateHouse",
+  "ADAM HOWARD",
+  "2026-11-03",
+  "independent",
+  "https://ballotpedia.org/Vermont_election_results%2C_2026"
+ ]
+];
+function verifiedPartyEvidence(result,which,stateCode){
+ const name=result?.winner||result?.leader;
+ return PARTY_EVIDENCE.find(([st,l,n,d])=>st===stateCode&&l===which&&n===name&&d===result?.electionDate)||null;
+}
 function legendParty(result,which,stateCode){
  if(!result)return 'unknown';
  const raw=String(result.mapParty||result.party||'').toLowerCase();
  if(raw==='pending'||['pending','uncalled','counting'].includes(result.status)&&!result.winner)return 'pending';
  if(which==='stateSenate'&&stateCode==='NE')return 'nonpartisan';
  if(['democratic','republican'].includes(raw))return raw;
+ if(raw==='other'){
+  const evidence=verifiedPartyEvidence(result,which,stateCode);
+  if(evidence)return evidence[4];
+ }
  if(raw==='split'){
   if(which==='senate')return 'split';
   const selected=(result.candidates||[]).filter(c=>c.winner===true||c.outcome==='won'||result.winners?.includes(c.name)||result.leaders?.includes(c.name));
   const parties=new Set(selected.map(c=>String(c.party||'').toLowerCase()));
-  return parties.size===2&&parties.has('democratic')&&parties.has('republican')?'mixed':'other';
+  return parties.size===2&&parties.has('democratic')&&parties.has('republican')?'mixed':'mixedUnspecified';
  }
  const name=result.winner||result.leader;
  const winner=result.candidates?.find(c=>c.name===name||c.winner===true||c.outcome==='won');
@@ -329,6 +601,9 @@ function canvas(){
  const mixed=svg.append('defs').append('pattern').attr('id','atlasMixedParty').attr('patternUnits','userSpaceOnUse').attr('width',8).attr('height',8).attr('patternTransform','rotate(45)');
  mixed.append('rect').attr('width',8).attr('height',8).attr('fill','#2466d3');
  mixed.append('rect').attr('width',4).attr('height',8).attr('fill','#c43c49');
+ const unspecified=svg.append('defs').append('pattern').attr('id','atlasMixedUnspecified').attr('patternUnits','userSpaceOnUse').attr('width',8).attr('height',8).attr('patternTransform','rotate(45)');
+ unspecified.append('rect').attr('width',8).attr('height',8).attr('fill','#8970c3');
+ unspecified.append('rect').attr('width',4).attr('height',8).attr('fill','#c8cdd3');
  root=svg.append('g');
  zoom=d3.zoom().scaleExtent([1,12]).on('zoom',e=>{root.attr('transform',e.transform);syncDistrictLabels(e.transform.k);});
  svg.call(zoom).on('dblclick.zoom',null);
