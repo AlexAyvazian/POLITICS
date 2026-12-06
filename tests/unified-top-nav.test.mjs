@@ -17,7 +17,7 @@ test('every top-level POLITICS page uses the same unified navigation shell',()=>
 test('unified navigation exposes the same eight destinations in the same order',()=>{
  const expected=[
   ['index.html#map','County Atlas'],
-  ['congressional.html','Congressional Atlas'],
+  ['congressional.html','Electoral Maps'],
   ['records.html','Congressional Records'],
   ['federal-spending.html','Federal Spending'],
   ['lobbying-influence.html','Lobbying Influence'],
@@ -42,7 +42,7 @@ test('unified navigation exposes the same eight destinations in the same order',
 test('only the current top-level destination is marked active on each page',()=>{
  const active={
   'index.html':'County Atlas',
-  'congressional.html':'Congressional Atlas',
+  'congressional.html':'Electoral Maps',
   'records.html':'Congressional Records',
   'federal-spending.html':'Federal Spending',
   'lobbying-influence.html':'Lobbying Influence',
@@ -73,13 +73,13 @@ test('retired Government Action route is absent from every public navigation',()
  }
 });
 
-test('County and Congressional Atlas maps occupy space immediately below shared navigation',()=>{
+test('County and Electoral Maps maps occupy space immediately below shared navigation',()=>{
  const css=read('assets/css/unified-nav.css');
  const county=read('index.html');
  assert.ok(county.indexOf('class="countyAtlasContextBar"')>county.indexOf('class="mapPanel glass"'),'county stats should be inside the panel, not in a gap above it');
  assert.match(css,/body\[data-view="map"\] #view-map \.app\s*\{[^}]*padding:8px/s,'county atlas must eliminate previous 72px top offset');
- assert.match(css,/body\[data-view="congress"\] \.districtAtlas\s*\{[^}]*height:auto/s,'Congressional Atlas must flex below navigation');
- assert.match(css,/body\[data-view="congress"\] \.districtAtlas\s*\{[^}]*padding:8px/s,'Congressional Atlas must eliminate previous 72px top offset');
+ assert.match(css,/body\[data-view="congress"\] \.districtAtlas\s*\{[^}]*height:auto/s,'Electoral Maps must flex below navigation');
+ assert.match(css,/body\[data-view="congress"\] \.districtAtlas\s*\{[^}]*padding:8px/s,'Electoral Maps must eliminate previous 72px top offset');
  const countyCss=read('assets/css/map.css');
  const congressCss=read('assets/css/congressional-chrome.css');
  assert.doesNotMatch(countyCss,/#view-map \.app\{[^}]*padding:72px/,'obsolete county floating header gap returned');
