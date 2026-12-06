@@ -143,18 +143,6 @@ function render(){
    chunks.push(note(unit+' result is not available in the loaded election dataset for this state.'));
   }
  }
- if(window.POLITICS_EXECUTIVE_MAPS?.isOffice(layer)){
-  const ex=window.POLITICS_EXECUTIVE_MAPS,mode=ex.method(layer,state),r=s.electionResult;
-  if(scope==='state'){
-   chunks.push(heading(ex.offices[layer].title));
-   if(mode==='appointed')chunks.push(note('This office is not directly elected in this state.'));
-   else if(mode==='notApplicable')chunks.push(note('This elected office does not exist in this jurisdiction.'));
-   else if(r){chunks.push(...electionSummary(s));if(r.jointTicket)chunks.push(note('Joint gubernatorial ticket; displayed candidate names are from the governor race.'));if(r.districtElected)chunks.push(note('District election, not a statewide result.'));}
-   else chunks.push(note('Election results have not yet been imported for this office.'));
-  }
-  if(scope==='county'&&mode==='joint')chunks.push(note('County returns for the joint gubernatorial ticket.'));
-  panel.innerHTML=chunks.join('');return;
- }
  // Countrywide presidential incumbents are independently verified on USAGov.
  if(layer==='president'){
   if(scope==='state'){

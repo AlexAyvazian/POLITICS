@@ -3,9 +3,7 @@
 'use strict';
 const $=id=>document.getElementById(id),d3=window.d3,states=window.GEO_STATES,model=window.CONGRESSIONAL_MODEL,partyModel=window.CONGRESSIONAL_POLITICAL_MODEL,schedule=window.POLITICS_ELECTION_SCHEDULE,stateLegResults=window.POLITICS_STATE_LEGISLATIVE_RESULTS;
 const byFips=Object.fromEntries(states.map(s=>[s.fips,s])),byCode=Object.fromEntries(states.map(s=>[s.abbr,s]));
-const executive=window.POLITICS_EXECUTIVE_MAPS;
 const layers={
- ...executive?.layers,
  house:{title:'U.S. House districts',type:'district',id:0,vintage:'120th Congress · January 2026 Census boundaries'},
  stateSenate:{title:'State Senate districts',type:'district',id:9,vintage:'2024 Census legislative boundaries'},
  stateHouse:{title:'State House / Assembly districts',type:'district',id:10,vintage:'2024 Census legislative boundaries'},
@@ -14,7 +12,6 @@ const layers={
  president:{title:'President',type:'countyElection',vintage:'County election results'}
 };
 const MAP_PAGES=Object.freeze({
- ...executive?.pages,
  house:'congressional.html',stateSenate:'congressional-state-senate.html',
  stateHouse:'congressional-state-house.html',senate:'congressional-us-senate.html',
  governor:'congressional-governors.html',president:'congressional-president.html'
@@ -31,7 +28,6 @@ const us=window.topojson.feature(window.US_ATLAS,window.US_ATLAS.objects.states)
 const nation=window.topojson.feature(window.US_ATLAS,window.US_ATLAS.objects.nation);
 const countyFeatures=window.topojson.feature(window.US_ATLAS,window.US_ATLAS.objects.counties).features;
 const outlines=new Map(us.map(f=>[String(f.id).padStart(2,'0'),f]));
-let executiveSeatId=null;
 let state=null,district=null,selectedCounty=null,pendingCode=null,pendingGeoid=null,senateSeatClass=null,seq=0,root,zoom,home=d3.zoomIdentity,chosen=null,partyResolver=null;
 const stateLegElectionData=new Map();
 const stateName=()=>byCode[state]?.name||'United States';
@@ -61,7 +57,7 @@ const meta=(feature,fips)=>{
  const stateCode=byFips[id]?.abbr||null;
  const districtResult=layer==='house'&&code!==null?houseElectionResult(stateCode,code):null;
  const legislativeResult=['stateSenate','stateHouse'].includes(layer)&&code!==null?stateLegElectionResult(layer,stateCode,code,feature):null;
- const statewideResult=code===null&&layers[layer].type==='countyElection'?(layer==='senate'?selectedSenateRace(stateCode):electionFor(layer,stateCode)):null;
+ const statewideResult=code===null&&['senate','governor','president'].includes(layer)?(layer==='senate'?selectedSenateRace(stateCode):electionFor(layer,stateCode)):null;
  const electionResult=districtResult||legislativeResult||statewideResult||null;
  return {scope:code===null?'state':'district',layer,state:stateCode,stateFips:id,
   district:code,geoid:code===null?id:String(p.GEOID),vintage:layers[layer].vintage,
@@ -94,10 +90,8 @@ function electionByYear(which,stateCode,year){
  }
  return null;
 }
-function executiveRaces(which,stateCode){return executive?.races(which,stateCode,window.POLITICS_EXECUTIVE_RESULTS,s=>electionFor('governor',s))||[];}
 function electionFor(which,stateCode){
  if(!stateCode)return null;
- if(executive?.isOffice(which)){const rs=executiveRaces(which,stateCode);return rs.find(r=>r.raceId===executiveSeatId)||rs[0]||null;}
  for(const year of scheduledResultYears(which,stateCode)){
   const race=electionByYear(which,stateCode,year);
   if(race)return race;
@@ -167,7 +161,6 @@ function countyElectionResult(which,stateCode,countyFips){
  return race?.units?.[countyFips]||race?.counties?.[countyFips]||null;
 }
 function nationalStateParty(which,stateCode){
- if(executive?.isOffice(which))return executive.stateColor(which,stateCode,executiveRaces(which,stateCode));
  if(which==='president')return window.US_PRESIDENT_2024_STATE_WINNERS?.states?.[stateCode]||'unknown';
  if(which==='senate')return senateStateParty(stateCode);
  return legendParty(electionFor(which,stateCode),which,stateCode);
@@ -247,7 +240,7 @@ function updateLegend(){
  const legend=$('atlasPartyLegend');
  if(!legend)return;
  legend.setAttribute('aria-label',layers[layer].title+' color key');
- legend.innerHTML=(LEGEND_ITEMS[layer]||executive?.legend||[]).map(([key,label])=>
+ legend.innerHTML=LEGEND_ITEMS[layer].map(([key,label])=>
   '<span class="atlasLegendPair"><i class="atlasPartySwatch '+key+'" aria-hidden="true"></i> '+label+'</span>').join('');
 }
 // Do not equate missing data, third-party results or multi-member splits with Independents.
@@ -515,7 +508,6 @@ function verifiedPartyEvidence(result,which,stateCode){
  return PARTY_EVIDENCE.find(([st,l,n,d])=>st===stateCode&&l===which&&n===name&&d===result?.electionDate)||null;
 }
 function legendParty(result,which,stateCode){
- if(typeof executive!=='undefined'&&executive?.isOffice(which))return executive.color(result);
  if(!result)return 'unknown';
  const raw=String(result.mapParty||result.party||'').toLowerCase();
  if(raw==='pending'||['pending','uncalled','counting'].includes(result.status))return 'pending';
@@ -561,11 +553,6 @@ function updateAtlasInstruction(){
 function updateSenateSeatTabs(){
  const box=$('senateSeatTabs');
  if(!box)return;
- if(executive?.isOffice(layer)&&state){
-  const races=executiveRaces(layer,state);box.replaceChildren();box.hidden=races.length<2;
-  for(const r of races){const button=document.createElement('button');button.type='button';button.textContent=r.title||r.raceId;button.setAttribute('aria-pressed',String(r.raceId===(executiveSeatId||races[0]?.raceId)));button.addEventListener('click',()=>{executiveSeatId=r.raceId;refresh();});box.append(button);}
-  return;
- }
  if(layer!=='senate'||!state){
   box.hidden=true;box.innerHTML='';return;
  }
@@ -918,7 +905,6 @@ async function refresh(){
  finally{if(turn===seq)hash();}
 }
 function chooseState(code,opts={}){
- executiveSeatId=null;
  if(code&&!byCode[code])return;
  state=code||null;pendingCode=opts.code||null;pendingGeoid=opts.geoid||null;
  senateSeatClass=layer==='senate'&&state?defaultSenateSeatClass(state):null;
