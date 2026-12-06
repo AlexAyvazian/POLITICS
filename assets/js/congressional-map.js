@@ -212,7 +212,7 @@ function display(data){
  const electionYear=String(data.electionDate||'').slice(0,4);
  const districtElection=data.scope==='district'&&['house','stateSenate','stateHouse'].includes(layer)?
   (result?.winner?' · '+(electionYear||'Election')+' winner: '+result.winner:
-   result?.leader?' · '+(electionYear||'Election')+' current leader: '+result.leader:
+   result?.leader?' · '+(electionYear||'Election')+': '+result.leader:
    ' · election result unavailable'):'';
  const senateState=data.scope==='state'&&layer==='senate'&&data.senateClass;
  $('selectionGeoid').textContent=county?
@@ -511,10 +511,7 @@ function legendParty(result,which,stateCode){
  if(!result)return 'unknown';
  const raw=String(result.mapParty||result.party||'').toLowerCase();
  if(raw==='pending'||['pending','uncalled','counting'].includes(result.status))return 'pending';
- // A leading candidate is not a called winner. This also covers multi-member
- // districts whose provisional leaders have different party affiliations.
- if(['stateSenate','stateHouse'].includes(which)&&result.status==='unofficial'&&
-    !result.winner&&!result.winners?.length)return 'pending';
+ // Certification metadata is not a race-call indicator. Only explicit pending flags are yellow.
  if(which==='stateSenate'&&stateCode==='NE')return 'nonpartisan';
  if(['democratic','republican'].includes(raw))return raw;
  if(raw==='other'){
@@ -648,7 +645,7 @@ function name(f,isState){
  if(['stateSenate','stateHouse'].includes(layer)){
   const result=stateLegElectionResult(layer,s?.abbr,currentCode(f),f);
   const year=String(result?.electionDate||'').slice(0,4);
-  return base+(result?.winner?' · '+(year?year+' ':'')+result.winner+' won':result?.leader?' · '+(year?year+' ':'')+result.leader+' leads':' · election result unavailable');
+  return base+(result?.winner?' · '+(year?year+' ':'')+result.winner+' won':result?.leader?' · '+(year?year+' ':'')+result.leader:' · election result unavailable');
  }
  return base;
 }
