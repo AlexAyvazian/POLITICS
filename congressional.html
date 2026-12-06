@@ -4,9 +4,9 @@
  <meta charset="utf-8">
  <meta name="viewport" content="width=device-width,initial-scale=1">
  <meta name="theme-color" content="#07101e">
- <title>Congressional Atlas · POLITICS</title>
+ <title>Electoral Maps · POLITICS</title>
  <link rel="stylesheet" href="assets/css/atlas.css">
- <link rel="stylesheet" href="assets/css/congressional-map.css?v=20261205legends3">
+ <link rel="stylesheet" href="assets/css/congressional-map.css?v=20261206executive1">
  <link rel="stylesheet" href="assets/css/healthcare-atmosphere.css">
  <link rel="stylesheet" href="assets/css/congressional-chrome.css">
  <link rel="stylesheet" href="assets/css/unified-nav.css?v=20261122c">
@@ -18,7 +18,7 @@
   <a class="unifiedBrand" href="index.html#map"><span class="unifiedBrandMark" aria-hidden="true"></span><span>POLITICS</span></a>
   <nav class="unifiedTabs" aria-label="POLITICS sections">
    <a href="index.html#map">County Atlas</a>
-   <a href="congressional.html" aria-current="page">Congressional Atlas</a>
+   <a href="congressional.html" aria-current="page">Electoral Maps</a>
    <a href="records.html">Congressional Records</a>
    <a href="federal-spending.html">Federal Spending</a>
    <a href="lobbying-influence.html">Lobbying Influence</a>
@@ -38,6 +38,19 @@
      <button type="button" data-atlas-layer="senate" aria-pressed="false">U.S. Senate</button>
      <button type="button" data-atlas-layer="governor" aria-pressed="false">Governors</button>
      <button type="button" data-atlas-layer="president" aria-pressed="false">President</button>
+    </div>
+    <div class="atlasLayerTabs atlasExecutiveTabs" role="group" aria-label="State executive offices">
+     <button type="button" data-atlas-layer="lieutenantGovernor" aria-pressed="false">Lieutenant Governors</button>
+     <button type="button" data-atlas-layer="attorneyGeneral" aria-pressed="false">Attorneys General</button>
+     <button type="button" data-atlas-layer="secretaryOfState" aria-pressed="false">Secretaries of State</button>
+     <button type="button" data-atlas-layer="treasurer" aria-pressed="false">Treasurers</button>
+     <button type="button" data-atlas-layer="auditor" aria-pressed="false">Auditors</button>
+     <button type="button" data-atlas-layer="controller" aria-pressed="false">Controllers / Comptrollers</button>
+     <button type="button" data-atlas-layer="superintendent" aria-pressed="false">Education Superintendents</button>
+     <button type="button" data-atlas-layer="insuranceCommissioner" aria-pressed="false">Insurance Commissioners</button>
+     <button type="button" data-atlas-layer="laborCommissioner" aria-pressed="false">Labor Commissioners</button>
+     <button type="button" data-atlas-layer="naturalResources" aria-pressed="false">Natural Resources Commissioners</button>
+     <button type="button" data-atlas-layer="publicService" aria-pressed="false">Public Service Commissioners</button>
     </div>
     <div id="senateSeatTabs" class="atlasSenateSeatTabs" role="group" aria-label="U.S. Senate seat" hidden></div>
     <div class="atlasFind atlasToolbarFields">
@@ -96,8 +109,9 @@
  <script src="assets/data/elections/us-president-2024.js"></script>
  <script src="assets/data/elections/us-election-history.js"></script>
  <script src="assets/data/elections/us-2026.js"></script>
- <script src="assets/js/congressional-map.js?v=20261205legends3"></script>
- <script src="assets/js/congressional-political.js"></script>
+ <script src="assets/js/state-executive-maps.js?v=20261206executive1"></script>
+ <script src="assets/js/congressional-map.js?v=20261206executive1"></script>
+ <script src="assets/js/congressional-political.js?v=20261206executive1"></script>
  <script src="assets/js/atlas-atmosphere.js"></script>
 </body>
 </html>
