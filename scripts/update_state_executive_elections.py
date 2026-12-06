@@ -3,7 +3,7 @@
 Current source: Call the Map (CC BY 4.0; civicAPI where credited). Historical:
 OpenElections county-level general-election files. No guessed winners or counties.
 """
-import csv, io, json, os, re, sys
+import csv, io, json, os, re, sys, zipfile, itertools
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -145,6 +145,89 @@ def historical_state(st,index):
             except Exception as e:print(st,year,"historical read failed",str(e),flush=True)
         return st,found,None
     except Exception as e:return st,found,str(e)
+
+def medsl_rows(rows,st,date,url,index):
+    """Aggregate MEDSL's standardized precinct records, never mixing TOTAL and vote modes."""
+    expected={fid for ids in index.get(STATES[st]["fips"],{}).values() for fid in ids}
+    groups=defaultdict(lambda:defaultdict(lambda:defaultdict(int)))
+    offices=defaultdict(set)
+    invalid=set()
+    for row in rows:
+        if norm(row.get("dataverse"))!="state" or norm(row.get("stage"))!="gen":continue
+        if norm(row.get("state_po"))!=st.lower() or str(row.get("date") or "")!=date:continue
+        office=norm(row.get("office"))
+        k=office_key(office,st)
+        if not k or k=="publicService":continue
+        if norm(row.get("district")) not in ("","statewide","at large","at-large","0","00"):continue
+        name=str(row.get("candidate") or "").strip()
+        if not name or re.fullmatch(r"overvotes?|undervotes?|blank|total|ballots(?: cast)?",name,re.I):continue
+        offices[k].add(office)
+        if norm(row.get("magnitude")) not in ("","1","1.0"):invalid.add(k);continue
+        fid=str(row.get("county_fips") or "").strip().zfill(5)
+        if fid not in expected:
+            if norm(row.get("county_name"))=="state floating":fid="floating"
+            else:invalid.add(k);continue
+        try:v=int(str(row.get("votes") or "").strip())
+        except ValueError:invalid.add(k);continue
+        if v<0:invalid.add(k);continue
+        p=party(row.get("party_simplified") or row.get("party_detailed"))
+        if norm(row.get("party_detailed"))=="independent":p="independent"
+        # Preserve candidate identity and distinguish precincts with identical names in different towns.
+        unit=(fid,str(row.get("jurisdiction_fips") or row.get("jurisdiction_name") or ""),str(row.get("precinct") or ""),name,p)
+        mode=norm(row.get("mode")) or "total"
+        groups[k][unit][mode]+=v
+    out={}
+    for k,units_by_precinct in groups.items():
+        if k in invalid or len(offices[k])!=1:continue
+        places=defaultdict(lambda:defaultdict(int))
+        for (fid,jurisdiction,precinct,name,p),modes in units_by_precinct.items():
+            v=modes["total"] if "total" in modes else sum(modes.values())
+            places[fid][(name,p)]+=v
+        if not expected or set(places)-{"floating"}!=expected:continue
+        totals=defaultdict(int)
+        for counts in places.values():
+            for cand,v in counts.items():totals[cand]+=v
+        ranked=sorted(totals.items(),key=lambda x:-x[1])
+        if not ranked or ranked[0][1]<=0 or len(ranked)>1 and ranked[0][1]==ranked[1][1]:continue
+        (name,p),v=ranked[0]
+        # Do not treat pooled write-in votes as an individual winner.
+        if norm(name) in ("write-in","write in","scattering","write-ins"):continue
+        total=sum(totals.values());county_units={}
+        for fid,counts in places.items():
+            if fid=="floating":continue
+            rr=sorted(counts.items(),key=lambda x:-x[1])
+            if not rr or rr[0][1]<=0 or len(rr)>1 and rr[0][1]==rr[1][1]:continue
+            (n,cp),cv=rr[0];ct=sum(counts.values())
+            if norm(n) in ("write-in","write in","scattering","write-ins"):continue
+            county_units[fid]={"winner":n,"mapParty":cp,"party":cp,"winnerVotes":cv,"totalVotes":ct,"winnerPct":100*cv/ct}
+        out[k]={"raceId":f"{k}-{st}-{date.replace('-','')}","state":st,"title":k,"electionDate":date,"status":"historical","mapParty":p,"winner":name,"winnerParty":p,"winnerVotes":v,"totalVotes":total,"winnerPct":100*v/total,"source":"MIT Election Data and Science Lab (MEDSL)","sourceUrl":url,"units":county_units}
+    return out
+def medsl_state(st,index,history):
+    # Alaska's ranked-choice rounds and Louisiana's runoff system require separate adapters.
+    if st in {"AK","LA"}:return st,{},[]
+    found=defaultdict(list);errors=[]
+    for year in (2024,2022):
+        date=f"{year}-11-{'05' if year==2024 else '08'}"
+        slug=st.lower()
+        filename=f"{slug}24.zip" if year==2024 else f"2022-{slug}-local-precinct-general.zip"
+        url=f"https://raw.githubusercontent.com/MEDSL/{year}-elections-official/main/individual_states/{filename}"
+        try:
+            with zipfile.ZipFile(io.BytesIO(download(url))) as archive:
+                files=[n for n in archive.namelist() if n.lower().endswith((".csv",".tsv",".tab")) and "__MACOSX" not in n]
+                if len(files)!=1:raise ValueError(f"expected one return file, found {len(files)}")
+                with archive.open(files[0]) as f:
+                    stream=io.TextIOWrapper(f,encoding="utf-8-sig",newline="")
+                    first=stream.readline()
+                    delimiter="\t" if first.count("\t")>first.count(",") else ","
+                    reader=csv.DictReader(itertools.chain([first],stream),delimiter=delimiter)
+                    required={"office","candidate","county_fips","votes","state_po","date","stage","dataverse","mode"}
+                    if not required.issubset(reader.fieldnames or []):raise ValueError("missing expected MEDSL fields")
+                    for k,race in medsl_rows(reader,st,date,url,index).items():
+                        if not any(r.get("electionDate")==date for r in history.get(k,{}).get(st,[])):
+                            found[k].append(race)
+        except Exception as exc:errors.append(f"{year}: {exc}")
+    return st,found,errors
+
 def main():
     current=build_current(fetch_json(f"{BASE}/2026/races.json"),fetch_json(f"{BASE}/2026/counties.json"))
     count=sum(len(r) for x in current.values() for r in x.values())
@@ -153,14 +236,27 @@ def main():
     if OUT.exists():
         try:old=json.loads(OUT.read_text().split("Object.freeze(",1)[1].rsplit(");",1)[0])
         except (ValueError,IndexError):pass
-    history=old.get("history",{});errors=old.get("historicalErrors",{})
-    if not history or "--history" in sys.argv:
+    history=old.get("history",{});errors=old.get("historicalErrors",{});medsl_errors=old.get("medslErrors",{})
+    if not history or "--history" in sys.argv or old.get("historicalSchemaVersion")!=2:
         idx=county_index();errors={}
         with ThreadPoolExecutor(max_workers=8) as pool:
             for st,found,error in pool.map(lambda s:historical_state(s,idx),STATES):
                 if error:errors[st]=error
-                for key,races in found.items():history.setdefault(key,{})[st]=races
-    data={"source":"Call the Map (CC BY 4.0), civicAPI where identified; OpenElections","sourceUrl":BASE+"/2026/races.json","current":current,"history":history,"historicalErrors":errors,"coverage":{key:{"currentStates":len(current[key]),"historicalStates":len(history.get(key,{}))} for key in OFFICES}}
+                for key,races in found.items():
+                    previous=history.setdefault(key,{}).get(st,[])
+                    merged={r["electionDate"]:r for r in previous}
+                    merged.update({r["electionDate"]:r for r in races})
+                    history[key][st]=sorted(merged.values(),key=lambda r:r["electionDate"],reverse=True)
+        medsl_errors={}
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            for st,found,failures in pool.map(lambda st:medsl_state(st,idx,history),STATES):
+                if failures:medsl_errors[st]=failures
+                for key,races in found.items():
+                    previous=history.setdefault(key,{}).get(st,[])
+                    merged={r["electionDate"]:r for r in races}
+                    merged.update({r["electionDate"]:r for r in previous})
+                    history[key][st]=sorted(merged.values(),key=lambda r:r["electionDate"],reverse=True)
+    data={"source":"Call the Map (CC BY 4.0), civicAPI where identified; OpenElections; MIT Election Data and Science Lab","sourceUrl":BASE+"/2026/races.json","current":current,"history":history,"historicalErrors":errors,"medslErrors":medsl_errors,"historicalSchemaVersion":2,"coverage":{key:{"currentStates":len(current[key]),"historicalStates":len(history.get(key,{}))} for key in OFFICES}}
     OUT.write_text("/* State executive election returns; see per-race source URLs. */\n(function(root){root.POLITICS_EXECUTIVE_RESULTS=Object.freeze("+json.dumps(data,ensure_ascii=False,separators=(",",":"))+");})(typeof window!=='undefined'?window:globalThis);\n",encoding="utf-8")
     print(json.dumps(data["coverage"],indent=2));print("2026 contests:",count,"historical fetch errors:",errors)
 if __name__=="__main__":main()

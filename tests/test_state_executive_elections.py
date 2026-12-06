@@ -1,7 +1,7 @@
 import sys, unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"scripts"))
-from update_state_executive_elections import office_key,build_current,historical_csv
+from update_state_executive_elections import office_key,build_current,historical_csv,medsl_rows
 def payload(rows):
     keys=list(rows[0]) if rows else ["race_id"]
     return {"schema_version":"ctm-results-open-data-v2","columns":[{"name":k} for k in keys],"rows":[[r.get(k) for k in keys] for r in rows]}
@@ -31,3 +31,13 @@ class ExecutiveResults(unittest.TestCase):
         race=historical_csv(raw,"MS","20231107","https://example.org",idx)["attorneyGeneral"]
         self.assertEqual(set(race["units"]),{"28065","28001"})
         self.assertEqual(race["totalVotes"],14)
+
+    def test_medsl_total_not_double_counted_and_missing_county_rejected(self):
+        base=dict(dataverse="STATE",stage="GEN",state_po="CA",date="2022-11-08",office="ATTORNEY GENERAL",district="STATEWIDE",candidate="A",party_simplified="DEMOCRAT",magnitude="1",precinct="1")
+        rows=[dict(base,county_fips="06019",mode="TOTAL",votes="10"),dict(base,county_fips="06019",mode="ABSENTEE",votes="3"),dict(base,county_fips="06031",mode="ELECTION DAY",votes="4")]
+        idx={"06":{"fresno":["06019"],"kings":["06031"]}}
+        self.assertEqual(medsl_rows(rows[:2],"CA","2022-11-08","https://example.org",idx),{})
+        race=medsl_rows(rows,"CA","2022-11-08","https://example.org",idx)["attorneyGeneral"]
+        self.assertEqual(race["totalVotes"],14)
+        self.assertEqual(race["units"]["06019"]["winnerVotes"],10)
+        self.assertEqual(race["units"]["06031"]["winnerVotes"],4)
