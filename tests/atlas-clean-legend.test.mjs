@@ -35,7 +35,7 @@ test('all six independent map legends contain exactly the requested labels in or
 });
 test('legend swatches and feature fills agree for independent, split, nonpartisan and unicameral categories',()=>{
  const css=read('assets/css/congressional-map.css');
- for(const [party,color] of [['independent','#654095'],['split','#654095'],['nonpartisan','#c8cdd3'],['unicameral','#7b8796'],['pending','#d7ae37']]){
+ for(const [party,color] of [['independent','#8970c3'],['split','#8970c3'],['nonpartisan','#c8cdd3'],['unicameral','#7b8796'],['pending','#d7ae37']]){
   assert.ok(css.includes('[data-party="'+party+'"]{fill:'+color));
   assert.ok(css.includes('.atlasPartySwatch.'+party+'{background:'+color));
  }
