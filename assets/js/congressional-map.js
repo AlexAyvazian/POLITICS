@@ -14,7 +14,7 @@ const layers={
 const MAP_PAGES=Object.freeze({
  house:'congressional.html',stateSenate:'congressional-state-senate.html',
  stateHouse:'congressional-state-house.html',senate:'congressional-us-senate.html',
- governor:'congressional-governors.html',president:'congressional-president.html'
+ governor:'congressional-governors.html',president:'congressional-president.html',population:'congressional-population.html'
 });
 const layer=Object.hasOwn(MAP_PAGES,document.body.dataset.atlasMap)?document.body.dataset.atlasMap:'house';
 const route=location.hash.replace(/^#/,'').split('/');
