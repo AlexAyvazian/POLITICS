@@ -496,7 +496,11 @@ function verifiedPartyEvidence(result,which,stateCode){
 function legendParty(result,which,stateCode){
  if(!result)return 'unknown';
  const raw=String(result.mapParty||result.party||'').toLowerCase();
- if(raw==='pending'||['pending','uncalled','counting'].includes(result.status)&&!result.winner)return 'pending';
+ if(raw==='pending'||['pending','uncalled','counting'].includes(result.status))return 'pending';
+ // A leading candidate is not a called winner. This also covers multi-member
+ // districts whose provisional leaders have different party affiliations.
+ if(['stateSenate','stateHouse'].includes(which)&&result.status==='unofficial'&&
+    !result.winner&&!result.winners?.length)return 'pending';
  if(which==='stateSenate'&&stateCode==='NE')return 'nonpartisan';
  if(['democratic','republican'].includes(raw))return raw;
  if(raw==='other'){
@@ -515,6 +519,16 @@ function legendParty(result,which,stateCode){
  if(['i','ind','independent'].includes(code)||raw==='independent')return ['house','stateSenate','stateHouse','governor'].includes(which)?'independent':'other';
  if(['np','npa','nonpartisan','non-partisan','non partisan'].includes(code)||raw==='nonpartisan')return which==='stateSenate'?'nonpartisan':'other';
  return raw==='other'?'other':'unknown';
+}
+// Election status and current officeholder status are independent. The election
+// map shows yellow for a still-uncalled race, even if the office is currently
+// vacant. White requires a current, source-confirmed vacancy.
+function legislativeMapParty(result,which,stateCode,vacancy){
+ const party=legendParty(result,which,stateCode);
+ if(party==='pending')return 'pending';
+ if(vacancy?.status==='vacant')return 'vacant';
+ if(which==='stateSenate'&&stateCode==='NE'&&!result)return 'nonpartisan';
+ return party;
 }
 function updateAtlasInstruction(){
  const instruction=$('atlasInstruction'),viewport=$('atlasViewport');
@@ -580,10 +594,9 @@ function partyForFeature(feature){
  }
  if(['stateSenate','stateHouse'].includes(layer)){
   if(isState)return layer==='stateHouse'&&code==='NE'?'unicameral':'unknown';
-  if(partyModel.verifiedVacancy(window.POLITICS_VERIFIED_VACANCIES,{layer,state:code,district:currentCode(feature)}))return 'vacant';
+  const vacancy=partyModel.verifiedVacancy(window.POLITICS_VERIFIED_VACANCIES,{layer,state:code,district:currentCode(feature)});
   const result=stateLegElectionResult(layer,code,currentCode(feature),feature);
-  if(layer==='stateSenate'&&code==='NE'&&!result)return 'nonpartisan';
-  return legendParty(result,layer,code);
+  return legislativeMapParty(result,layer,code,vacancy);
  }
  if(layers[layer].type==='countyElection'&&isState)return nationalStateParty(layer,code);
  if(typeof partyResolver!=='function')return 'unknown';
