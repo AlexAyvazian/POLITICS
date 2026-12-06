@@ -38,7 +38,6 @@ body[data-view="congress"] button,body[data-view="congress"] input,body[data-vie
 .atlasInstruction[hidden]{display:none}
 #districtMap{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
 .atlasViewport.hasInstruction #districtMap{margin-top:48px;height:calc(100% - 48px)}
-.atlasViewport.hasInstruction .atlasPartyLegend{top:66px}
 #districtMap:active{cursor:grabbing}
 .atlasMapTop{position:absolute;top:14px;left:15px;display:flex;align-items:center;gap:11px;pointer-events:none;max-width:calc(100% - 90px)}
 .atlasMapTop span{padding:9px 13px;border:1px solid #36516d;background:#0a1929d9;border-radius:8px;font-size:12px;font-weight:700;color:#cfe4f5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -134,8 +133,13 @@ body[data-view="congress"] button,body[data-view="congress"] input,body[data-vie
  * Never infer an individual district's party from a statewide seat total. */
 #districtMap .atlasFeature[data-party="democratic"]{fill:#2466d3}
 #districtMap .atlasFeature[data-party="republican"]{fill:#c43c49}
-#districtMap .atlasFeature[data-party="other"]{fill:#af84df}
-#districtMap .atlasFeature[data-party="split"]{fill:#8970c3}
+#districtMap .atlasFeature[data-party="other"]{fill:#344d68}
+#districtMap .atlasFeature[data-party="split"]{fill:#654095}
+#districtMap .atlasFeature[data-party="independent"]{fill:#654095}
+body[data-atlas-map="house"] #districtMap .atlasFeature[data-party="independent"]{fill:#af84df}
+#districtMap .atlasFeature[data-party="nonpartisan"]{fill:#c8cdd3}
+#districtMap .atlasFeature[data-party="unicameral"]{fill:#7b8796;stroke-dasharray:3 2}
+#districtMap .atlasFeature[data-party="mixed"]{fill:url(#atlasMixedParty)}
 #districtMap .atlasFeature[data-party="pending"]{fill:#d7ae37;stroke:#ffe59a;stroke-width:1.05}
 #districtMap .atlasFeature[data-party="vacant"]{fill:#e9faff;stroke:#a3e5ff;stroke-width:1.25}
 #districtMap .atlasFeature[data-party="unknown"]{fill:#344d68}
@@ -148,7 +152,7 @@ body[data-view="congress"] button,body[data-view="congress"] input,body[data-vie
  stroke:#f0fdff;stroke-width:2;filter:brightness(1.18) drop-shadow(0 0 5px rgba(151,232,255,.50));
 }
 .atlasPartyLegend{
- position:absolute;z-index:4;right:14px;top:18px;max-width:min(230px,calc(100% - 28px));
+ position:absolute;z-index:4;right:14px;bottom:14px;max-width:min(230px,calc(100% - 28px));
  display:flex;flex-direction:column;align-items:flex-start;gap:8px;flex-wrap:nowrap;
  padding:10px 12px;border:1px solid rgba(174,218,244,.23);
  border-radius:11px;background:rgba(5,12,28,.83);
@@ -161,13 +165,17 @@ body[data-view="congress"] button,body[data-view="congress"] input,body[data-vie
 .atlasPartySwatch.dem{background:#2466d3}
 .atlasPartySwatch.rep{background:#c43c49}
 .atlasPartySwatch.other{background:#9780d5}
-.atlasPartySwatch.split{background:#8970c3}
+.atlasPartySwatch.split{background:#654095}
+.atlasPartySwatch.independent{background:#654095}
+body[data-atlas-map="house"] .atlasPartySwatch.independent{background:#af84df}
+.atlasPartySwatch.nonpartisan{background:#c8cdd3}
+.atlasPartySwatch.unicameral{background:#7b8796;border-style:dashed}
 .atlasPartySwatch.pending{background:#d7ae37}
 .atlasPartySwatch.vacant{background:#e9faff}
 .atlasPartySwatch.unknown{background:#344d68}
 .atlasPartyLegend small{font-size:10px;color:#a3b7ce;width:100%;line-height:1.35}
 @media(max-width:650px){
- .atlasPartyLegend{right:8px;top:8px;padding:7px;max-width:175px;gap:5px;font-size:9px}
+ .atlasPartyLegend{right:8px;bottom:8px;padding:7px;max-width:175px;gap:5px;font-size:9px}
  .atlasPartyLegend small{font-size:9px}
 }
 /* Keep the district NUMERAL at constant physical size during zoom. Geometry,
