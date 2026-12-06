@@ -105,9 +105,9 @@ test('Foreign Agents registrant firms use the shared cached company-logo system'
  assert.match(js,/registrantName/);
 });
 
-test('foreign agent identity displays name, dash, enlarged registrant logo and business name on a single horizontal row',()=>{
+test('foreign agent identity displays registrant logo, business name, dash and individual name in that order',()=>{
  const js=read('assets/js/foreign-agents.js'),css=read('assets/css/foreign-agents.css');
- assert.match(js,/identity\.append\(make\('strong','agentPersonName',[^\n]+,dash,registrantLogo,make\('span','agentBusinessName'/);
+ assert.match(js,/identity\.append\(registrantLogo,make\('span','agentBusinessName',[^\n]+,dash,make\('strong','agentPersonName'/);
  assert.match(js,/companyLogoLarge agentRegistrantLogo/);
  assert.match(css,/\.agentPersonIdentity\{display:flex;align-items:center/);
  assert.match(css,/\.agentRegistrantLogo\{width:52px;height:52px/);
