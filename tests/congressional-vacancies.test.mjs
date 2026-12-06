@@ -29,7 +29,7 @@ test('verified vacancy records never override a verified current incumbent or re
 });
 test('confirmed vacancies are rendered in icy white and displayed as vacant',()=>{
  const css=read('assets/css/congressional-map.css');
- const html=read('congressional.html');
+ const html=read('congressional-state-house.html');
  const js=read('assets/js/congressional-political.js');
  assert.match(css,/#districtMap \.atlasFeature\[data-party="vacant"\]\{fill:#e9faff/);
  assert.match(html,/Vacant <\/span>|Vacant<\/span>/);
