@@ -714,17 +714,17 @@ function countyElectionMap(){
   .on('keydown',(e,f)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selectCounty(f,countyElectionResult(layer,state,String(f.id).padStart(5,'0')),race);}});
  if(race){
   const date=race.electionDate||'date unavailable';
-  const statusLabel=race.status==='final'||race.status==='certified'?'Certified':race.status==='called'?'Called':race.status==='counting'||race.status==='unofficial'?'Current count':'Pending';
+  const statusLabel=['pending','counting','uncalled'].includes(race.status)||race.mapParty==='pending'?'Uncalled · ':'';
   const unitCount=Object.entries(race.units||race.counties||{}).filter(([fips,unit])=>
    String(fips).startsWith(stateRecord.fips)&&!/^house district$/i.test(String(unit?.kind||''))
   ).length;
   if(state==='AK'&&!unitCount){
    $('districtMapLabel').textContent='Alaska · '+race.title+' · Borough/census-area results unavailable';
-   $('districtVintage').textContent=date+' · '+statusLabel+' statewide result';
+   $('districtVintage').textContent=date+' · '+statusLabel+'Statewide result';
    status('Alaska borough/census-area results are not available from the loaded election source. State House districts are not substituted for county-equivalent geography.');
   }else{
    $('districtMapLabel').textContent=stateName()+' · '+race.title+' · County results';
-   $('districtVintage').textContent=date+' · '+statusLabel+' county results';
+   $('districtVintage').textContent=date+' · '+statusLabel+'County results';
    if(race.status==='pending'||!unitCount)status('County election results have not been published to this map yet.');
    else status('');
   }
