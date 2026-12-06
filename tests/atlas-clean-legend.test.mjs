@@ -101,3 +101,30 @@ test('pending election takes precedence over a real current vacancy on the elect
  assert.equal(classify(null,'stateHouse','CA',null),'unknown');
  assert.equal(classify({status:'certified',mapParty:'other',winner:'Winner'},'stateSenate','NE',null),'nonpartisan');
 });
+
+test('Senate statewide control uses verified caucuses, not independent ballot labels',()=>{
+ const js=read('assets/js/congressional-map.js');
+ const start=js.indexOf('function senateStateParty('),end=js.indexOf('function countyElectionResult',start);
+ const helperStart=js.indexOf('const SENATE_CAUCUS_EVIDENCE=');
+ assert.ok(helperStart>=0,'verified caucus evidence exists');
+ let races=[];
+ const ctx={senateSeatDefinitions:()=>[{class:'I'},{class:'II'}],senateSeatRace:(_,klass)=>races[klass==='I'?0:1],
+  legendParty:r=>r?.mapParty||'unknown'};
+ const classify=vm.runInNewContext(js.slice(helperStart,end)+'\nsenateStateParty',ctx);
+ const d={mapParty:'democratic',winner:'Democratic senator'};
+ const r={mapParty:'republican',winner:'Republican senator'};
+ races=[{mapParty:'other',winner:'BERNIE SANDERS'},d];
+ assert.equal(classify('VT'),'democratic');
+ races=[{mapParty:'other',winner:'ANGUS S. KING JR.'},d];
+ assert.equal(classify('ME'),'democratic');
+ races=[r,d];
+ assert.equal(classify('TX'),'split');
+ races=[{mapParty:'other',winner:'ANGUS S. KING JR.'},r];
+ assert.equal(classify('ME'),'split');
+ races=[{mapParty:'other',winner:'Unverified independent'},d];
+ assert.equal(classify('ME'),'unknown');
+ races=[{mapParty:'pending'},r];
+ assert.equal(classify('ME'),'pending');
+ races=[r,r];
+ assert.equal(classify('ME'),'republican');
+});
