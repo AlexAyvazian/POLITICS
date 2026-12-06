@@ -228,8 +228,8 @@ function updateLegend(){
 function legendParty(result,which,stateCode){
  if(!result)return 'unknown';
  const raw=String(result.mapParty||result.party||'').toLowerCase();
- if(which==='stateSenate'&&stateCode==='NE')return 'nonpartisan';
  if(raw==='pending'||['pending','uncalled','counting'].includes(result.status)&&!result.winner)return 'pending';
+ if(which==='stateSenate'&&stateCode==='NE')return 'nonpartisan';
  if(['democratic','republican'].includes(raw))return raw;
  if(raw==='split')return which==='senate'?'split':'mixed';
  const name=result.winner||result.leader;
@@ -304,8 +304,9 @@ function partyForFeature(feature){
  if(['stateSenate','stateHouse'].includes(layer)){
   if(isState)return layer==='stateHouse'&&code==='NE'?'unicameral':'unknown';
   if(partyModel.verifiedVacancy(window.POLITICS_VERIFIED_VACANCIES,{layer,state:code,district:currentCode(feature)}))return 'vacant';
-  if(layer==='stateSenate'&&code==='NE')return 'nonpartisan';
-  return legendParty(stateLegElectionResult(layer,code,currentCode(feature),feature),layer,code);
+  const result=stateLegElectionResult(layer,code,currentCode(feature),feature);
+  if(layer==='stateSenate'&&code==='NE'&&!result)return 'nonpartisan';
+  return legendParty(result,layer,code);
  }
  if(layers[layer].type==='countyElection'&&isState)return nationalStateParty(layer,code);
  if(typeof partyResolver!=='function')return 'unknown';
@@ -319,7 +320,11 @@ function paintPartyColors(){
 function canvas(){
  const el=$('atlasViewport'),reserved=el.classList.contains('hasInstruction')?48:0;
  const w=Math.max(250,el.clientWidth),h=Math.max(240,el.clientHeight-reserved);
- svg.attr('viewBox','0 0 '+w+' '+h).selectAll('*').remove();root=svg.append('g');
+ svg.attr('viewBox','0 0 '+w+' '+h).selectAll('*').remove();
+ const mixed=svg.append('defs').append('pattern').attr('id','atlasMixedParty').attr('patternUnits','userSpaceOnUse').attr('width',8).attr('height',8).attr('patternTransform','rotate(45)');
+ mixed.append('rect').attr('width',8).attr('height',8).attr('fill','#2466d3');
+ mixed.append('rect').attr('width',4).attr('height',8).attr('fill','#c43c49');
+ root=svg.append('g');
  zoom=d3.zoom().scaleExtent([1,12]).on('zoom',e=>{root.attr('transform',e.transform);syncDistrictLabels(e.transform.k);});
  svg.call(zoom).on('dblclick.zoom',null);
  home=d3.zoomIdentity;svg.call(zoom.transform,home);
