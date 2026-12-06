@@ -132,15 +132,29 @@ function selectedSenateRace(stateCode){
  const klass=valid?senateSeatClass:defaultSenateSeatClass(stateCode);
  return senateSeatRace(stateCode,klass);
 }
+// U.S. Senate organizational caucus, not the party printed on the ballot.
+// Official Senate Daily Press: https://www.dailypress.senate.gov/on-the-floor/senate-facts/
+const SENATE_CAUCUS_EVIDENCE=Object.freeze([
+ {state:'VT',names:['BERNIE SANDERS','BERNARD SANDERS'],caucus:'democratic'},
+ {state:'ME',names:['ANGUS KING','ANGUS S KING','ANGUS S KING JR','ANGUS KING JR'],caucus:'democratic'}
+]);
+function senateCaucusParty(race,stateCode){
+ const party=legendParty(race,'senate',stateCode);
+ if(['democratic','republican','pending'].includes(party))return party;
+ if(party!=='other'&&party!=='independent')return 'unknown';
+ const explicit=String(race.caucus||race.winnerCaucus||'').toLowerCase();
+ if(['democratic','republican'].includes(explicit))return explicit;
+ const name=String(race.winner||'').toUpperCase().replace(/[^A-Z0-9 ]/g,'').replace(/\s+/g,' ').trim();
+ return SENATE_CAUCUS_EVIDENCE.find(row=>row.state===stateCode&&row.names.includes(name))?.caucus||'unknown';
+}
 function senateStateParty(stateCode){
  const seats=senateSeatDefinitions(stateCode);
  if(seats.length!==2)return 'unknown';
  const races=seats.map(seat=>senateSeatRace(stateCode,seat.class));
- if(races.some(race=>!race))return 'unknown';
- const parties=races.map(race=>legendParty(race,'senate',stateCode));
+ const parties=races.map(race=>senateCaucusParty(race,stateCode));
  if(parties.includes('pending'))return 'pending';
- if(parties.some(party=>!['democratic','republican','other'].includes(party)))return 'unknown';
- return new Set(parties).size===1?parties[0]:'split';
+ if(parties.some(party=>!['democratic','republican'].includes(party)))return 'unknown';
+ return parties[0]===parties[1]?parties[0]:'split';
 }
 function countyElectionResult(which,stateCode,countyFips){
  const race=which==='senate'?selectedSenateRace(stateCode):electionFor(which,stateCode);
@@ -687,7 +701,7 @@ function countyElectionMap(){
  root.selectAll('path.atlasCounty').data(features,f=>String(f.id).padStart(5,'0')).join('path')
   .attr('d',path)
   .attr('class','atlasFeature atlasCounty')
-  .attr('data-party',f=>legendParty(countyElectionResult(layer,state,String(f.id).padStart(5,'0')),layer,state))
+  .attr('data-party',f=>layer==='senate'?senateCaucusParty(countyElectionResult(layer,state,String(f.id).padStart(5,'0')),state):legendParty(countyElectionResult(layer,state,String(f.id).padStart(5,'0')),layer,state))
   .attr('data-election-party',f=>countyElectionResult(layer,state,String(f.id).padStart(5,'0'))?.mapParty||countyElectionResult(layer,state,String(f.id).padStart(5,'0'))?.party||'unknown')
   .attr('role','button').attr('tabindex',0)
   .attr('aria-label',f=>{
