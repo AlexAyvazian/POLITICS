@@ -24,3 +24,10 @@ class ExecutiveResults(unittest.TestCase):
         self.assertEqual(historical_csv(raw,"CA","20221108","https://example.org",idx),{})
         raw+=b"Kings,Attorney General,,A,D,4\n"
         self.assertEqual(historical_csv(raw,"CA","20221108","https://example.org",idx)["attorneyGeneral"]["winner"],"A")
+
+    def test_mississippi_jeff_davis_county_alias(self):
+        raw=b"county,office,district,candidate,party,votes\nJeff Davis,Attorney General,,A,D,10\nAdams,Attorney General,,A,D,4\n"
+        idx={"28":{"jeffersondavis":["28065"],"adams":["28001"]}}
+        race=historical_csv(raw,"MS","20231107","https://example.org",idx)["attorneyGeneral"]
+        self.assertEqual(set(race["units"]),{"28065","28001"})
+        self.assertEqual(race["totalVotes"],14)

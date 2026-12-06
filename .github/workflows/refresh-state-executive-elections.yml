@@ -2,6 +2,7 @@ name: Refresh state executive election maps
 on:
   schedule:
     - cron: "37 */6 * * *"
+    - cron: "17 4 * * 0"
   workflow_dispatch:
     inputs:
       refresh_history:
@@ -32,7 +33,7 @@ jobs:
       - name: Refresh statewide and county returns
         env:
           GH_TOKEN: ${{ github.token }}
-          REFRESH_HISTORY: ${{ inputs.refresh_history }}
+          REFRESH_HISTORY: ${{ inputs.refresh_history || github.event_name == 'push' || github.event.schedule == '17 4 * * 0' }}
         run: |
           if [ "$REFRESH_HISTORY" = true ]; then python scripts/update_state_executive_elections.py --history; else python scripts/update_state_executive_elections.py; fi
       - name: Publish refreshed election cache

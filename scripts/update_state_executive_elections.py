@@ -99,6 +99,7 @@ def historical_csv(raw,st,date,url,index):
         except ValueError:continue
         if v<0:continue
         c=norm(row.get("county"));ck=county_key(c)
+        if st=="MS" and ck=="jeffdavis":ck="jeffersondavis"
         if c in ("statewide","state total","total","state","all counties"):fid="state"
         else:
             ids=index.get(STATES[st]["fips"],{}).get(ck,[])
