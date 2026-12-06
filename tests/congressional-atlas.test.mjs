@@ -217,14 +217,12 @@ test('statewide election map labels the election and county-result source instea
 });
 
 
-test('statewide county-result layers use an election-result legend instead of a vacancy legend',()=>{
+test('statewide county-result layers use their fixed map legend',()=>{
  const js=read('assets/js/congressional-map.js');
- assert.match(js,/Democratic county winner/);
- assert.match(js,/Republican county winner/);
- assert.doesNotMatch(js,/state==='AK'\?'House district':'county'/);
- assert.match(js,/county election winner color key/);
- assert.match(js,/Result unavailable/);
  assert.match(js,/function updateLegend/);
+ assert.match(js,/LEGEND_ITEMS\[layer\]/);
+ assert.match(js,/legendParty\(countyElectionResult/);
+ assert.doesNotMatch(js,/Democratic county winner/);
 });
 
 
@@ -291,17 +289,12 @@ test('national statewide maps use schedule-aware election fallback instead of cu
  assert.doesNotMatch(js,/partyResolver\(\{layer:which,state:stateCode,scope:'state'/);
 });
 
-test('national statewide legends describe most recent outcomes and keep local winner legend',()=>{
+test('statewide map legends remain constant at national and county levels',()=>{
  const js=read('assets/js/congressional-map.js');
- assert.match(js,/Democratic 2024 state winner/);
- assert.match(js,/Republican 2024 state winner/);
- assert.match(js,/Most recent .* election result color key/);
- assert.match(js,/Democratic winner/);
- assert.match(js,/Republican winner/);
- assert.match(js,/Pending \/ uncalled/);
- assert.doesNotMatch(js,/No 2026 race \/ unavailable/);
- assert.match(js,/Result unavailable/);
- assert.match(js,/Democratic county winner/);
+ assert.match(js,/\['split','Split Control'\]/);
+ assert.match(js,/\['pending','Uncalled'\]/);
+ assert.doesNotMatch(js,/Result unavailable<\/span>/);
+ assert.match(js,/LEGEND_ITEMS\[layer\]/);
 });
 
 test('historical election cache provides nationwide county fallbacks for president governor and senate',()=>{
@@ -352,16 +345,17 @@ test('national House map clips congressional water geometry to the U.S. land out
  assert.match(js,/atlasNationalLandOutline/,'a clean national shoreline must be drawn over district fills');
 });
 
-test('Congressional Atlas election legend is a vertical side column and does not cover Alaska',()=>{
+test('Congressional Atlas legend is bottom right with dedicated map space',()=>{
  const css=read('assets/css/congressional-map.css');
  const block=css.match(/(?:^|\n)\.atlasPartyLegend\{[^}]*\}/s);
- assert.ok(block,'atlas party legend style must exist');
+ assert.ok(block);
  assert.match(block[0],/right:\s*14px/);
- assert.match(block[0],/top:\s*18px/);
+ assert.match(block[0],/bottom:\s*14px/);
  assert.match(block[0],/flex-direction:\s*column/);
  assert.match(block[0],/align-items:\s*flex-start/);
- assert.doesNotMatch(block[0],/left:\s*14px/,'legend should no longer sit over Alaska on the lower left');
- assert.doesNotMatch(block[0],/bottom:\s*41px/,'legend should no longer be a bottom horizontal strip');
+ assert.doesNotMatch(block[0],/top:/);
+ assert.match(css,/#districtMap\{display:block;width:calc\(100% - 142px\)/);
+ assert.match(css,/\.atlasPartyLegend\{right:8px;bottom:8px/);
 });
 
 
@@ -391,7 +385,7 @@ test('national State Senate and State House load individual district geometries 
  const js=read('assets/js/congressional-map.js');
  assert.doesNotMatch(js,/if\(!state&&layer!=='house'\)/);
  assert.match(js,/nationalLegislativeBoundaries\(layer,/);
- assert.match(js,/if\(isState\)return 'unknown';/);
+ assert.match(js,/if\(isState\)return layer==='stateHouse'&&code==='NE'\?'unicameral':'unknown';/);
  const source=js.slice(js.indexOf('async function nationalLegislativeBoundaries('),js.indexOf('async function refresh()'));
  const states=[{abbr:'CA',fips:'06'},{abbr:'TX',fips:'48'},{abbr:'NE',fips:'31'},{abbr:'DC',fips:'11'}];
  const loaded=[];
