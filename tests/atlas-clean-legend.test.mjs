@@ -17,7 +17,7 @@ test('all six independent map legends contain exactly the requested labels in or
  const expected={
   'congressional.html':['Democratic','Republican','Independent','Uncalled'],
   'congressional-state-senate.html':['Democratic','Republican','Independent','Non Partisan','Vacant','Uncalled'],
-  'congressional-state-house.html':['Democratic','Republican','Independent','Vacant','Uncalled','Unicameral'],
+  'congressional-state-house.html':['Democratic','Republican','Independent','Vacant','Uncalled / mixed / transition','Unicameral'],
   'congressional-us-senate.html':['Democratic','Republican','Split Control','Uncalled'],
   'congressional-governors.html':['Democratic','Republican','Independent','Uncalled'],
   'congressional-president.html':['Democratic','Republican','Uncalled']
@@ -127,4 +127,16 @@ test('Senate statewide control uses verified caucuses, not independent ballot la
  assert.equal(classify('ME'),'pending');
  races=[r,r];
  assert.equal(classify('ME'),'republican');
+});
+
+test('State House renders the vacant-seat election transition and unspecified mixed districts yellow without falsifying election status',()=>{
+ const js=read('assets/js/congressional-map.js'),css=read('assets/css/congressional-map.css');
+ const start=js.indexOf('const PARTY_EVIDENCE='),end=js.indexOf('function updateAtlasInstruction',start);
+ const classify=vm.runInNewContext(js.slice(start,end)+'\nlegislativeMapParty',{});
+ const race={year:2026,status:'unofficial',mapParty:'republican',leader:'Dom Belza'};
+ assert.equal(classify(race,'stateHouse','CA',{status:'vacant'}),'transition');
+ assert.equal(classify(race,'stateHouse','CA',null),'republican');
+ assert.equal(classify(null,'stateHouse','CA',{status:'vacant'}),'vacant');
+ assert.equal(classify({mapParty:'split'},'stateHouse','ND',null),'mixedUnspecified');
+ assert.match(css,/body\[data-atlas-map="stateHouse"\] #districtMap \.atlasFeature\[data-party="mixedUnspecified"\],\s*body\[data-atlas-map="stateHouse"\] #districtMap \.atlasFeature\[data-party="transition"\]\{fill:#d7ae37/);
 });

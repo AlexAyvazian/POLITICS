@@ -233,3 +233,7 @@ body[data-view="congress"] button,body[data-view="congress"] input,body[data-vie
  fill:#435269;
  opacity:.82
 }
+
+/* State House only: use the existing yellow for mixed/transition display categories. */
+body[data-atlas-map="stateHouse"] #districtMap .atlasFeature[data-party="mixedUnspecified"],
+body[data-atlas-map="stateHouse"] #districtMap .atlasFeature[data-party="transition"]{fill:#d7ae37;stroke:#ffe59a;stroke-width:1.05}

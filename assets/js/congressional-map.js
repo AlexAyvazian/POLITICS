@@ -231,7 +231,7 @@ function hash(){
 const LEGEND_ITEMS=Object.freeze({
  house:[['dem','Democratic'],['rep','Republican'],['independent','Independent'],['pending','Uncalled']],
  stateSenate:[['dem','Democratic'],['rep','Republican'],['independent','Independent'],['nonpartisan','Non Partisan'],['vacant','Vacant'],['pending','Uncalled']],
- stateHouse:[['dem','Democratic'],['rep','Republican'],['independent','Independent'],['vacant','Vacant'],['pending','Uncalled'],['unicameral','Unicameral']],
+ stateHouse:[['dem','Democratic'],['rep','Republican'],['independent','Independent'],['vacant','Vacant'],['pending','Uncalled / mixed / transition'],['unicameral','Unicameral']],
  senate:[['dem','Democratic'],['rep','Republican'],['split','Split Control'],['pending','Uncalled']],
  governor:[['dem','Democratic'],['rep','Republican'],['independent','Independent'],['pending','Uncalled']],
  president:[['dem','Democratic'],['rep','Republican'],['pending','Uncalled']]
@@ -537,6 +537,10 @@ function legendParty(result,which,stateCode){
 function legislativeMapParty(result,which,stateCode,vacancy){
  const party=legendParty(result,which,stateCode);
  if(party==='pending')return 'pending';
+ // State House uses yellow for unresolved party composition and vacant-seat transitions.
+ // Keep the election and officeholder records intact; these are display categories only.
+ if(which==='stateHouse'&&party==='mixedUnspecified')return 'mixedUnspecified';
+ if(which==='stateHouse'&&vacancy?.status==='vacant'&&Number(result?.year)===2026&&['democratic','republican','independent'].includes(party))return 'transition';
  if(vacancy?.status==='vacant')return 'vacant';
  if(which==='stateSenate'&&stateCode==='NE'&&!result)return 'nonpartisan';
  return party;
