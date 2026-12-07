@@ -25,7 +25,7 @@ PORTRAIT_BROKER = "https://crimson-mud-d254.alxayvazian.workers.dev/api/candidat
 
 
 def read(url, optional=False):
-    response = subprocess.run(["curl", "--compressed", "--retry", "2", "--max-time", "35", "-sSL", "-w", "%{http_code}", url], capture_output=True, check=True).stdout
+    response = subprocess.run(["curl", "--compressed", "--retry", "4", "--retry-all-errors", "--retry-delay", "2", "--max-time", "45", "-sSL", "-w", "%{http_code}", url], capture_output=True, check=True).stdout
     if optional and response[-3:] == b"404":
         return None
     if response[-3:] != b"200":
