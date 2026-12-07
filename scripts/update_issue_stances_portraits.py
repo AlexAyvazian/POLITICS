@@ -25,7 +25,7 @@ OUTPUT = ROOT / "assets/data/issue-stances/portraits.json"
 PHOTO_DIR = ROOT / "assets/img/issue-portraits"
 PEOPLE_ARCHIVE = "https://codeload.github.com/openstates/people/zip/refs/heads/main"
 CONGRESS_ROSTER = "https://politics-daily-snapshot.alxayvazian.workers.dev/api/congress-snapshot"
-VOTERIST = "https://www.voterist.com/api/public/candidates"
+VOTERIST = "https://www.voterist.com/api/public/candidates"\nDIFFBOT_PORTRAIT = "https://crimson-mud-d254.alxayvazian.workers.dev/api/candidate-portrait"
 OPENSTATES = "https://data.openstates.org/people/current/{state}.csv"
 WIKIPEDIA = "https://en.wikipedia.org/w/api.php"
 UA = "POLITICS-IssueStances/1.0 (https://politics-e5yt.onrender.com)"
@@ -497,6 +497,50 @@ def archived_official_photos(people):
     return results
 
 
+
+def diffbot_photos(people):
+    """Backfill only still-missing candidate portraits through the Cloudflare broker.
+
+    The broker owns Diffbot credentials, rotates quota accounts, validates the
+    candidate against the canonical Voterist directory, and caches each lookup.
+    This importer accepts only broker-verified matches and then stores the image
+    locally so browsers never spend Diffbot credits.
+    """
+    if not people:
+        return {}
+
+    def lookup(person):
+        slug = str(person.get("slug") or "").strip()
+        if not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,120}[a-z0-9])?", slug):
+            return None
+        for web_search in (False, True):
+            url = DIFFBOT_PORTRAIT + "?" + urlencode({"slug": slug, **({"search": "1"} if web_search else {})})
+            try:
+                payload = json.loads(fetch(url, 1_000_000))
+            except Exception as exc:
+                print("Diffbot portrait lookup failed", slug, str(exc)[:120])
+                return None
+            image = payload.get("imageUrl") or ""
+            if payload.get("found") and payload.get("verified") and WEB_IMAGE.fullmatch(str(image)):
+                return slug, {
+                    "url": str(image),
+                    "source": "Diffbot Knowledge Graph verified portrait",
+                    "creditUrl": str(payload.get("creditUrl") or "https://www.diffbot.com/"),
+                    "matchScore": payload.get("score"),
+                }
+        return None
+
+    found = {}
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        futures = [pool.submit(lookup, person) for person in people]
+        for future in as_completed(futures):
+            result = future.result()
+            if result:
+                found[result[0]] = result[1]
+    print("Diffbot verified missing portraits:", len(found), "of", len(people))
+    return found
+
+
 def cache_photos(photos):
     """Download identity-matched public portraits once, for local WebGL loading.
 
@@ -576,9 +620,12 @@ def main():
     photos.update(official_photos(missing(), states))
     photos.update(federal_member_photos(missing()))
     photos.update(archived_official_photos(missing()))
-    print("Credentialed API matches:", len(keyed), "combined portrait records:", len(photos))
+    diffbot = diffbot_photos(missing())
+    photos.update(diffbot)
+    print("Credentialed API matches:", len(keyed), "Diffbot matches:", len(diffbot),
+          "combined portrait records:", len(photos))
     cache_photos(photos)
-    doc = {"source": "Issue Stances verified Congress.gov, Open States and Wikimedia portraits",
+    doc = {"source": "Issue Stances verified Congress.gov, Open States, Wikimedia and Diffbot portraits",
            "candidateCount": len(people),
            "photoCount": len(photos),
            "candidates": {key: photos[key] for key in sorted(photos)}}
