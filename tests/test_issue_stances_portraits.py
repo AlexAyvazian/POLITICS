@@ -233,5 +233,35 @@ class PortraitIdentityTests(unittest.TestCase):
             self.assertEqual([p["slug"] for p in requested], ["stale-diffbot-person"])
 
 
+    def test_recent_persistent_miss_skips_broker_when_kv_writes_are_unavailable(self):
+        import json
+        import tempfile
+        from pathlib import Path
+
+        people = [{"slug": "missing-person", "name": "Missing Person", "state": "CA",
+                   "nameKey": "missing-person", "party": "dem", "office": "Governor"}]
+        existing = {
+            "candidateCount": 1, "photoCount": 0, "candidates": {},
+            "misses": {
+                "missing-person": {
+                    "checkedAt": "2026-12-07T00:00:00Z",
+                    "retryAfter": "2099-01-01T00:00:00Z",
+                    "attempts": 1
+                }
+            }
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "portraits.json"
+            output.write_text(json.dumps(existing), encoding="utf-8")
+            with patch.object(photos, "OUTPUT", output), \
+                 patch.object(photos, "get_directory", return_value=people), \
+                 patch.object(photos, "diffbot_photos", return_value={}) as broker, \
+                 patch.object(photos, "cache_photos", return_value=0):
+                photos.main(diffbot_only=True)
+            broker.assert_called_once_with([])
+            data = json.loads(output.read_text("utf-8"))
+            self.assertIn("missing-person", data["misses"])
+
+
 if __name__ == "__main__":
     unittest.main()
