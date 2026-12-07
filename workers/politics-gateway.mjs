@@ -1266,7 +1266,7 @@ const DIFFBOT_KEY_BINDINGS=Object.freeze([
  'DIFFBOT_API_KEY','DIFFBOT_API_KEY_2','DIFFBOT_API_KEY_3','DIFFBOT_API_KEY_4',
  'DIFFBOT_API_KEY_5','DIFFBOT_API_KEY_6','DIFFBOT_API_KEY_7','DIFFBOT_API_KEY_8'
 ]);
-const CANDIDATE_PORTRAIT_MATCH_VERSION=5;
+const CANDIDATE_PORTRAIT_MATCH_VERSION=6;
 const CANDIDATE_PORTRAIT_MISS_TTL=30*24*60*60;
 const CANDIDATE_PORTRAIT_TRANSIENT_TTL=6*60*60;
 const STATE_NAMES=Object.freeze({
@@ -1360,7 +1360,7 @@ function diffbotIdentityVerified(candidate,row){
  const stateEvidence=!!stateName&&context.includes(stateName.toLowerCase());
  const domainEvidence=!!domain&&context.includes(domain);
  const politicalEvidence=!!entity.politicalAffiliation||/\b(candidate|politician|governor|senator|representative|assembly|congress|attorney general|secretary of state|controller|treasurer|mayor)\b/i.test(context);
- if(!stateEvidence&&!domainEvidence&&!(politicalEvidence&&score>=0.80))return null;
+ if(!domainEvidence&&!(stateEvidence&&politicalEvidence)&&!(score>=0.92&&politicalEvidence))return null;
  return {
   found:true,verified:true,provider:'diffbot',matchedName:String(entity.name||candidate.name),
   score, imageUrl, creditUrl:originUrl(entity)||httpsPage(candidate.emailDomain)||'https://www.diffbot.com/',
