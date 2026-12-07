@@ -1441,7 +1441,7 @@ function safePortraitImage(value){
  if(!url)return null;
  const lower=url.toLowerCase();
  if(/\.(?:svg|gif)(?:[?#]|$)/.test(lower))return null;
- if(/(?:favicon|logo|wordmark|icon|badge|seal|sprite|donate|button|banner|header|footer|background|placeholder|avatar-default)/i.test(lower))return null;
+ if(/(?:favicon|logo|wordmark|icon|badge|seal|sprite|donate|button|banner|header|footer|background|placeholder|avatar-default|share(?:[-_.]|$)|social(?:[-_.]|$)|og[-_.]?image)/i.test(lower))return null;
  return url;
 }
 function portraitImageScore(candidate,item,index=0){
@@ -1468,7 +1468,8 @@ function pagePortrait(candidate,page,campaignHost,provider){
  if(!campaignPage&&!politicalContext(candidate,context))return null;
  if(provider==='keenable'){
   const primary=safePortraitImage(page?.image);
-  if(primary)return {imageUrl:primary,creditUrl:httpsPage(pageUrl),score:campaignPage?0.99:0.88};
+  const primaryScore=portraitImageScore(candidate,page?.image,0);
+  if(primary&&primaryScore>=3)return {imageUrl:primary,creditUrl:httpsPage(pageUrl),score:Math.min(.99,.80+primaryScore*.03)};
   const images=Array.isArray(page?.images)?page.images:[];
   const ranked=images.map((item,index)=>({item,index,score:portraitImageScore(candidate,item,index)})).sort((a,b)=>b.score-a.score)[0];
   if(ranked&&ranked.score>=3)return {imageUrl:safePortraitImage(ranked.item),creditUrl:httpsPage(pageUrl),score:Math.min(.97,.72+ranked.score*.03)};
