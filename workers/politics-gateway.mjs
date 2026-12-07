@@ -1266,7 +1266,7 @@ const DIFFBOT_KEY_BINDINGS=Object.freeze([
  'DIFFBOT_API_KEY','DIFFBOT_API_KEY_2','DIFFBOT_API_KEY_3','DIFFBOT_API_KEY_4',
  'DIFFBOT_API_KEY_5','DIFFBOT_API_KEY_6','DIFFBOT_API_KEY_7','DIFFBOT_API_KEY_8'
 ]);
-const CANDIDATE_PORTRAIT_MATCH_VERSION=7;
+const CANDIDATE_PORTRAIT_MATCH_VERSION=8;
 const CANDIDATE_PORTRAIT_MISS_TTL=30*24*60*60;
 const CANDIDATE_PORTRAIT_TRANSIENT_TTL=6*60*60;
 const STATE_NAMES=Object.freeze({
@@ -1279,6 +1279,8 @@ const STATE_NAMES=Object.freeze({
  VA:'Virginia',WA:'Washington',WV:'West Virginia',WI:'Wisconsin',WY:'Wyoming',DC:'District of Columbia'
 });
 function candidateState(candidate){
+ const direct=String(candidate?.state||candidate?.stateCode||'').toUpperCase();
+ if(Object.hasOwn(STATE_NAMES,direct))return direct;
  const jurisdiction=String(candidate?.jurisdictionId||'').toLowerCase();
  let match=jurisdiction.match(/^us\.([a-z]{2})(?:\.|$)/);
  if(!match){
@@ -1311,8 +1313,8 @@ function stablePortraitHash(value){
 function diffbotKeys(env){
  return DIFFBOT_KEY_BINDINGS.map(name=>key(env,name)).filter(Boolean);
 }
-function candidatePortraitCacheKey(slug,webSearch=false){
- return 'candidate-portrait:v'+CANDIDATE_PORTRAIT_MATCH_VERSION+':'+slug+':'+(webSearch?'web':'kg');
+function candidatePortraitCacheKey(identityKey){
+ return 'candidate-portrait:v'+CANDIDATE_PORTRAIT_MATCH_VERSION+':'+identityKey;
 }
 function normalizeDomain(value){
  return String(value||'').toLowerCase().replace(/^https?:\/\//,'').replace(/^www\./,'').split('/')[0].trim();
@@ -1396,57 +1398,255 @@ async function voteristCandidateBySlug(slug,cache,fetcher){
  const candidate=(directory.candidates||[]).find(row=>row?.slug===slug);
  return candidate?{candidate}:{error:'Candidate not found',notFound:true};
 }
-async function fetchCandidatePortrait(u,env,fetcher=fetch){
+
+function fecDisplayName(value){
+ const raw=String(value||'').trim();
+ const [last,...rest]=raw.split(',');
+ return rest.length?(rest.join(',').trim()+' '+last.trim()).replace(/\s+/g,' '):raw;
+}
+function candidateOffice(candidate){
+ const raw=String(candidate?.office||candidate?.race||candidate?.officeType||'').replace(/_/g,' ').trim();
+ return raw.replace(/^candidate for\s+/i,'')||'public office';
+}
+function candidateCampaignUrl(candidate){
+ const values=[candidate?.campaign,candidate?.website,candidate?.homepageUri,candidate?.emailDomain];
+ for(const value of values){const url=httpsPage(value);if(url)return url;}
+ return null;
+}
+function candidateIdentityText(candidate){
+ const state=candidateState(candidate),stateName=STATE_NAMES[state]||state;
+ return [candidate?.name,stateName,candidateOffice(candidate),'candidate'].filter(Boolean).join(' ');
+}
+function normalizedText(value){
+ return String(value||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+}
+function contextContainsCandidateName(candidate,value){
+ const context=normalizedText(value),tokens=personNameTokens(candidate?.name);
+ if(tokens.length<2||!context)return false;
+ return tokens.every(token=>context.includes(token));
+}
+function politicalContext(candidate,value){
+ const text=normalizedText(value);
+ const state=candidateState(candidate),stateName=normalizedText(STATE_NAMES[state]||state);
+ const office=normalizedText(candidateOffice(candidate));
+ const officeTokens=office.split(' ').filter(x=>x.length>3&&!['candidate','state','united'].includes(x));
+ const officeEvidence=officeTokens.some(token=>text.includes(token))||
+  /\b(?:candidate|campaign|election|governor|senator|senate|representative|assembly|congress|house)\b/.test(text);
+ return contextContainsCandidateName(candidate,text)&&(!stateName||text.includes(stateName)||text.includes(String(state||'').toLowerCase()))&&officeEvidence;
+}
+function safePortraitImage(value){
+ const url=safeHttps(typeof value==='string'?value:value?.url||value?.src||value?.image);
+ if(!url)return null;
+ const lower=url.toLowerCase();
+ if(/\.(?:svg|gif)(?:[?#]|$)/.test(lower))return null;
+ if(/(?:favicon|logo|wordmark|icon|badge|seal|sprite|donate|button|banner|header|footer|background|placeholder|avatar-default)/i.test(lower))return null;
+ return url;
+}
+function portraitImageScore(candidate,item,index=0){
+ const url=safePortraitImage(item);if(!url)return -99;
+ const alt=normalizedText(typeof item==='object'?(item.alt||item.title||item.caption||''):'');
+ const lower=url.toLowerCase();
+ let score=0;
+ if(contextContainsCandidateName(candidate,alt))score+=6;
+ if(/\b(?:headshot|portrait|candidate|bio|profile)\b/.test(alt))score+=4;
+ if(/(?:headshot|portrait|candidate|bio|profile)/i.test(lower))score+=3;
+ const nameTokens=personNameTokens(candidate.name).filter(x=>x.length>2);
+ if(nameTokens.filter(x=>lower.includes(x)).length>=Math.min(2,nameTokens.length))score+=3;
+ if(/\.(?:jpe?g|png|webp)(?:[?#]|$)/i.test(lower))score+=1;
+ if(index===0)score+=1;
+ return score;
+}
+function pageHost(value){
+ try{return new URL(String(value||'')).hostname.toLowerCase().replace(/^www\./,'');}catch{return '';}
+}
+function pagePortrait(candidate,page,campaignHost,provider){
+ const pageUrl=page?.final_url||page?.url||'',host=pageHost(pageUrl);
+ const context=[page?.title,page?.description,page?.snippet,page?.content,page?.text].filter(Boolean).join(' ');
+ const campaignPage=!!campaignHost&&(host===campaignHost||host.endsWith('.'+campaignHost));
+ if(!campaignPage&&!politicalContext(candidate,context))return null;
+ if(provider==='keenable'){
+  const primary=safePortraitImage(page?.image);
+  if(primary)return {imageUrl:primary,creditUrl:httpsPage(pageUrl),score:campaignPage?0.99:0.88};
+  const images=Array.isArray(page?.images)?page.images:[];
+  const ranked=images.map((item,index)=>({item,index,score:portraitImageScore(candidate,item,index)})).sort((a,b)=>b.score-a.score)[0];
+  if(ranked&&ranked.score>=3)return {imageUrl:safePortraitImage(ranked.item),creditUrl:httpsPage(pageUrl),score:Math.min(.97,.72+ranked.score*.03)};
+ }
+ if(provider==='tinyfish'){
+  const images=Array.isArray(page?.image_links)?page.image_links:[];
+  const ranked=images.map((item,index)=>({item,index,score:portraitImageScore(candidate,item,index)})).sort((a,b)=>b.score-a.score)[0];
+  if(ranked&&(ranked.score>=3||(campaignPage&&ranked.score>=1)))
+   return {imageUrl:safePortraitImage(ranked.item),creditUrl:httpsPage(pageUrl),score:Math.min(.96,.70+ranked.score*.03)};
+ }
+ return null;
+}
+async function jsonUpstream(fetcher,url,options){
+ let response;
+ try{response=await fetcher(url,options);}catch{return {state:'error',status:0,data:null};}
+ if(!response.ok)return {state:'error',status:response.status,data:null};
+ try{return {state:'ok',status:response.status,data:await response.json()};}catch{return {state:'error',status:response.status,data:null};}
+}
+async function canonicalCandidateIdentity(u,env,cache,fetcher){
  const slug=String(u.searchParams.get('slug')||'').trim();
- if(!/^[a-z0-9](?:[a-z0-9-]{0,120}[a-z0-9])?$/.test(slug))return json({error:'Valid candidate slug required'},400);
- const webSearch=u.searchParams.get('search')==='1';
+ if(slug){
+  if(!/^[a-z0-9](?:[a-z0-9-]{0,120}[a-z0-9])?$/.test(slug))return {error:'Invalid candidate slug',status:400};
+  const result=await voteristCandidateBySlug(slug,cache,fetcher);
+  if(result.notFound)return {error:'Candidate slug is not in the Voterist directory',status:404};
+  if(!result.candidate)return {error:result.error||'Candidate identity unavailable',status:502};
+  return {candidate:{...result.candidate,identitySource:'voterist'},identityKey:'voterist:'+slug,slug};
+ }
+ const fecId=String(u.searchParams.get('fecId')||'').trim().toUpperCase();
+ const year=Number(u.searchParams.get('year')||0);
+ if(fecId){
+  if(!/^[HSP][A-Z0-9]{8,11}$/.test(fecId)||!Number.isInteger(year)||year<2027||year>2100)return {error:'Invalid FEC candidate identity',status:400};
+  const fecKey=key(env,'FEC_API_KEY');if(!fecKey)return {error:'FEC identity lookup is not configured',status:503};
+  const result=await jsonUpstream(fetcher,qs('https://api.open.fec.gov/v1/candidates/',{api_key:fecKey,candidate_id:fecId,per_page:5}),{headers:{Accept:'application/json'}});
+  if(result.state!=='ok')return {error:'FEC identity lookup unavailable',status:502};
+  const rows=Array.isArray(result.data?.results)?result.data.results:[];
+  const row=rows.find(x=>String(x?.candidate_id||'').toUpperCase()===fecId&&
+   (Array.isArray(x?.election_years)?x.election_years.map(Number).includes(year):true)&&!x?.candidate_inactive);
+  if(!row)return {error:'FEC candidate not found for election year',status:404};
+  const office={H:'U.S. House',S:'U.S. Senate',P:'President'}[String(row.office||'').toUpperCase()]||row.office_full||'';
+  const candidate={name:fecDisplayName(row.name),state:String(row.state||'').toUpperCase(),office,party:row.party_full||row.party||'',fecId,year,identitySource:'fec'};
+  return {candidate,identityKey:'fec:'+fecId+':'+year,slug:'fec-'+fecId.toLowerCase()+'-'+year};
+ }
+ const sourceUrl=httpsPage(u.searchParams.get('sourceUrl'));
+ const name=String(u.searchParams.get('name')||'').trim();
+ const state=String(u.searchParams.get('state')||'').toUpperCase();
+ const office=String(u.searchParams.get('office')||'').trim();
+ if(sourceUrl||name||state||office){
+  let src;
+  try{src=new URL(sourceUrl||'');}catch{return {error:'Invalid declaration source',status:400};}
+  if(src.hostname!=='en.wikipedia.org'||!src.pathname.startsWith('/wiki/')||!name||!Object.hasOwn(STATE_NAMES,state)||!office)
+   return {error:'Declaration identity requires an allowlisted election source, name, state and office',status:400};
+  let response;try{response=await fetcher(sourceUrl,{headers:{Accept:'text/html','User-Agent':'POLITICS candidate identity verification'}});}catch{return {error:'Declaration source unavailable',status:502};}
+  if(!response.ok)return {error:'Declaration source HTTP '+response.status,status:502};
+  const body=(await response.text()).slice(0,900000);
+  if(!contextContainsCandidateName({name},body)||!normalizedText(body).includes(normalizedText(STATE_NAMES[state])))return {error:'Declaration source does not verify candidate identity',status:422};
+  const campaign=httpsPage(u.searchParams.get('campaign'));
+  const candidate={name,state,office,campaign,identitySource:'declaration',sourceUrl};
+  return {candidate,identityKey:'decl:'+stablePortraitHash([name,state,office,sourceUrl].join('|')).toString(36),slug:'decl-'+stablePortraitHash([name,state,office].join('|')).toString(36)};
+ }
+ return {error:'Canonical candidate identity required',status:400};
+}
+async function keenableFetchPortrait(candidate,urls,env,fetcher){
+ const apiKey=key(env,'KEENABLE_API_KEY');if(!apiKey||!urls.length)return null;
+ const unique=[...new Set(urls.map(httpsPage).filter(Boolean))].slice(0,10);
+ if(!unique.length)return null;
+ const result=await jsonUpstream(fetcher,'https://api.keenable.ai/v1/fetch',{
+  method:'POST',headers:{Accept:'application/json','Content-Type':'application/json','X-API-Key':apiKey,'X-Keenable-Title':'POLITICS candidate portrait resolver'},
+  body:JSON.stringify({urls:unique,content:{max_chars:9000,images:12},retrieval:{max_age_hours:24}})
+ });
+ if(result.state!=='ok')return null;
+ const campaignHost=pageHost(candidateCampaignUrl(candidate));
+ for(const page of Array.isArray(result.data?.results)?result.data.results:[]){
+  const portrait=pagePortrait(candidate,page,campaignHost,'keenable');
+  if(portrait)return {...portrait,provider:'keenable',matchedName:candidate.name,matchVersion:CANDIDATE_PORTRAIT_MATCH_VERSION};
+ }
+ return null;
+}
+async function keenableSearchPortrait(candidate,env,fetcher){
+ const apiKey=key(env,'KEENABLE_API_KEY');if(!apiKey)return null;
+ const query=candidateIdentityText(candidate)+' official campaign portrait';
+ const search=await jsonUpstream(fetcher,'https://api.keenable.ai/v1/search',{
+  method:'POST',headers:{Accept:'application/json','Content-Type':'application/json','X-API-Key':apiKey,'X-Keenable-Title':'POLITICS candidate portrait resolver'},
+  body:JSON.stringify({query,max_results:8,mode:'realtime',objective:'Find an official campaign, government, or candidate biography page for a verified U.S. political candidate.'})
+ });
+ if(search.state!=='ok')return null;
+ const urls=(Array.isArray(search.data?.results)?search.data.results:[]).filter(row=>politicalContext(candidate,[row.title,row.snippet].join(' '))).map(row=>row.url);
+ return keenableFetchPortrait(candidate,urls,env,fetcher);
+}
+async function tinyfishFetchPortrait(candidate,urls,env,fetcher){
+ const apiKey=key(env,'TINYFISH_API_KEY');if(!apiKey||!urls.length)return null;
+ const unique=[...new Set(urls.map(httpsPage).filter(Boolean))].slice(0,10);if(!unique.length)return null;
+ const result=await jsonUpstream(fetcher,'https://api.fetch.tinyfish.ai',{
+  method:'POST',headers:{Accept:'application/json','Content-Type':'application/json','X-API-Key':apiKey},
+  body:JSON.stringify({urls:unique,format:'markdown',image_links:true,ttl:86400,per_url_timeout_ms:25000,objective:'Find a verified portrait or headshot for a U.S. political candidate from their campaign or public biography page.'})
+ });
+ if(result.state!=='ok')return null;
+ const campaignHost=pageHost(candidateCampaignUrl(candidate));
+ for(const page of Array.isArray(result.data?.results)?result.data.results:[]){
+  const portrait=pagePortrait(candidate,page,campaignHost,'tinyfish');
+  if(portrait)return {...portrait,provider:'tinyfish',matchedName:candidate.name,matchVersion:CANDIDATE_PORTRAIT_MATCH_VERSION};
+ }
+ return null;
+}
+async function tinyfishSearchPortrait(candidate,env,fetcher){
+ const apiKey=key(env,'TINYFISH_API_KEY');if(!apiKey)return null;
+ const searchUrl=new URL('https://api.search.tinyfish.ai');
+ searchUrl.searchParams.set('query',candidateIdentityText(candidate)+' official campaign portrait');
+ searchUrl.searchParams.set('include_thumbnail','true');
+ searchUrl.searchParams.set('language','en');
+ searchUrl.searchParams.set('location','US');
+ let response;try{response=await fetcher(searchUrl.toString(),{headers:{Accept:'application/json','X-API-Key':apiKey}});}catch{return null;}
+ if(!response.ok)return null;
+ let payload;try{payload=await response.json();}catch{return null;}
+ const rows=Array.isArray(payload?.results)?payload.results:[];
+ for(const row of rows){
+  if(!politicalContext(candidate,[row.title,row.snippet].join(' ')))continue;
+  const thumbnail=safePortraitImage(row.thumbnail_url);
+  if(thumbnail&&portraitImageScore(candidate,thumbnail)>=3)return {found:true,verified:true,provider:'tinyfish',matchedName:candidate.name,score:.82,imageUrl:thumbnail,creditUrl:httpsPage(row.url),matchVersion:CANDIDATE_PORTRAIT_MATCH_VERSION};
+ }
+ return tinyfishFetchPortrait(candidate,rows.map(row=>row.url),env,fetcher);
+}
+async function webPortrait(candidate,env,fetcher){
+ const campaign=candidateCampaignUrl(candidate);
+ if(campaign){
+  const keen=await keenableFetchPortrait(candidate,[campaign],env,fetcher);if(keen)return keen;
+  const tiny=await tinyfishFetchPortrait(candidate,[campaign],env,fetcher);if(tiny)return tiny;
+ }
+ const keen=await keenableSearchPortrait(candidate,env,fetcher);if(keen)return keen;
+ const tiny=await tinyfishSearchPortrait(candidate,env,fetcher);if(tiny)return tiny;
+ return null;
+}
+async function diffbotCandidatePortrait(candidate,identityKey,env,fetcher){
+ const keys=diffbotKeys(env);if(!keys.length)return {result:null,transient:false,statuses:{}};
+ const state=candidateState(candidate),params={type:'Person',name:candidate.name,size:3,threshold:0.45};
+ if(state)params.location=STATE_NAMES[state]||state;
+ const start=stablePortraitHash(identityKey)%keys.length;
+ let transient=false;const statuses={};
+ for(let offset=0;offset<keys.length;offset++){
+  const token=keys[(start+offset)%keys.length];
+  const result=await jsonUpstream(fetcher,qs('https://kg.diffbot.com/kg/v3/enhance',{...params,token}),{headers:{Accept:'application/json'}});
+  statuses[String(result.status||'network')]=(statuses[String(result.status||'network')]||0)+1;
+  if([401,403,429].includes(result.status)){transient=true;continue;}
+  if(result.status>=500||result.state==='error'){transient=true;break;}
+  const rows=Array.isArray(result.data?.data)?result.data.data:[];
+  const found=rows.map(row=>diffbotIdentityVerified(candidate,row)).find(Boolean);
+  return {result:found,transient:false,statuses};
+ }
+ return {result:null,transient,statuses};
+}
+
+async function fetchCandidatePortrait(u,env,fetcher=fetch){
  const cache=env?.COMPANY_LOGO_CACHE;
  if(!cache||typeof cache.get!=='function'||typeof cache.put!=='function')return json({error:'Portrait cache is not configured'},503);
- const keys=diffbotKeys(env);
- if(!keys.length)return json({error:'Diffbot portrait lookup is not configured'},503);
- const cacheKey=candidatePortraitCacheKey(slug,webSearch);
- let cached=null;
- try{cached=await cache.get(cacheKey,'json');}catch{}
+ const identity=await canonicalCandidateIdentity(u,env,cache,fetcher);
+ if(identity.error)return json({error:identity.error},identity.status||400);
+ const {candidate,identityKey,slug}=identity;
+ if(!key(env,'KEENABLE_API_KEY')&&!key(env,'TINYFISH_API_KEY')&&!diffbotKeys(env).length)
+  return json({error:'No candidate portrait providers are configured'},503);
+ const cacheKey=candidatePortraitCacheKey(identityKey);
+ let cached=null;try{cached=await cache.get(cacheKey,'json');}catch{}
  if(cached?.status==='found'&&cached?.result?.verified&&safeHttps(cached.result.imageUrl))
   return json({...cached.result,cached:true},200,86400);
  if(cached?.status==='miss'&&cached?.matchVersion===CANDIDATE_PORTRAIT_MATCH_VERSION)
-  return json({found:false,verified:false,cached:true,slug},200,21600);
+  return json({found:false,verified:false,cached:true,slug,candidateName:candidate.name},200,21600);
 
- const identity=await voteristCandidateBySlug(slug,cache,fetcher);
- if(identity.notFound)return json({error:'Candidate slug is not in the Voterist directory'},404);
- if(!identity.candidate)return json({error:identity.error||'Candidate identity unavailable'},502);
- const candidate=identity.candidate,state=candidateState(candidate);
- const params={type:'Person',name:candidate.name,size:3,threshold:0.45};
- if(state)params.location=STATE_NAMES[state]||state;
- if(webSearch)params.search='true';
- const start=stablePortraitHash(slug+(webSearch?':web':':kg'))%keys.length;
- let transient=false;
- const providerStatuses={};
- for(let offset=0;offset<keys.length;offset++){
-  const token=keys[(start+offset)%keys.length];
-  const requestUrl=qs('https://kg.diffbot.com/kg/v3/enhance',{...params,token});
-  let response;
-  try{response=await fetcher(requestUrl,{headers:{Accept:'application/json'}});}
-  catch{providerStatuses.network=(providerStatuses.network||0)+1;transient=true;continue;}
-  providerStatuses[String(response.status)]=(providerStatuses[String(response.status)]||0)+1;
-  if([401,403,429].includes(response.status)){transient=true;continue;}
-  if(response.status>=500){transient=true;break;}
-  if(!response.ok)break;
-  let payload;
-  try{payload=await response.json();}catch{transient=true;continue;}
-  const rows=Array.isArray(payload?.data)?payload.data:[];
-  const result=rows.map(row=>diffbotIdentityVerified(candidate,row)).find(Boolean);
-  if(result){
-   const stored={status:'found',result:{...result,slug,candidateName:candidate.name},resolvedAt:new Date().toISOString()};
-   try{await cache.put(cacheKey,JSON.stringify(stored));}catch{}
-   return json({...stored.result,cached:false},200,86400);
-  }
-  transient=false;
-  break;
+ let result=await webPortrait(candidate,env,fetcher);
+ let transient=false,providerStatuses={};
+ if(!result){
+  const diffbot=await diffbotCandidatePortrait(candidate,identityKey,env,fetcher);
+  result=diffbot.result;transient=diffbot.transient;providerStatuses=diffbot.statuses;
+ }
+ if(result){
+  const finalResult={found:true,verified:true,...result,slug,candidateName:candidate.name,identitySource:candidate.identitySource};
+  const stored={status:'found',result:finalResult,resolvedAt:new Date().toISOString()};
+  try{await cache.put(cacheKey,JSON.stringify(stored));}catch{}
+  return json({...finalResult,cached:false},200,86400);
  }
  const ttl=transient?CANDIDATE_PORTRAIT_TRANSIENT_TTL:CANDIDATE_PORTRAIT_MISS_TTL;
  try{await cache.put(cacheKey,JSON.stringify({status:'miss',matchVersion:CANDIDATE_PORTRAIT_MATCH_VERSION,checkedAt:new Date().toISOString(),transient}),{expiration_ttl:ttl});}catch{}
- return json({found:false,verified:false,cached:false,slug,reason:transient?'provider-unavailable-or-quota':'no-verified-match',providerStatuses},200,transient?900:21600);
+ return json({found:false,verified:false,cached:false,slug,candidateName:candidate.name,reason:transient?'provider-unavailable-or-quota':'no-verified-match',providerStatuses},200,transient?900:21600);
 }
 
 const US_STATE_ABBRS_FIPS=new Set('01 02 04 05 06 08 09 10 11 12 13 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 44 45 46 47 48 49 50 51 53 54 55 56'.split(' '));
