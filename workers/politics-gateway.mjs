@@ -1568,7 +1568,7 @@ async function keenableSearchPortrait(candidate,env,fetcher){
  for(const row of rows){
   const matches=[...String(row.snippet||'').matchAll(/!\[([^\]]*)\]\((https:\/\/[^)\s]+)\)/g)];
   for(const match of matches){
-   const item={url:match[2].replace(/\\([\\_*()[\]{}])/g,'$1'),alt:match[1]};
+   const item={url:match[2].replace(/\\+/g,''),alt:match[1]};
    const image=safePortraitImage(item);
    if(image&&portraitImageScore(candidate,item)>=3)
     return {found:true,verified:true,provider:'keenable',matchedName:candidate.name,score:.86,imageUrl:image,creditUrl:httpsPage(row.url),matchVersion:CANDIDATE_PORTRAIT_MATCH_VERSION};
