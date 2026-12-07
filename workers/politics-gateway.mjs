@@ -1266,7 +1266,7 @@ const DIFFBOT_KEY_BINDINGS=Object.freeze([
  'DIFFBOT_API_KEY','DIFFBOT_API_KEY_2','DIFFBOT_API_KEY_3','DIFFBOT_API_KEY_4',
  'DIFFBOT_API_KEY_5','DIFFBOT_API_KEY_6','DIFFBOT_API_KEY_7','DIFFBOT_API_KEY_8'
 ]);
-const CANDIDATE_PORTRAIT_MATCH_VERSION=11;
+const CANDIDATE_PORTRAIT_MATCH_VERSION=12;
 const CANDIDATE_PORTRAIT_MISS_TTL=30*24*60*60;
 const CANDIDATE_PORTRAIT_TRANSIENT_TTL=6*60*60;
 const STATE_NAMES=Object.freeze({
@@ -1488,8 +1488,7 @@ function likelyCandidateOwnedPage(candidate,pageUrl,title=''){
  const nameTokens=personNameTokens(candidate?.name).filter(x=>x.length>2);
  const first=nameTokens[0]||'',last=nameTokens.at(-1)||'';
  const place=host+' '+path;
- const office=normalizedText(candidateOffice(candidate));
- const officeHint=/\b(senate|senator|congress|house|governor|president|assembly)\b/.test(place+' '+office);
+ const officeHint=/\b(senate|senator|congress|house|governor|president|assembly|elect|vote|campaign)\b/.test(place);
  if(last&&place.includes(last)&&officeHint)return true;
  const t=normalizedText(title);
  return !!first&&!!last&&t.includes(first)&&t.includes(last)&&/\b(for|campaign|elect|vote)\b/.test(t);
