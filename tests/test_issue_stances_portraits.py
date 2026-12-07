@@ -177,5 +177,57 @@ class PortraitIdentityTests(unittest.TestCase):
             self.assertEqual([p["slug"] for p in requested], ["missing-person"])
 
 
+    def test_diffbot_only_mode_revalidates_previous_diffbot_matches(self):
+        import json
+        import tempfile
+        from pathlib import Path
+
+        people = [
+            {"slug": "trusted-person", "name": "Trusted Person", "state": "CA",
+             "nameKey": "trusted-person", "party": "dem", "office": "Governor"},
+            {"slug": "stale-diffbot-person", "name": "Stale Diffbot Person", "state": "CA",
+             "nameKey": "stale-diffbot-person", "party": "rep", "office": "State Assembly"},
+        ]
+        existing = {
+            "candidateCount": 2, "photoCount": 2,
+            "candidates": {
+                "trusted-person": {
+                    "url": "https://example.test/trusted.jpg",
+                    "source": "Existing verified source",
+                    "creditUrl": "https://example.test/trusted"
+                },
+                "stale-diffbot-person": {
+                    "url": "https://kg.diffbot.com/image/api/get?fetch=yes&url=wrong",
+                    "source": "Diffbot Knowledge Graph verified portrait",
+                    "creditUrl": "https://example.test/wrong",
+                    "localUrl": "assets/img/issue-portraits/stale-diffbot-person.webp"
+                }
+            }
+        }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "portraits.json"
+            photo_dir = Path(tmp) / "photos"
+            photo_dir.mkdir()
+            stale_file = photo_dir / "stale-diffbot-person.webp"
+            stale_file.write_bytes(b"not-the-right-person" * 100)
+            output.write_text(json.dumps(existing), encoding="utf-8")
+
+            with patch.object(photos, "OUTPUT", output), \
+                 patch.object(photos, "PHOTO_DIR", photo_dir), \
+                 patch.object(photos, "get_directory", return_value=people), \
+                 patch.object(photos, "diffbot_photos", return_value={}) as diffbot, \
+                 patch.object(photos, "cache_photos", return_value=1):
+                photos.main(diffbot_only=True)
+
+            data = json.loads(output.read_text("utf-8"))
+            self.assertEqual(data["photoCount"], 1)
+            self.assertIn("trusted-person", data["candidates"])
+            self.assertNotIn("stale-diffbot-person", data["candidates"])
+            self.assertFalse(stale_file.exists())
+            requested = diffbot.call_args.args[0]
+            self.assertEqual([p["slug"] for p in requested], ["stale-diffbot-person"])
+
+
 if __name__ == "__main__":
     unittest.main()
