@@ -483,16 +483,35 @@ def broker_portraits(records):
             "portraitMatchVersion": payload.get("matchVersion"),
         }
 
-    missing = [record for record in records if not record.get("portrait")]
+    now = datetime.utcnow().replace(microsecond=0)
+    def due(record):
+        retry = str(record.get("portraitRetryAfter") or "")
+        if not retry:
+            return True
+        try:
+            return datetime.strptime(retry, "%Y-%m-%dT%H:%M:%SZ") <= now
+        except ValueError:
+            return True
+
+    missing = [record for record in records if not record.get("portrait") and due(record)]
     found = {}
     with ThreadPoolExecutor(max_workers=6) as pool:
         for result in pool.map(resolve, missing):
             if result:
                 found[result[0]] = result[1]
+    attempted = {record["slug"] for record in missing}
     for record in records:
-        if record["slug"] in found:
-            record.update(found[record["slug"]])
-    print("Automatic portrait broker:", len(found), "new portraits from", len(missing), "missing records", flush=True)
+        slug = record["slug"]
+        if slug in found:
+            record.update(found[slug])
+            for field in ("portraitCheckedAt", "portraitRetryAfter", "portraitAttempts"):
+                record.pop(field, None)
+        elif slug in attempted:
+            record["portraitCheckedAt"] = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+            record["portraitRetryAfter"] = (now + timedelta(hours=72)).strftime("%Y-%m-%dT%H:%M:%SZ")
+            record["portraitAttempts"] = int(record.get("portraitAttempts") or 0) + 1
+    print("Automatic portrait broker:", len(found), "new portraits from", len(missing),
+          "due missing records", flush=True)
     return found
 
 
@@ -556,7 +575,10 @@ def main():
                 r.setdefault("portraitCredit", old["portraitCredit"])
         elif not r.get("portrait") and old_portrait and old.get("name") == r["name"]:
             r["portrait"] = old_portrait
-            for field in ("originalPortrait", "portraitCredit"):
+            for field in ("originalPortrait", "portraitCredit", "portraitProvider", "portraitMatchVersion"):
+                if old.get(field): r[field] = old[field]
+        if not r.get("portrait") and old.get("name") == r["name"]:
+            for field in ("portraitCheckedAt", "portraitRetryAfter", "portraitAttempts"):
                 if old.get(field): r[field] = old[field]
     missing=[dict(r,nameKey=clean_name(r["name"])) for r in serving+upcoming if not r.get("portrait") and r["state"] in STATES]
     images=wikipedia_photos(missing) if missing else {}
