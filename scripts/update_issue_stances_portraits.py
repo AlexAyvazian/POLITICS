@@ -28,6 +28,7 @@ PEOPLE_ARCHIVE = "https://codeload.github.com/openstates/people/zip/refs/heads/m
 CONGRESS_ROSTER = "https://politics-daily-snapshot.alxayvazian.workers.dev/api/congress-snapshot"
 VOTERIST = "https://www.voterist.com/api/public/candidates"
 DIFFBOT_PORTRAIT = "https://crimson-mud-d254.alxayvazian.workers.dev/api/candidate-portrait"
+AUTOMATIC_PORTRAIT_MATCH_VERSION = 12
 OPENSTATES = "https://data.openstates.org/people/current/{state}.csv"
 WIKIPEDIA = "https://en.wikipedia.org/w/api.php"
 UA = "POLITICS-IssueStances/1.0 (https://politics-e5yt.onrender.com)"
@@ -610,6 +611,20 @@ def main(diffbot_only=False):
     photos = {p["slug"]: previous[p["slug"]] for p in people if p["slug"] in previous}
     misses = {slug: value for slug, value in previous_doc.get("misses", {}).items()
               if any(p["slug"] == slug for p in people) and isinstance(value, dict)}
+    stale_automatic = [
+        slug for slug, record in photos.items()
+        if (record.get("provider") in {"diffbot", "keenable", "tinyfish"} or
+            str(record.get("source") or "").startswith("Automated candidate portrait") or
+            str(record.get("source") or "").startswith("Diffbot Knowledge Graph")) and
+           int(record.get("matchVersion") or 0) != AUTOMATIC_PORTRAIT_MATCH_VERSION
+    ]
+    for slug in stale_automatic:
+        photos.pop(slug, None)
+        misses.pop(slug, None)
+        try:
+            (PHOTO_DIR / (slug + ".webp")).unlink(missing_ok=True)
+        except OSError:
+            pass
     def missing():
         return [p for p in people if p["slug"] not in photos]
     def broker_due(person):
