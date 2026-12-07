@@ -1261,6 +1261,181 @@ async function fetchVoteristPublic(u,request,ctx,fetcher){
  return response;
 }
 
+
+const DIFFBOT_KEY_BINDINGS=Object.freeze([
+ 'DIFFBOT_API_KEY','DIFFBOT_API_KEY_2','DIFFBOT_API_KEY_3','DIFFBOT_API_KEY_4',
+ 'DIFFBOT_API_KEY_5','DIFFBOT_API_KEY_6','DIFFBOT_API_KEY_7','DIFFBOT_API_KEY_8'
+]);
+const CANDIDATE_PORTRAIT_MATCH_VERSION=1;
+const CANDIDATE_PORTRAIT_MISS_TTL=30*24*60*60;
+const CANDIDATE_PORTRAIT_TRANSIENT_TTL=6*60*60;
+const STATE_NAMES=Object.freeze({
+ AL:'Alabama',AK:'Alaska',AZ:'Arizona',AR:'Arkansas',CA:'California',CO:'Colorado',CT:'Connecticut',DE:'Delaware',
+ FL:'Florida',GA:'Georgia',HI:'Hawaii',ID:'Idaho',IL:'Illinois',IN:'Indiana',IA:'Iowa',KS:'Kansas',KY:'Kentucky',
+ LA:'Louisiana',ME:'Maine',MD:'Maryland',MA:'Massachusetts',MI:'Michigan',MN:'Minnesota',MS:'Mississippi',
+ MO:'Missouri',MT:'Montana',NE:'Nebraska',NV:'Nevada',NH:'New Hampshire',NJ:'New Jersey',NM:'New Mexico',
+ NY:'New York',NC:'North Carolina',ND:'North Dakota',OH:'Ohio',OK:'Oklahoma',OR:'Oregon',PA:'Pennsylvania',
+ RI:'Rhode Island',SC:'South Carolina',SD:'South Dakota',TN:'Tennessee',TX:'Texas',UT:'Utah',VT:'Vermont',
+ VA:'Virginia',WA:'Washington',WV:'West Virginia',WI:'Wisconsin',WY:'Wyoming',DC:'District of Columbia'
+});
+function candidateState(candidate){
+ const value=String(candidate?.jurisdictionId||candidate?.electionId||'').toLowerCase();
+ const match=value.match(/(?:^|\.)((?:[a-z]{2}))(?:\.|$)/);
+ return match?match[1].toUpperCase():'';
+}
+function personNameTokens(value){
+ return String(value||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+  .replace(/\b(?:jr|sr|ii|iii|iv)\.?\b/g,' ').replace(/[^a-z0-9]+/g,' ').trim().split(/\s+/).filter(Boolean);
+}
+function personNameEquivalent(a,b){
+ const left=personNameTokens(a),right=personNameTokens(b);
+ if(!left.length||!right.length||left.at(-1)!==right.at(-1))return false;
+ if(left.join(' ')===right.join(' '))return true;
+ const firstMatch=left[0]===right[0]||
+  (Math.min(left[0].length,right[0].length)>=3&&(left[0].startsWith(right[0])||right[0].startsWith(left[0])));
+ if(!firstMatch)return false;
+ const middle=x=>x.slice(1,-1).filter(t=>t.length>1);
+ const lm=middle(left),rm=middle(right);
+ return !lm.length||!rm.length||lm.some(x=>rm.includes(x));
+}
+function stablePortraitHash(value){
+ let hash=2166136261;
+ for(const ch of String(value||'')){hash^=ch.charCodeAt(0);hash=Math.imul(hash,16777619);}
+ return hash>>>0;
+}
+function diffbotKeys(env){
+ return DIFFBOT_KEY_BINDINGS.map(name=>key(env,name)).filter(Boolean);
+}
+function candidatePortraitCacheKey(slug,webSearch=false){
+ return 'candidate-portrait:v'+CANDIDATE_PORTRAIT_MATCH_VERSION+':'+slug+':'+(webSearch?'web':'kg');
+}
+function normalizeDomain(value){
+ return String(value||'').toLowerCase().replace(/^https?:\/\//,'').replace(/^www\./,'').split('/')[0].trim();
+}
+function httpsPage(value){
+ const raw=String(value||'').trim();
+ if(!raw)return null;
+ try{
+  const u=new URL(/^https?:\/\//i.test(raw)?raw:'https://'+raw);
+  return u.protocol==='https:'?u.toString():null;
+ }catch{return null;}
+}
+function diffbotPortrait(entity){
+ const primary=safeHttps(entity?.image);
+ if(primary)return primary;
+ const images=Array.isArray(entity?.images)?entity.images:[];
+ for(const image of images.slice().sort((a,b)=>Number(!!b?.primary)-Number(!!a?.primary))){
+  const url=safeHttps(image?.url||image?.image);
+  if(url)return url;
+ }
+ return null;
+}
+function originUrl(entity){
+ const direct=[entity?.homepageUri,entity?.wikipediaUri,entity?.diffbotUri].map(httpsPage).find(Boolean);
+ if(direct)return direct;
+ for(const origin of Array.isArray(entity?.origins)?entity.origins:[]){
+  const url=httpsPage(typeof origin==='string'?origin:origin?.url||origin?.uri);
+  if(url)return url;
+ }
+ return null;
+}
+function diffbotIdentityVerified(candidate,row){
+ const entity=row?.entity,score=Number(row?.score);
+ const imageUrl=diffbotPortrait(entity);
+ if(!entity||!Number.isFinite(score)||score<0.55||!imageUrl)return null;
+ const names=[entity.name,...(Array.isArray(entity.allNames)?entity.allNames:[])].filter(Boolean);
+ if(!names.some(name=>personNameEquivalent(candidate.name,name)))return null;
+ const state=candidateState(candidate),stateName=STATE_NAMES[state]||'';
+ const domain=normalizeDomain(candidate.emailDomain);
+ const context=JSON.stringify({
+  description:entity.description||'',location:entity.location||null,locations:entity.locations||[],
+  politicalAffiliation:entity.politicalAffiliation||'',homepageUri:entity.homepageUri||'',
+  wikipediaUri:entity.wikipediaUri||'',origins:entity.origins||[]
+ }).toLowerCase();
+ const stateEvidence=!!stateName&&context.includes(stateName.toLowerCase());
+ const domainEvidence=!!domain&&context.includes(domain);
+ const politicalEvidence=!!entity.politicalAffiliation||/\b(candidate|politician|governor|senator|representative|assembly|congress|attorney general|secretary of state|controller|treasurer|mayor)\b/i.test(context);
+ if(!stateEvidence&&!domainEvidence&&!(politicalEvidence&&score>=0.80))return null;
+ return {
+  found:true,verified:true,provider:'diffbot',matchedName:String(entity.name||candidate.name),
+  score, imageUrl, creditUrl:originUrl(entity)||httpsPage(candidate.emailDomain)||'https://www.diffbot.com/',
+  diffbotId:String(entity.id||'')
+ };
+}
+async function voteristCandidateBySlug(slug,cache,fetcher){
+ const cacheKey='candidate-portrait:v1:voterist-directory';
+ let directory=null;
+ try{directory=await cache.get(cacheKey,'json');}catch{}
+ if(!Array.isArray(directory?.candidates)){
+  let response;
+  try{response=await fetcher('https://www.voterist.com/api/public/candidates',{headers:{Accept:'application/json'}});}
+  catch{return {error:'Candidate directory unavailable',transient:true};}
+  if(!response.ok)return {error:'Candidate directory HTTP '+response.status,transient:response.status===429||response.status>=500};
+  try{
+   const raw=await response.text();
+   if(raw.length>4500000)throw Error('oversized');
+   directory=JSON.parse(raw);
+  }catch{return {error:'Invalid candidate directory',transient:true};}
+  try{await cache.put(cacheKey,JSON.stringify(directory),{expiration_ttl:1800});}catch{}
+ }
+ const candidate=(directory.candidates||[]).find(row=>row?.slug===slug);
+ return candidate?{candidate}:{error:'Candidate not found',notFound:true};
+}
+async function fetchCandidatePortrait(u,env,fetcher=fetch){
+ const slug=String(u.searchParams.get('slug')||'').trim();
+ if(!/^[a-z0-9](?:[a-z0-9-]{0,120}[a-z0-9])?$/.test(slug))return json({error:'Valid candidate slug required'},400);
+ const webSearch=u.searchParams.get('search')==='1';
+ const cache=env?.COMPANY_LOGO_CACHE;
+ if(!cache||typeof cache.get!=='function'||typeof cache.put!=='function')return json({error:'Portrait cache is not configured'},503);
+ const keys=diffbotKeys(env);
+ if(!keys.length)return json({error:'Diffbot portrait lookup is not configured'},503);
+ const cacheKey=candidatePortraitCacheKey(slug,webSearch);
+ let cached=null;
+ try{cached=await cache.get(cacheKey,'json');}catch{}
+ if(cached?.status==='found'&&cached?.result?.verified&&safeHttps(cached.result.imageUrl))
+  return json({...cached.result,cached:true},200,86400);
+ if(cached?.status==='miss'&&cached?.matchVersion===CANDIDATE_PORTRAIT_MATCH_VERSION)
+  return json({found:false,verified:false,cached:true,slug},200,21600);
+
+ const identity=await voteristCandidateBySlug(slug,cache,fetcher);
+ if(identity.notFound)return json({error:'Candidate slug is not in the Voterist directory'},404);
+ if(!identity.candidate)return json({error:identity.error||'Candidate identity unavailable'},502);
+ const candidate=identity.candidate,state=candidateState(candidate);
+ const params={
+  type:'Person',name:candidate.name,size:3,threshold:0.45,refresh:'false',
+  search:webSearch?'true':'false',nonCanonicalFacts:'false',
+  filter:'name;allNames;description;image;images;location;locations;politicalAffiliation;homepageUri;wikipediaUri;origins;diffbotUri;id'
+ };
+ if(candidate.district||state)params.location=candidate.district||STATE_NAMES[state]||state;
+ if(candidate.office||candidate.race)params.description=[candidate.office,candidate.race].filter(Boolean).join(' · ');
+ if(normalizeDomain(candidate.emailDomain))params.url='https://'+normalizeDomain(candidate.emailDomain);
+ const start=stablePortraitHash(slug+(webSearch?':web':':kg'))%keys.length;
+ let transient=false;
+ for(let offset=0;offset<keys.length;offset++){
+  const token=keys[(start+offset)%keys.length];
+  const requestUrl=qs('https://kg.diffbot.com/kg/v3/enhance',{...params,token});
+  let response;
+  try{response=await fetcher(requestUrl,{headers:{Accept:'application/json'}});}
+  catch{transient=true;continue;}
+  if([401,403,429].includes(response.status)||response.status>=500){transient=true;continue;}
+  if(!response.ok)break;
+  let payload;
+  try{payload=await response.json();}catch{transient=true;continue;}
+  const rows=Array.isArray(payload?.data)?payload.data:[];
+  const result=rows.map(row=>diffbotIdentityVerified(candidate,row)).find(Boolean);
+  if(result){
+   const stored={status:'found',result:{...result,slug,candidateName:candidate.name},resolvedAt:new Date().toISOString()};
+   try{await cache.put(cacheKey,JSON.stringify(stored));}catch{}
+   return json({...stored.result,cached:false},200,86400);
+  }
+  transient=false;
+  break;
+ }
+ const ttl=transient?CANDIDATE_PORTRAIT_TRANSIENT_TTL:CANDIDATE_PORTRAIT_MISS_TTL;
+ try{await cache.put(cacheKey,JSON.stringify({status:'miss',matchVersion:CANDIDATE_PORTRAIT_MATCH_VERSION,checkedAt:new Date().toISOString(),transient}),{expiration_ttl:ttl});}catch{}
+ return json({found:false,verified:false,cached:false,slug},200,transient?900:21600);
+}
+
 const US_STATE_ABBRS_FIPS=new Set('01 02 04 05 06 08 09 10 11 12 13 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 44 45 46 47 48 49 50 51 53 54 55 56'.split(' '));
 
 async function fetchSamOpportunities(u,request,ctx,fetcher){
@@ -1620,6 +1795,7 @@ async function handleCore(request,env,ctx={},fetcher=fetch){
  if(path==='/api/lobbying-bulk')return fetchLobbyingBulk(u,fetcher);
  if(path==='/api/lobbying-index-page')return fetchLobbyingIndexPage(u,env,fetcher);
  if(path==='/api/company-logo')return fetchCompanyLogo(u,env,fetcher);
+ if(path==='/api/candidate-portrait')return fetchCandidatePortrait(u,env,fetcher);
  if(path==='/api/catalog')return json({providers:[...Object.entries(CATALOG).map(([id,[binding,category,description]])=>({id,category,description,configured:!!key(env,binding),access:'cloudflare-variable'})),...Object.entries(KEYLESS_SOURCES).map(([id,[category,description]])=>({id,category,description,configured:true,access:'keyless-public'})),...Object.entries(ACCESS_REQUIRED).map(([id,[category,description,keyName,userName]])=>({id,category,description,configured:!!key(env,keyName)&&!!key(env,userName),access:'requires-provider-credentials'}))]},200,600);
  const id=path.startsWith('/api/')?path.slice(5):'';
  if(!Object.hasOwn(CATALOG,id)&&!Object.hasOwn(KEYLESS_SOURCES,id)&&!Object.hasOwn(ACCESS_REQUIRED,id))return json({error:'Unknown endpoint'},404);
