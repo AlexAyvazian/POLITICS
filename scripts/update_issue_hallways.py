@@ -507,9 +507,11 @@ def broker_portraits(records):
             for field in ("portraitCheckedAt", "portraitRetryAfter", "portraitAttempts"):
                 record.pop(field, None)
         elif slug in attempted:
+            attempts = int(record.get("portraitAttempts") or 0) + 1
+            retry_hours = 12 if attempts == 1 else 24 if attempts <= 3 else 72
             record["portraitCheckedAt"] = now.strftime("%Y-%m-%dT%H:%M:%SZ")
-            record["portraitRetryAfter"] = (now + timedelta(hours=72)).strftime("%Y-%m-%dT%H:%M:%SZ")
-            record["portraitAttempts"] = int(record.get("portraitAttempts") or 0) + 1
+            record["portraitRetryAfter"] = (now + timedelta(hours=retry_hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
+            record["portraitAttempts"] = attempts
     print("Automatic portrait broker:", len(found), "new portraits from", len(missing),
           "due missing records", flush=True)
     return found
