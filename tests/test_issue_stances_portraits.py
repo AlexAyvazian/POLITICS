@@ -115,11 +115,14 @@ class PortraitIdentityTests(unittest.TestCase):
                    "nameKey": "jane-candidate", "party": "dem", "office": "Candidate for Governor"}]
         good = {"found": True, "verified": True, "score": 0.93,
                 "imageUrl": "https://kg.diffbot.com/image/api/get?fetch=yes&url=portrait",
-                "creditUrl": "https://janeforca.example", "matchedName": "Jane Candidate"}
+                "creditUrl": "https://janeforca.example", "matchedName": "Jane Candidate",
+                "diffbotId": "EPERSON123", "matchVersion": 7}
         with patch.object(photos, "fetch", return_value=json.dumps(good)) as fetcher:
             found = photos.diffbot_photos(people)
         self.assertIn("jane-candidate", found)
         self.assertEqual(found["jane-candidate"]["source"], "Diffbot Knowledge Graph verified portrait")
+        self.assertEqual(found["jane-candidate"]["matchVersion"], 7)
+        self.assertEqual(found["jane-candidate"]["diffbotId"], "EPERSON123")
         self.assertEqual(fetcher.call_count, 1)
         self.assertIn("slug=jane-candidate", fetcher.call_args.args[0])
 
