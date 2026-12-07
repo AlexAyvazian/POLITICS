@@ -1482,9 +1482,13 @@ function pagePortrait(candidate,page,campaignHost,provider){
  }
  return null;
 }
-async function jsonUpstream(fetcher,url,options){
+async function jsonUpstream(fetcher,url,options={},timeoutMs=8000){
+ const controller=new AbortController();
+ const timer=setTimeout(()=>controller.abort(),timeoutMs);
  let response;
- try{response=await fetcher(url,options);}catch{return {state:'error',status:0,data:null};}
+ try{response=await fetcher(url,{...options,signal:controller.signal});}
+ catch{return {state:'error',status:0,data:null};}
+ finally{clearTimeout(timer);}
  if(!response.ok)return {state:'error',status:response.status,data:null};
  try{return {state:'ok',status:response.status,data:await response.json()};}catch{return {state:'error',status:response.status,data:null};}
 }
@@ -1562,10 +1566,11 @@ async function keenableSearchPortrait(candidate,env,fetcher){
  if(search.state!=='ok')return null;
  const rows=(Array.isArray(search.data?.results)?search.data.results:[]).filter(row=>politicalContext(candidate,[row.title,row.snippet].join(' ')));
  for(const row of rows){
-  const matches=[...String(row.snippet||'').matchAll(/!\[[^\]]*\]\((https:\/\/[^)\s]+)\)/g)];
+  const matches=[...String(row.snippet||'').matchAll(/!\[([^\]]*)\]\((https:\/\/[^)\s]+)\)/g)];
   for(const match of matches){
-   const image=safePortraitImage(match[1]);
-   if(image&&portraitImageScore(candidate,image)>=3)
+   const item={url:match[2],alt:match[1]};
+   const image=safePortraitImage(item);
+   if(image&&portraitImageScore(candidate,item)>=3)
     return {found:true,verified:true,provider:'keenable',matchedName:candidate.name,score:.86,imageUrl:image,creditUrl:httpsPage(row.url),matchVersion:CANDIDATE_PORTRAIT_MATCH_VERSION};
   }
  }
@@ -1576,7 +1581,7 @@ async function tinyfishFetchPortrait(candidate,urls,env,fetcher){
  const unique=[...new Set(urls.map(httpsPage).filter(Boolean))].slice(0,10);if(!unique.length)return null;
  const result=await jsonUpstream(fetcher,'https://api.fetch.tinyfish.ai',{
   method:'POST',headers:{Accept:'application/json','Content-Type':'application/json','X-API-Key':apiKey},
-  body:JSON.stringify({urls:unique,format:'markdown',image_links:true,ttl:86400,per_url_timeout_ms:25000,objective:'Find a verified portrait or headshot for a U.S. political candidate from their campaign or public biography page.'})
+  body:JSON.stringify({urls:unique,format:'markdown',image_links:true,ttl:86400,per_url_timeout_ms:8000,objective:'Find a verified portrait or headshot for a U.S. political candidate from their campaign or public biography page.'})
  });
  if(result.state!=='ok')return null;
  const campaignHost=pageHost(candidateCampaignUrl(candidate));
@@ -1593,10 +1598,9 @@ async function tinyfishSearchPortrait(candidate,env,fetcher){
  searchUrl.searchParams.set('include_thumbnail','true');
  searchUrl.searchParams.set('language','en');
  searchUrl.searchParams.set('location','US');
- let response;try{response=await fetcher(searchUrl.toString(),{headers:{Accept:'application/json','X-API-Key':apiKey}});}catch{return null;}
- if(!response.ok)return null;
- let payload;try{payload=await response.json();}catch{return null;}
- const rows=Array.isArray(payload?.results)?payload.results:[];
+ const search=await jsonUpstream(fetcher,searchUrl.toString(),{headers:{Accept:'application/json','X-API-Key':apiKey}},8000);
+ if(search.state!=='ok')return null;
+ const rows=Array.isArray(search.data?.results)?search.data.results:[];
  for(const row of rows){
   if(!politicalContext(candidate,[row.title,row.snippet].join(' ')))continue;
   const thumbnail=safePortraitImage(row.thumbnail_url);
@@ -1607,12 +1611,18 @@ async function tinyfishSearchPortrait(candidate,env,fetcher){
 async function webPortrait(candidate,env,fetcher){
  const campaign=candidateCampaignUrl(candidate);
  if(campaign){
-  const keen=await keenableFetchPortrait(candidate,[campaign],env,fetcher);if(keen)return keen;
-  const tiny=await tinyfishFetchPortrait(candidate,[campaign],env,fetcher);if(tiny)return tiny;
+  const [keen,tiny]=await Promise.all([
+   keenableFetchPortrait(candidate,[campaign],env,fetcher),
+   tinyfishFetchPortrait(candidate,[campaign],env,fetcher)
+  ]);
+  if(keen)return keen;
+  if(tiny)return tiny;
  }
- const keen=await keenableSearchPortrait(candidate,env,fetcher);if(keen)return keen;
- const tiny=await tinyfishSearchPortrait(candidate,env,fetcher);if(tiny)return tiny;
- return null;
+ const [keen,tiny]=await Promise.all([
+  keenableSearchPortrait(candidate,env,fetcher),
+  tinyfishSearchPortrait(candidate,env,fetcher)
+ ]);
+ return keen||tiny||null;
 }
 async function diffbotCandidatePortrait(candidate,identityKey,env,fetcher){
  const keys=diffbotKeys(env);if(!keys.length)return {result:null,transient:false,statuses:{}};
