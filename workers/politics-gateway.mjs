@@ -1266,7 +1266,7 @@ const DIFFBOT_KEY_BINDINGS=Object.freeze([
  'DIFFBOT_API_KEY','DIFFBOT_API_KEY_2','DIFFBOT_API_KEY_3','DIFFBOT_API_KEY_4',
  'DIFFBOT_API_KEY_5','DIFFBOT_API_KEY_6','DIFFBOT_API_KEY_7','DIFFBOT_API_KEY_8'
 ]);
-const CANDIDATE_PORTRAIT_MATCH_VERSION=1;
+const CANDIDATE_PORTRAIT_MATCH_VERSION=2;
 const CANDIDATE_PORTRAIT_MISS_TTL=30*24*60*60;
 const CANDIDATE_PORTRAIT_TRANSIENT_TTL=6*60*60;
 const STATE_NAMES=Object.freeze({
@@ -1406,9 +1406,7 @@ async function fetchCandidatePortrait(u,env,fetcher=fetch){
   search:webSearch?'true':'false',nonCanonicalFacts:'false',
   filter:'name;allNames;description;image;images;location;locations;politicalAffiliation;homepageUri;wikipediaUri;origins;diffbotUri;id'
  };
- if(candidate.district||state)params.location=candidate.district||STATE_NAMES[state]||state;
- if(candidate.office||candidate.race)params.description=[candidate.office,candidate.race].filter(Boolean).join(' · ');
- if(normalizeDomain(candidate.emailDomain))params.url='https://'+normalizeDomain(candidate.emailDomain);
+ if(state)params.location=STATE_NAMES[state]||state;
  const start=stablePortraitHash(slug+(webSearch?':web':':kg'))%keys.length;
  let transient=false;
  for(let offset=0;offset<keys.length;offset++){
