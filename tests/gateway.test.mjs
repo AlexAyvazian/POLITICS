@@ -535,3 +535,33 @@ test('candidate portrait broker rejects an exact-name same-state nonpolitician',
  assert.equal(body.found,false);
  assert.equal(body.verified,false);
 });
+
+
+test('candidate portrait broker rejects a corporate exact-name match even with political metadata',async()=>{
+ const kv=memoryKv();
+ const candidates={candidates:[{
+  slug:'william-brown-jr',name:'William Brown Jr.',jurisdictionId:'us.ca',district:'California',
+  office:'Candidate for State Senator',officeType:'state_senator',
+  party:'Libertarian',emailDomain:'williambrownsd12.com'
+ }]};
+ const fetcher=async(url)=>{
+  const u=new URL(url);
+  if(u.hostname==='www.voterist.com')
+   return new Response(JSON.stringify(candidates),{status:200,headers:{'Content-Type':'application/json'}});
+  return new Response(JSON.stringify({data:[{score:.777,entity:{
+   id:'ECORPORATE',name:'William Brown',allNames:['William Brown Jr.'],
+   description:'Corporate executive and chief executive officer',
+   politicalAffiliation:'Libertarian',
+   image:'https://kg.diffbot.com/image/api/get?fetch=yes&url=corporate',
+   locations:[{region:{name:'California'},country:{name:'United States'}}],
+   homepageUri:'https://3m.com/'
+  }}]}),{status:200,headers:{'Content-Type':'application/json'}});
+ };
+ const res=await handle(req('/api/candidate-portrait?slug=william-brown-jr'),{
+  COMPANY_LOGO_CACHE:kv,DIFFBOT_API_KEY:'test-token'
+ },{},fetcher);
+ assert.equal(res.status,200);
+ const body=await res.json();
+ assert.equal(body.found,false);
+ assert.equal(body.verified,false);
+});
