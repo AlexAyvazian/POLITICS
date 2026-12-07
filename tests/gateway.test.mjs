@@ -565,3 +565,147 @@ test('candidate portrait broker rejects a corporate exact-name match even with p
  assert.equal(body.found,false);
  assert.equal(body.verified,false);
 });
+
+
+test('candidate portrait broker automatically uses the canonical campaign site through Keenable before Diffbot',async()=>{
+ const kv=memoryKv();
+ const calls=[];
+ const candidates={candidates:[{
+  slug:'jane-candidate',name:'Jane Candidate',jurisdictionId:'us.ca',
+  office:'Candidate for Governor',party:'Democratic',emailDomain:'janeforca.example'
+ }]};
+ const fetcher=async(url,options={})=>{
+  const u=new URL(url);calls.push({host:u.hostname,path:u.pathname,options});
+  if(u.hostname==='www.voterist.com')
+   return new Response(JSON.stringify(candidates),{status:200,headers:{'Content-Type':'application/json'}});
+  if(u.hostname==='api.keenable.ai'&&u.pathname==='/v1/fetch'){
+   assert.equal(options.headers['X-API-Key'],'keen-test');
+   const body=JSON.parse(options.body);
+   assert.deepEqual(body.urls,['https://janeforca.example/']);
+   assert.ok(body.content.images>=8);
+   return new Response(JSON.stringify({results:[{
+    url:'https://janeforca.example/',title:'Jane Candidate for Governor of California',
+    content:'Jane Candidate is running for Governor of California.',
+    image:'https://cdn.janeforca.example/jane-candidate-headshot.jpg',
+    images:[{url:'https://cdn.janeforca.example/jane-candidate-headshot.jpg',alt:'Jane Candidate headshot'}]
+   }]}),{status:200,headers:{'Content-Type':'application/json'}});
+  }
+  throw new Error('unexpected upstream '+u.hostname+u.pathname);
+ };
+ const res=await handle(req('/api/candidate-portrait?slug=jane-candidate'),{
+  COMPANY_LOGO_CACHE:kv,KEENABLE_API_KEY:'keen-test',DIFFBOT_API_KEY:'diffbot-test'
+ },{},fetcher);
+ assert.equal(res.status,200);
+ const body=await res.json();
+ assert.equal(body.found,true);
+ assert.equal(body.verified,true);
+ assert.equal(body.provider,'keenable');
+ assert.equal(body.imageUrl,'https://cdn.janeforca.example/jane-candidate-headshot.jpg');
+ assert.equal(calls.some(x=>x.host==='kg.diffbot.com'),false,'verified campaign portrait should avoid Diffbot');
+});
+
+test('candidate portrait broker automatically falls back to TinyFish for rendered campaign pages',async()=>{
+ const kv=memoryKv();
+ const candidates={candidates:[{
+  slug:'jane-candidate',name:'Jane Candidate',jurisdictionId:'us.ca',
+  office:'Candidate for Governor',party:'Democratic',emailDomain:'janeforca.example'
+ }]};
+ const fetcher=async(url,options={})=>{
+  const u=new URL(url);
+  if(u.hostname==='www.voterist.com')
+   return new Response(JSON.stringify(candidates),{status:200,headers:{'Content-Type':'application/json'}});
+  if(u.hostname==='api.fetch.tinyfish.ai'){
+   assert.equal(options.headers['X-API-Key'],'tiny-test');
+   const body=JSON.parse(options.body);
+   assert.equal(body.image_links,true);
+   return new Response(JSON.stringify({results:[{
+    url:'https://janeforca.example/',final_url:'https://janeforca.example/',
+    title:'Jane Candidate for Governor',description:'Jane Candidate for California governor',
+    text:'Jane Candidate is a candidate for Governor of California.',
+    image_links:[
+     'https://janeforca.example/assets/logo.svg',
+     'https://images.janeforca.example/jane-candidate-headshot.webp'
+    ]
+   }],errors:[]}),{status:200,headers:{'Content-Type':'application/json'}});
+  }
+  throw new Error('unexpected upstream '+u.hostname+u.pathname);
+ };
+ const res=await handle(req('/api/candidate-portrait?slug=jane-candidate'),{
+  COMPANY_LOGO_CACHE:kv,TINYFISH_API_KEY:'tiny-test'
+ },{},fetcher);
+ const body=await res.json();
+ assert.equal(res.status,200);
+ assert.equal(body.found,true);
+ assert.equal(body.provider,'tinyfish');
+ assert.equal(body.imageUrl,'https://images.janeforca.example/jane-candidate-headshot.webp');
+});
+
+test('candidate portrait broker resolves FEC-only candidates without requiring a Voterist slug',async()=>{
+ const kv=memoryKv();
+ const calls=[];
+ const fetcher=async(url,options={})=>{
+  const u=new URL(url);calls.push(u.hostname+u.pathname);
+  if(u.hostname==='api.open.fec.gov'){
+   assert.equal(u.searchParams.get('candidate_id'),'H0CA12345');
+   return new Response(JSON.stringify({results:[{
+    candidate_id:'H0CA12345',name:'DOE, JANE',office:'H',state:'CA',party:'DEM',
+    election_years:[2028],candidate_inactive:false
+   }]}),{status:200,headers:{'Content-Type':'application/json'}});
+  }
+  if(u.hostname==='api.keenable.ai'&&u.pathname==='/v1/search'){
+   const body=JSON.parse(options.body);
+   assert.match(body.query,/Jane Doe/);
+   assert.match(body.query,/California/);
+   return new Response(JSON.stringify({results:[{
+    title:'Jane Doe for Congress',url:'https://janedoe.com/',
+    snippet:'Jane Doe is running for U.S. House in California.'
+   }]}),{status:200,headers:{'Content-Type':'application/json'}});
+  }
+  if(u.hostname==='api.keenable.ai'&&u.pathname==='/v1/fetch'){
+   return new Response(JSON.stringify({results:[{
+    url:'https://janedoe.com/',title:'Jane Doe for Congress',
+    content:'Jane Doe is running for U.S. House in California.',
+    image:'https://janedoe.com/images/jane-doe-headshot.jpg',
+    images:[]
+   }]}),{status:200,headers:{'Content-Type':'application/json'}});
+  }
+  throw new Error('unexpected upstream '+u.hostname+u.pathname);
+ };
+ const res=await handle(req('/api/candidate-portrait?fecId=H0CA12345&year=2028'),{
+  COMPANY_LOGO_CACHE:kv,FEC_API_KEY:'fec-test',KEENABLE_API_KEY:'keen-test'
+ },{},fetcher);
+ const body=await res.json();
+ assert.equal(res.status,200);
+ assert.equal(body.found,true);
+ assert.equal(body.provider,'keenable');
+ assert.equal(body.candidateName,'Jane Doe');
+ assert.ok(calls.some(x=>x.startsWith('api.open.fec.gov/')));
+});
+
+test('automatic web portrait cache prevents repeated Keenable and TinyFish calls',async()=>{
+ const kv=memoryKv();let calls=0;
+ const candidates={candidates:[{
+  slug:'jane-candidate',name:'Jane Candidate',jurisdictionId:'us.ca',
+  office:'Candidate for Governor',party:'Democratic',emailDomain:'janeforca.example'
+ }]};
+ const fetcher=async(url,options={})=>{
+  calls++;const u=new URL(url);
+  if(u.hostname==='www.voterist.com')
+   return new Response(JSON.stringify(candidates),{status:200,headers:{'Content-Type':'application/json'}});
+  if(u.hostname==='api.keenable.ai')
+   return new Response(JSON.stringify({results:[{
+    url:'https://janeforca.example/',title:'Jane Candidate for Governor',
+    content:'Jane Candidate is running for Governor of California.',
+    image:'https://janeforca.example/jane-headshot.jpg',images:[]
+   }]}),{status:200,headers:{'Content-Type':'application/json'}});
+  throw new Error('unexpected');
+ };
+ const env={COMPANY_LOGO_CACHE:kv,KEENABLE_API_KEY:'keen-test'};
+ const a=await handle(req('/api/candidate-portrait?slug=jane-candidate'),env,{},fetcher);
+ assert.equal((await a.json()).found,true);
+ const spent=calls;
+ const b=await handle(req('/api/candidate-portrait?slug=jane-candidate'),env,{},fetcher);
+ const cached=await b.json();
+ assert.equal(cached.cached,true);
+ assert.equal(calls,spent);
+});
