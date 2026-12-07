@@ -15,6 +15,7 @@ import re
 import time
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlencode, quote
 from urllib.error import HTTPError
@@ -605,10 +606,22 @@ def cache_photos(photos):
 def main(diffbot_only=False):
     people = get_directory()
     states = sorted({person["state"] for person in people})
-    previous = json.loads(OUTPUT.read_text())["candidates"] if OUTPUT.exists() else {}
+    previous_doc = json.loads(OUTPUT.read_text()) if OUTPUT.exists() else {}
+    previous = previous_doc.get("candidates", {})
     photos = {p["slug"]: previous[p["slug"]] for p in people if p["slug"] in previous}
+    misses = {slug: value for slug, value in previous_doc.get("misses", {}).items()
+              if any(p["slug"] == slug for p in people) and isinstance(value, dict)}
     def missing():
         return [p for p in people if p["slug"] not in photos]
+    def broker_due(person):
+        value = misses.get(person["slug"], {})
+        retry = str(value.get("retryAfter") or "")
+        if not retry:
+            return True
+        try:
+            return datetime.fromisoformat(retry.replace("Z", "+00:00")) <= datetime.now(timezone.utc)
+        except ValueError:
+            return True
 
     # A focused backfill is also a verification pass over portraits previously
     # supplied by Diffbot. Remove them first so matcher upgrades can reject a
@@ -648,15 +661,31 @@ def main(diffbot_only=False):
         photos.update(federal_member_photos(missing()))
         photos.update(archived_official_photos(missing()))
 
-    diffbot = diffbot_photos(missing())
+    due = [person for person in missing() if broker_due(person)]
+    diffbot = diffbot_photos(due)
     photos.update(diffbot)
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    for person in due:
+        slug = person["slug"]
+        if slug in diffbot:
+            misses.pop(slug, None)
+        else:
+            attempts = int(misses.get(slug, {}).get("attempts") or 0) + 1
+            misses[slug] = {
+                "checkedAt": now.isoformat().replace("+00:00", "Z"),
+                "retryAfter": (now + timedelta(hours=72)).isoformat().replace("+00:00", "Z"),
+                "attempts": attempts
+            }
+    for slug in photos:
+        misses.pop(slug, None)
     print("Credentialed API matches:", len(keyed), "automatic broker matches:", len(diffbot),
-          "combined portrait records:", len(photos))
+          "combined portrait records:", len(photos), "deferred misses:", len(misses))
     cache_photos(photos)
     doc = {"source": "Issue Stances verified Congress.gov, Open States, Wikimedia and automated web portraits",
            "candidateCount": len(people),
            "photoCount": len(photos),
-           "candidates": {key: photos[key] for key in sorted(photos)}}
+           "candidates": {key: photos[key] for key in sorted(photos)},
+           "misses": {key: misses[key] for key in sorted(misses)}}
     serialized = json.dumps(doc, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n"
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     if OUTPUT.exists() and OUTPUT.read_text("utf-8") == serialized:
