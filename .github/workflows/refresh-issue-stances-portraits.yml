@@ -8,7 +8,6 @@ on:
     paths:
       - scripts/update_issue_stances_portraits.py
       - tests/test_issue_stances_portraits.py
-      - .github/workflows/refresh-issue-stances-portraits.yml
 
 permissions:
   contents: write
@@ -33,7 +32,7 @@ jobs:
       - name: Verify verified portrait identification
         run: python -m unittest discover -s tests -p test_issue_stances_portraits.py -v
       - name: Fetch and cache verified candidate portraits
-        run: python scripts/update_issue_stances_portraits.py --diffbot-only
+        run: python scripts/update_issue_stances_portraits.py
       - name: Publish updated public portrait cache
         shell: bash
         run: |
