@@ -21,6 +21,7 @@ OUT = ROOT / "assets/data/issue-stances/hallways.json"
 CURRENT = "https://unitedstates.github.io/congress-legislators/legislators-current.json"
 NGA = "https://www.nga.org/governors/"
 VOTERIST = "https://www.voterist.com/api/public/candidates"
+PORTRAIT_BROKER = "https://crimson-mud-d254.alxayvazian.workers.dev/api/candidate-portrait"
 
 
 def read(url, optional=False):
@@ -439,6 +440,62 @@ def candidates(today, voters):
     return list(entries.values())
 
 
+
+def broker_portraits(records):
+    """Resolve missing portraits through the Cloudflare multi-provider broker.
+
+    Identity is anchored to Voterist, FEC, or the published election page.
+    Keenable/TinyFish/Diffbot credentials remain in Cloudflare; this job never
+    receives them. The broker result is then cached locally by cache_portrait().
+    """
+    def resolve(record):
+        if record.get("portrait"):
+            return None
+        params = {}
+        if record.get("issueSlug"):
+            params["slug"] = record["issueSlug"]
+        elif record.get("fecId") and record.get("year"):
+            params.update(fecId=record["fecId"], year=record["year"])
+        else:
+            source = str(record.get("source") or "")
+            if not source.startswith("https://en.wikipedia.org/wiki/"):
+                return None
+            params.update(
+                sourceUrl=source,
+                name=record.get("name") or "",
+                state=record.get("state") or "",
+                office=record.get("office") or "",
+            )
+            if record.get("campaign"):
+                params["campaign"] = record["campaign"]
+        try:
+            payload = json.loads(read(PORTRAIT_BROKER + "?" + urlencode(params)))
+        except Exception as exc:
+            print("Portrait broker unavailable", record.get("slug"), str(exc)[:120], flush=True)
+            return None
+        image = str(payload.get("imageUrl") or "")
+        if not payload.get("found") or not payload.get("verified") or not image.startswith("https://"):
+            return None
+        return record["slug"], {
+            "portrait": image,
+            "portraitCredit": payload.get("creditUrl") or record.get("source"),
+            "portraitProvider": payload.get("provider") or "web",
+            "portraitMatchVersion": payload.get("matchVersion"),
+        }
+
+    missing = [record for record in records if not record.get("portrait")]
+    found = {}
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        for result in pool.map(resolve, missing):
+            if result:
+                found[result[0]] = result[1]
+    for record in records:
+        if record["slug"] in found:
+            record.update(found[record["slug"]])
+    print("Automatic portrait broker:", len(found), "new portraits from", len(missing), "missing records", flush=True)
+    return found
+
+
 def cache_portrait(record):
     from PIL import Image, ImageOps
     url=record.get("portrait","")
@@ -507,6 +564,7 @@ def main():
         if r["slug"] in images:
             image=images[r["slug"]]
             r.update(portrait=image["url"],portraitCredit=image["creditUrl"])
+    broker_portraits(serving + upcoming)
     with ThreadPoolExecutor(max_workers=5) as pool:
         campaigns=[r for r in upcoming if r.get("campaign")]
         for r,links in zip(campaigns,pool.map(policy_links,campaigns)):
