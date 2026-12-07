@@ -1266,7 +1266,7 @@ const DIFFBOT_KEY_BINDINGS=Object.freeze([
  'DIFFBOT_API_KEY','DIFFBOT_API_KEY_2','DIFFBOT_API_KEY_3','DIFFBOT_API_KEY_4',
  'DIFFBOT_API_KEY_5','DIFFBOT_API_KEY_6','DIFFBOT_API_KEY_7','DIFFBOT_API_KEY_8'
 ]);
-const CANDIDATE_PORTRAIT_MATCH_VERSION=10;
+const CANDIDATE_PORTRAIT_MATCH_VERSION=11;
 const CANDIDATE_PORTRAIT_MISS_TTL=30*24*60*60;
 const CANDIDATE_PORTRAIT_TRANSIENT_TTL=6*60*60;
 const STATE_NAMES=Object.freeze({
@@ -1462,24 +1462,60 @@ function portraitImageScore(candidate,item,index=0){
 function pageHost(value){
  try{return new URL(String(value||'')).hostname.toLowerCase().replace(/^www\./,'');}catch{return '';}
 }
+function imageIdentityEvidence(candidate,item){
+ const alt=normalizedText(typeof item==='object'?(item.alt||item.title||item.caption||''):'');
+ if(alt&&contextContainsCandidateName(candidate,alt))return true;
+ const raw=typeof item==='string'?item:item?.url||item?.src||item?.image||'';
+ let path='';
+ try{path=decodeURIComponent(new URL(String(raw)).pathname);}catch{path=String(raw);}
+ const text=normalizedText(path);
+ const tokens=personNameTokens(candidate?.name).filter(x=>x.length>2);
+ return tokens.length>=2&&tokens[0]&&tokens.at(-1)&&text.includes(tokens[0])&&text.includes(tokens.at(-1));
+}
+function imageFilenameConflict(candidate,value){
+ const raw=typeof value==='string'?value:value?.url||value?.src||value?.image||'';
+ let base='';
+ try{base=decodeURIComponent(new URL(String(raw)).pathname.split('/').pop()||'');}catch{return false;}
+ base=base.replace(/\.[a-z0-9]{2,5}$/i,'');
+ const generic=new Set(['img','image','photo','photos','headshot','portrait','profile','candidate','campaign','official','cropped','crop','thumb','thumbnail','upload','uploads','media','asset','assets','webp','jpeg','jpg','png']);
+ const tokens=normalizedText(base).split(' ').filter(x=>x.length>=3&&!generic.has(x)&&!/^[0-9a-f]{8,}$/i.test(x)&&!/\d/.test(x));
+ if(tokens.length<2||tokens.length>5)return false;
+ const candidateTokens=new Set(personNameTokens(candidate?.name).filter(x=>x.length>=3));
+ return !tokens.some(x=>candidateTokens.has(x));
+}
+function likelyCandidateOwnedPage(candidate,pageUrl,title=''){
+ const host=normalizedText(pageHost(pageUrl)),path=normalizedText((()=>{try{return new URL(pageUrl).pathname;}catch{return '';}})());
+ const nameTokens=personNameTokens(candidate?.name).filter(x=>x.length>2);
+ const first=nameTokens[0]||'',last=nameTokens.at(-1)||'';
+ const place=host+' '+path;
+ const office=normalizedText(candidateOffice(candidate));
+ const officeHint=/\b(senate|senator|congress|house|governor|president|assembly)\b/.test(place+' '+office);
+ if(last&&place.includes(last)&&officeHint)return true;
+ const t=normalizedText(title);
+ return !!first&&!!last&&t.includes(first)&&t.includes(last)&&/\b(for|campaign|elect|vote)\b/.test(t);
+}
 function pagePortrait(candidate,page,campaignHost,provider){
  const pageUrl=page?.final_url||page?.url||'',host=pageHost(pageUrl);
  const context=[page?.title,page?.description,page?.snippet,page?.content,page?.text].filter(Boolean).join(' ');
  const campaignPage=!!campaignHost&&(host===campaignHost||host.endsWith('.'+campaignHost));
- if(!campaignPage&&!politicalContext(candidate,context))return null;
+ const candidateOwned=campaignPage||likelyCandidateOwnedPage(candidate,pageUrl,page?.title||'');
+ if(!candidateOwned&&!politicalContext(candidate,context))return null;
+ const acceptable=item=>candidateOwned||(imageIdentityEvidence(candidate,item)&&!imageFilenameConflict(candidate,item));
  if(provider==='keenable'){
   const primary=safePortraitImage(page?.image);
   const primaryScore=portraitImageScore(candidate,page?.image,0);
-  if(primary&&primaryScore>=3)return {imageUrl:primary,creditUrl:httpsPage(pageUrl),score:Math.min(.99,.80+primaryScore*.03)};
+  if(primary&&primaryScore>=3&&acceptable(page?.image))
+   return {imageUrl:primary,creditUrl:httpsPage(pageUrl),score:Math.min(.99,.80+primaryScore*.03)};
   const images=Array.isArray(page?.images)?page.images:[];
-  const ranked=images.map((item,index)=>({item,index,score:portraitImageScore(candidate,item,index)})).sort((a,b)=>b.score-a.score)[0];
-  if(ranked&&ranked.score>=3)return {imageUrl:safePortraitImage(ranked.item),creditUrl:httpsPage(pageUrl),score:Math.min(.97,.72+ranked.score*.03)};
+  const ranked=images.map((item,index)=>({item,index,score:portraitImageScore(candidate,item,index)}))
+   .filter(row=>row.score>=3&&acceptable(row.item)).sort((a,b)=>b.score-a.score)[0];
+  if(ranked)return {imageUrl:safePortraitImage(ranked.item),creditUrl:httpsPage(pageUrl),score:Math.min(.97,.72+ranked.score*.03)};
  }
  if(provider==='tinyfish'){
   const images=Array.isArray(page?.image_links)?page.image_links:[];
-  const ranked=images.map((item,index)=>({item,index,score:portraitImageScore(candidate,item,index)})).sort((a,b)=>b.score-a.score)[0];
-  if(ranked&&ranked.score>=3)
-   return {imageUrl:safePortraitImage(ranked.item),creditUrl:httpsPage(pageUrl),score:Math.min(.96,.70+ranked.score*.03)};
+  const ranked=images.map((item,index)=>({item,index,score:portraitImageScore(candidate,item,index)}))
+   .filter(row=>row.score>=3&&acceptable(row.item)).sort((a,b)=>b.score-a.score)[0];
+  if(ranked)return {imageUrl:safePortraitImage(ranked.item),creditUrl:httpsPage(pageUrl),score:Math.min(.96,.70+ranked.score*.03)};
  }
  return null;
 }
@@ -1571,7 +1607,8 @@ async function keenableSearchPortrait(candidate,env,fetcher){
   for(const match of matches){
    const item={url:match[2].replace(/\\+/g,''),alt:match[1]};
    const image=safePortraitImage(item);
-   if(image&&portraitImageScore(candidate,item)>=3)
+   const owned=likelyCandidateOwnedPage(candidate,row.url,row.title||'');
+   if(image&&portraitImageScore(candidate,item)>=3&&(owned||(imageIdentityEvidence(candidate,item)&&!imageFilenameConflict(candidate,item))))
     return {found:true,verified:true,provider:'keenable',matchedName:candidate.name,score:.86,imageUrl:image,creditUrl:httpsPage(row.url),matchVersion:CANDIDATE_PORTRAIT_MATCH_VERSION};
   }
  }
@@ -1605,7 +1642,9 @@ async function tinyfishSearchPortrait(candidate,env,fetcher){
  for(const row of rows){
   if(!politicalContext(candidate,[row.title,row.snippet].join(' ')))continue;
   const thumbnail=safePortraitImage(row.thumbnail_url);
-  if(thumbnail&&portraitImageScore(candidate,thumbnail)>=3)return {found:true,verified:true,provider:'tinyfish',matchedName:candidate.name,score:.82,imageUrl:thumbnail,creditUrl:httpsPage(row.url),matchVersion:CANDIDATE_PORTRAIT_MATCH_VERSION};
+  const owned=likelyCandidateOwnedPage(candidate,row.url,row.title||'');
+  if(thumbnail&&portraitImageScore(candidate,thumbnail)>=3&&(owned||(imageIdentityEvidence(candidate,thumbnail)&&!imageFilenameConflict(candidate,thumbnail))))
+   return {found:true,verified:true,provider:'tinyfish',matchedName:candidate.name,score:.82,imageUrl:thumbnail,creditUrl:httpsPage(row.url),matchVersion:CANDIDATE_PORTRAIT_MATCH_VERSION};
  }
  return tinyfishFetchPortrait(candidate,rows.map(row=>row.url),env,fetcher);
 }
