@@ -709,3 +709,49 @@ test('automatic web portrait cache prevents repeated Keenable and TinyFish calls
  assert.equal(cached.cached,true);
  assert.equal(calls,spent);
 });
+
+
+test('candidate portrait broker rejects campaign share cards and continues searching for a real headshot',async()=>{
+ const kv=memoryKv();let fetchCount=0,searchCount=0;
+ const candidates={candidates:[{
+  slug:'xavier-test',name:'Xavier Example',jurisdictionId:'us.ca',
+  office:'Candidate for Governor',party:'Democratic',emailDomain:'xavierexample.com'
+ }]};
+ const fetcher=async(url,options={})=>{
+  const u=new URL(url);
+  if(u.hostname==='www.voterist.com')
+   return new Response(JSON.stringify(candidates),{status:200,headers:{'Content-Type':'application/json'}});
+  if(u.hostname==='api.keenable.ai'&&u.pathname==='/v1/fetch'){
+   fetchCount++;
+   const urls=JSON.parse(options.body).urls;
+   if(urls[0]==='https://xavierexample.com/')
+    return new Response(JSON.stringify({results:[{
+     url:urls[0],title:'Xavier Example for Governor of California',
+     content:'Xavier Example is running for Governor of California.',
+     image:'https://xavierexample.com/assets/share.png',
+     images:[{url:'https://xavierexample.com/assets/logo.png',alt:'campaign logo'}]
+    }]}),{status:200,headers:{'Content-Type':'application/json'}});
+   return new Response(JSON.stringify({results:[{
+    url:'https://xavierexample.com/about',title:'Meet Xavier Example',
+    content:'Xavier Example is running for Governor of California.',
+    image:'https://xavierexample.com/images/xavier-example-headshot.jpg',images:[]
+   }]}),{status:200,headers:{'Content-Type':'application/json'}});
+  }
+  if(u.hostname==='api.keenable.ai'&&u.pathname==='/v1/search'){
+   searchCount++;
+   return new Response(JSON.stringify({results:[{
+    title:'Meet Xavier Example - Candidate for Governor',url:'https://xavierexample.com/about',
+    snippet:'Xavier Example is running for Governor of California.'
+   }]}),{status:200,headers:{'Content-Type':'application/json'}});
+  }
+  throw new Error('unexpected '+u.hostname+u.pathname);
+ };
+ const res=await handle(req('/api/candidate-portrait?slug=xavier-test'),{
+  COMPANY_LOGO_CACHE:kv,KEENABLE_API_KEY:'keen-test'
+ },{},fetcher);
+ const body=await res.json();
+ assert.equal(body.found,true);
+ assert.equal(body.imageUrl,'https://xavierexample.com/images/xavier-example-headshot.jpg');
+ assert.equal(searchCount,1,'share image must not stop the resolver');
+ assert.equal(fetchCount,2);
+});
