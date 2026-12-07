@@ -32,7 +32,7 @@ jobs:
         run: python -m pip install "Pillow>=10,<12" "PyYAML>=6,<7"
       - name: Verify verified portrait identification
         run: python -m unittest discover -s tests -p test_issue_stances_portraits.py -v
-      - name: Fetch and cache verified candidate portraits
+      - name: Fetch and cache automatic verified candidate portraits
         run: python scripts/update_issue_stances_portraits.py
       - name: Publish updated public portrait cache
         shell: bash
