@@ -523,9 +523,11 @@ def diffbot_photos(people):
                 return None
             image = payload.get("imageUrl") or ""
             if payload.get("found") and payload.get("verified") and WEB_IMAGE.fullmatch(str(image)):
+                provider = str(payload.get("provider") or "web").lower()
                 return slug, {
                     "url": str(image),
-                    "source": "Diffbot Knowledge Graph verified portrait",
+                    "source": "Automated candidate portrait",
+                    "provider": provider,
                     "creditUrl": str(payload.get("creditUrl") or "https://www.diffbot.com/"),
                     "matchScore": payload.get("score"),
                     "matchVersion": payload.get("matchVersion"),
@@ -541,7 +543,7 @@ def diffbot_photos(people):
             result = future.result()
             if result:
                 found[result[0]] = result[1]
-    print("Diffbot verified missing portraits:", len(found), "of", len(people))
+    print("Automatic broker verified missing portraits:", len(found), "of", len(people))
     return found
 
 
@@ -614,7 +616,9 @@ def main(diffbot_only=False):
     if diffbot_only:
         old_diffbot = [
             slug for slug, record in photos.items()
-            if str(record.get("source") or "").startswith("Diffbot Knowledge Graph")
+            if (record.get("provider") in {"diffbot", "keenable", "tinyfish"} or
+                str(record.get("source") or "").startswith("Diffbot Knowledge Graph") or
+                str(record.get("source") or "").startswith("Automated candidate portrait"))
         ]
         for slug in old_diffbot:
             photos.pop(slug, None)
@@ -646,10 +650,10 @@ def main(diffbot_only=False):
 
     diffbot = diffbot_photos(missing())
     photos.update(diffbot)
-    print("Credentialed API matches:", len(keyed), "Diffbot matches:", len(diffbot),
+    print("Credentialed API matches:", len(keyed), "automatic broker matches:", len(diffbot),
           "combined portrait records:", len(photos))
     cache_photos(photos)
-    doc = {"source": "Issue Stances verified Congress.gov, Open States, Wikimedia and Diffbot portraits",
+    doc = {"source": "Issue Stances verified Congress.gov, Open States, Wikimedia and automated web portraits",
            "candidateCount": len(people),
            "photoCount": len(photos),
            "candidates": {key: photos[key] for key in sorted(photos)}}
