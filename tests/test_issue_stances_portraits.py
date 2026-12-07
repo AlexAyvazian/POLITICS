@@ -120,7 +120,8 @@ class PortraitIdentityTests(unittest.TestCase):
         with patch.object(photos, "fetch", return_value=json.dumps(good)) as fetcher:
             found = photos.diffbot_photos(people)
         self.assertIn("jane-candidate", found)
-        self.assertEqual(found["jane-candidate"]["source"], "Automated candidate portrait")\n        self.assertEqual(found["jane-candidate"]["provider"], "diffbot")
+        self.assertEqual(found["jane-candidate"]["source"], "Automated candidate portrait")
+        self.assertEqual(found["jane-candidate"]["provider"], "diffbot")
         self.assertEqual(found["jane-candidate"]["matchVersion"], 7)
         self.assertEqual(found["jane-candidate"]["diffbotId"], "EPERSON123")
         self.assertEqual(fetcher.call_count, 1)
