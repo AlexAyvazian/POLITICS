@@ -460,6 +460,9 @@ test('candidate portrait broker rotates through all eight Diffbot keys, caches t
   }
   assert.equal(u.hostname,'kg.diffbot.com');
   assert.equal(u.pathname,'/kg/v3/enhance');
+  assert.equal(u.searchParams.get('location'),'California');
+  assert.equal(u.searchParams.has('url'),false,'new campaign domains should verify matches, not suppress established-person lookup');
+  assert.equal(u.searchParams.has('description'),false,'race copy should verify matches, not suppress established-person lookup');
   const token=u.searchParams.get('token');diffbotTokens.push(token);
   if(diffbotTokens.length<8)return new Response(JSON.stringify({message:'quota exhausted'}),{status:429,headers:{'Content-Type':'application/json'}});
   return new Response(JSON.stringify({
