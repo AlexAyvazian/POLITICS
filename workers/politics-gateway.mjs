@@ -1266,7 +1266,7 @@ const DIFFBOT_KEY_BINDINGS=Object.freeze([
  'DIFFBOT_API_KEY','DIFFBOT_API_KEY_2','DIFFBOT_API_KEY_3','DIFFBOT_API_KEY_4',
  'DIFFBOT_API_KEY_5','DIFFBOT_API_KEY_6','DIFFBOT_API_KEY_7','DIFFBOT_API_KEY_8'
 ]);
-const CANDIDATE_PORTRAIT_MATCH_VERSION=2;
+const CANDIDATE_PORTRAIT_MATCH_VERSION=3;
 const CANDIDATE_PORTRAIT_MISS_TTL=30*24*60*60;
 const CANDIDATE_PORTRAIT_TRANSIENT_TTL=6*60*60;
 const STATE_NAMES=Object.freeze({
@@ -1431,7 +1431,7 @@ async function fetchCandidatePortrait(u,env,fetcher=fetch){
  }
  const ttl=transient?CANDIDATE_PORTRAIT_TRANSIENT_TTL:CANDIDATE_PORTRAIT_MISS_TTL;
  try{await cache.put(cacheKey,JSON.stringify({status:'miss',matchVersion:CANDIDATE_PORTRAIT_MATCH_VERSION,checkedAt:new Date().toISOString(),transient}),{expiration_ttl:ttl});}catch{}
- return json({found:false,verified:false,cached:false,slug},200,transient?900:21600);
+ return json({found:false,verified:false,cached:false,slug,reason:transient?'provider-unavailable-or-quota':'no-verified-match'},200,transient?900:21600);
 }
 
 const US_STATE_ABBRS_FIPS=new Set('01 02 04 05 06 08 09 10 11 12 13 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 44 45 46 47 48 49 50 51 53 54 55 56'.split(' '));
