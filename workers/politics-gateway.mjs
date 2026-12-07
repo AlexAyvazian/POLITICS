@@ -1612,11 +1612,9 @@ async function tinyfishSearchPortrait(candidate,env,fetcher){
 async function webPortrait(candidate,env,fetcher){
  const campaign=candidateCampaignUrl(candidate);
  if(campaign){
-  const [keen,tiny]=await Promise.all([
-   keenableFetchPortrait(candidate,[campaign],env,fetcher),
-   tinyfishFetchPortrait(candidate,[campaign],env,fetcher)
-  ]);
+  const keen=await keenableFetchPortrait(candidate,[campaign],env,fetcher);
   if(keen)return keen;
+  const tiny=await tinyfishFetchPortrait(candidate,[campaign],env,fetcher);
   if(tiny)return tiny;
  }
  const [keen,tiny]=await Promise.all([
