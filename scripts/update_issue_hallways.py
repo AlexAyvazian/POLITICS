@@ -22,6 +22,7 @@ CURRENT = "https://unitedstates.github.io/congress-legislators/legislators-curre
 NGA = "https://www.nga.org/governors/"
 VOTERIST = "https://www.voterist.com/api/public/candidates"
 PORTRAIT_BROKER = "https://crimson-mud-d254.alxayvazian.workers.dev/api/candidate-portrait"
+AUTOMATIC_PORTRAIT_MATCH_VERSION = 12
 
 
 def read(url, optional=False):
@@ -566,22 +567,34 @@ def main():
         if member and not r.get("portrait"):
             r.update(portrait=member.get("portrait") or member.get("officialPortrait"), portraitCredit=member["source"])
         old = stored.get(r["slug"]) or old_identity.get((norm(r["name"]), r["state"], r["office"], r.get("year")), {})
-        old_portrait = old.get("portrait", "")
+        automated_old = old.get("portraitProvider") in {"keenable", "tinyfish", "diffbot"}
+        stale_automatic = automated_old and int(old.get("portraitMatchVersion") or 0) != AUTOMATIC_PORTRAIT_MATCH_VERSION
+        portrait_old = {} if stale_automatic else old
+        if stale_automatic:
+            stale_path = str(old.get("portrait") or "")
+            if stale_path.startswith("assets/img/hallway-portraits/"):
+                try:
+                    (ROOT / stale_path).unlink(missing_ok=True)
+                except OSError:
+                    pass
+        old_portrait = portrait_old.get("portrait", "")
         current_portrait = r.get("portrait", "")
-        if (old.get("name") == r["name"] and old_portrait.startswith("assets/img/hallway-portraits/") and
-                (not current_portrait or old.get("originalPortrait") == current_portrait)):
+        if (portrait_old.get("name") == r["name"] and old_portrait.startswith("assets/img/hallway-portraits/") and
+                (not current_portrait or portrait_old.get("originalPortrait") == current_portrait)):
             if current_portrait.startswith("https://"):
                 r.setdefault("originalPortrait", current_portrait)
             r["portrait"] = old_portrait
-            if old.get("portraitCredit"):
-                r.setdefault("portraitCredit", old["portraitCredit"])
-        elif not r.get("portrait") and old_portrait and old.get("name") == r["name"]:
+            if portrait_old.get("portraitCredit"):
+                r.setdefault("portraitCredit", portrait_old["portraitCredit"])
+            for field in ("portraitProvider", "portraitMatchVersion"):
+                if portrait_old.get(field): r[field] = portrait_old[field]
+        elif not r.get("portrait") and old_portrait and portrait_old.get("name") == r["name"]:
             r["portrait"] = old_portrait
             for field in ("originalPortrait", "portraitCredit", "portraitProvider", "portraitMatchVersion"):
-                if old.get(field): r[field] = old[field]
-        if not r.get("portrait") and old.get("name") == r["name"]:
+                if portrait_old.get(field): r[field] = portrait_old[field]
+        if not r.get("portrait") and portrait_old.get("name") == r["name"]:
             for field in ("portraitCheckedAt", "portraitRetryAfter", "portraitAttempts"):
-                if old.get(field): r[field] = old[field]
+                if portrait_old.get(field): r[field] = portrait_old[field]
     missing=[dict(r,nameKey=clean_name(r["name"])) for r in serving+upcoming if not r.get("portrait") and r["state"] in STATES]
     images=wikipedia_photos(missing) if missing else {}
     for r in serving+upcoming:
