@@ -9,6 +9,7 @@ on:
       - scripts/update_issue_stances_portraits.py
       - tests/test_issue_stances_portraits.py
       - workers/politics-gateway.mjs
+      - .github/workflows/refresh-issue-stances-portraits.yml
 
 permissions:
   contents: write
