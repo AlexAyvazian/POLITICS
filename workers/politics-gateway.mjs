@@ -1266,7 +1266,7 @@ const DIFFBOT_KEY_BINDINGS=Object.freeze([
  'DIFFBOT_API_KEY','DIFFBOT_API_KEY_2','DIFFBOT_API_KEY_3','DIFFBOT_API_KEY_4',
  'DIFFBOT_API_KEY_5','DIFFBOT_API_KEY_6','DIFFBOT_API_KEY_7','DIFFBOT_API_KEY_8'
 ]);
-const CANDIDATE_PORTRAIT_MATCH_VERSION=4;
+const CANDIDATE_PORTRAIT_MATCH_VERSION=5;
 const CANDIDATE_PORTRAIT_MISS_TTL=30*24*60*60;
 const CANDIDATE_PORTRAIT_TRANSIENT_TTL=6*60*60;
 const STATE_NAMES=Object.freeze({
@@ -1401,12 +1401,9 @@ async function fetchCandidatePortrait(u,env,fetcher=fetch){
  if(identity.notFound)return json({error:'Candidate slug is not in the Voterist directory'},404);
  if(!identity.candidate)return json({error:identity.error||'Candidate identity unavailable'},502);
  const candidate=identity.candidate,state=candidateState(candidate);
- const params={
-  type:'Person',name:candidate.name,size:3,threshold:0.45,refresh:'false',
-  search:webSearch?'true':'false',nonCanonicalFacts:'false',
-  filter:'name;allNames;description;image;images;location;locations;politicalAffiliation;homepageUri;wikipediaUri;origins;diffbotUri;id'
- };
+ const params={type:'Person',name:candidate.name,size:3,threshold:0.45};
  if(state)params.location=STATE_NAMES[state]||state;
+ if(webSearch)params.search='true';
  const start=stablePortraitHash(slug+(webSearch?':web':':kg'))%keys.length;
  let transient=false;
  const providerStatuses={};
@@ -1417,7 +1414,8 @@ async function fetchCandidatePortrait(u,env,fetcher=fetch){
   try{response=await fetcher(requestUrl,{headers:{Accept:'application/json'}});}
   catch{providerStatuses.network=(providerStatuses.network||0)+1;transient=true;continue;}
   providerStatuses[String(response.status)]=(providerStatuses[String(response.status)]||0)+1;
-  if([401,403,429].includes(response.status)||response.status>=500){transient=true;continue;}
+  if([401,403,429].includes(response.status)){transient=true;continue;}
+  if(response.status>=500){transient=true;break;}
   if(!response.ok)break;
   let payload;
   try{payload=await response.json();}catch{transient=true;continue;}
