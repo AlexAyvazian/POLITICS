@@ -263,5 +263,50 @@ class PortraitIdentityTests(unittest.TestCase):
             self.assertIn("missing-person", data["misses"])
 
 
+    def test_normal_refresh_revalidates_stale_automatic_match_version(self):
+        import json
+        import tempfile
+        from pathlib import Path
+
+        people = [
+            {"slug": "stale-person", "name": "Stale Person", "state": "CA",
+             "nameKey": "stale-person", "party": "dem", "office": "Governor"}
+        ]
+        existing = {
+            "candidateCount": 1, "photoCount": 1,
+            "candidates": {"stale-person": {
+                "url": "https://example.test/wrong.jpg",
+                "source": "Automated candidate portrait",
+                "provider": "keenable",
+                "matchVersion": 10,
+                "creditUrl": "https://example.test/profile",
+                "localUrl": "assets/img/issue-portraits/stale-person.webp"
+            }}
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "portraits.json"
+            photo_dir = Path(tmp) / "photos"
+            photo_dir.mkdir()
+            stale_file = photo_dir / "stale-person.webp"
+            stale_file.write_bytes(b"old-machine-match" * 100)
+            output.write_text(json.dumps(existing), encoding="utf-8")
+            with patch.object(photos, "OUTPUT", output), \
+                 patch.object(photos, "PHOTO_DIR", photo_dir), \
+                 patch.object(photos, "get_directory", return_value=people), \
+                 patch.object(photos, "keyed_photos", return_value={}), \
+                 patch.object(photos, "wikipedia_photos", return_value={}), \
+                 patch.object(photos, "official_photos", return_value={}), \
+                 patch.object(photos, "federal_member_photos", return_value={}), \
+                 patch.object(photos, "archived_official_photos", return_value={}), \
+                 patch.object(photos, "diffbot_photos", return_value={}) as broker, \
+                 patch.object(photos, "cache_photos", return_value=0):
+                photos.main()
+
+            data = json.loads(output.read_text("utf-8"))
+            self.assertNotIn("stale-person", data["candidates"])
+            self.assertFalse(stale_file.exists())
+            self.assertEqual([p["slug"] for p in broker.call_args.args[0]], ["stale-person"])
+
+
 if __name__ == "__main__":
     unittest.main()
