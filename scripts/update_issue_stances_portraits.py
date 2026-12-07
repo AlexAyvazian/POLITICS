@@ -528,6 +528,9 @@ def diffbot_photos(people):
                     "source": "Diffbot Knowledge Graph verified portrait",
                     "creditUrl": str(payload.get("creditUrl") or "https://www.diffbot.com/"),
                     "matchScore": payload.get("score"),
+                    "matchVersion": payload.get("matchVersion"),
+                    "matchedName": payload.get("matchedName"),
+                    "diffbotId": payload.get("diffbotId"),
                 }
         return None
 
@@ -604,6 +607,23 @@ def main(diffbot_only=False):
     photos = {p["slug"]: previous[p["slug"]] for p in people if p["slug"] in previous}
     def missing():
         return [p for p in people if p["slug"] not in photos]
+
+    # A focused backfill is also a verification pass over portraits previously
+    # supplied by Diffbot. Remove them first so matcher upgrades can reject a
+    # stale/wrong entity instead of permanently trusting an old cached join.
+    if diffbot_only:
+        old_diffbot = [
+            slug for slug, record in photos.items()
+            if str(record.get("source") or "").startswith("Diffbot Knowledge Graph")
+        ]
+        for slug in old_diffbot:
+            photos.pop(slug, None)
+            stale_file = PHOTO_DIR / (slug + ".webp")
+            try:
+                if stale_file.exists():
+                    stale_file.unlink()
+            except OSError:
+                pass
 
     keyed = {}
     if not diffbot_only:
