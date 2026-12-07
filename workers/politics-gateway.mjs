@@ -1279,9 +1279,14 @@ const STATE_NAMES=Object.freeze({
  VA:'Virginia',WA:'Washington',WV:'West Virginia',WI:'Wisconsin',WY:'Wyoming',DC:'District of Columbia'
 });
 function candidateState(candidate){
- const value=String(candidate?.jurisdictionId||candidate?.electionId||'').toLowerCase();
- const match=value.match(/(?:^|\.)((?:[a-z]{2}))(?:\.|$)/);
- return match?match[1].toUpperCase():'';
+ const jurisdiction=String(candidate?.jurisdictionId||'').toLowerCase();
+ let match=jurisdiction.match(/^us\.([a-z]{2})(?:\.|$)/);
+ if(!match){
+  const election=String(candidate?.electionId||'').toLowerCase();
+  match=election.match(/^([a-z]{2})\.20\d\d(?:\.|$)/);
+ }
+ const state=match?match[1].toUpperCase():'';
+ return Object.hasOwn(STATE_NAMES,state)?state:'';
 }
 function personNameTokens(value){
  return String(value||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
