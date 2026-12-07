@@ -679,6 +679,7 @@ test('candidate portrait broker resolves FEC-only candidates without requiring a
  assert.equal(body.found,true);
  assert.equal(body.provider,'keenable');
  assert.equal(body.candidateName,'Jane Doe');
+ assert.equal(body.imageUrl,'https://janedoe.com/images/jane_doe-headshot.jpg');
  assert.ok(calls.some(x=>x.startsWith('api.open.fec.gov/')));
 });
 
