@@ -1437,7 +1437,8 @@ function politicalContext(candidate,value){
  return contextContainsCandidateName(candidate,text)&&(!stateName||text.includes(stateName)||text.includes(String(state||'').toLowerCase()))&&officeEvidence;
 }
 function safePortraitImage(value){
- const url=safeHttps(typeof value==='string'?value:value?.url||value?.src||value?.image);
+ const raw=typeof value==='string'?value:value?.url||value?.src||value?.image;
+ const url=safeHttps(String(raw||'').replace(/\\+/g,''));
  if(!url)return null;
  const lower=url.toLowerCase();
  if(/\.(?:svg|gif)(?:[?#]|$)/.test(lower))return null;
