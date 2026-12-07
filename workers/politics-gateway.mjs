@@ -1402,7 +1402,9 @@ async function voteristCandidateBySlug(slug,cache,fetcher){
 function fecDisplayName(value){
  const raw=String(value||'').trim();
  const [last,...rest]=raw.split(',');
- return rest.length?(rest.join(',').trim()+' '+last.trim()).replace(/\s+/g,' '):raw;
+ let display=rest.length?(rest.join(',').trim()+' '+last.trim()).replace(/\s+/g,' '):raw;
+ if(display&&display===display.toUpperCase())display=display.toLowerCase().replace(/\b[a-z]/g,ch=>ch.toUpperCase());
+ return display;
 }
 function candidateOffice(candidate){
  const raw=String(candidate?.office||candidate?.race||candidate?.officeType||'').replace(/_/g,' ').trim();
