@@ -755,3 +755,35 @@ test('candidate portrait broker rejects campaign share cards and continues searc
  assert.equal(searchCount,1,'share image must not stop the resolver');
  assert.equal(fetchCount,2);
 });
+
+
+test('TinyFish campaign fetch rejects generic campaign imagery without portrait evidence',async()=>{
+ const kv=memoryKv();let searchCalls=0;
+ const candidates={candidates:[{
+  slug:'brett-test',name:'Brett St. Amand',jurisdictionId:'us.ky',
+  office:'Candidate for Governor',party:'Republican',emailDomain:'stamand4kentucky.example'
+ }]};
+ const fetcher=async(url,options={})=>{
+  const u=new URL(url);
+  if(u.hostname==='www.voterist.com')
+   return new Response(JSON.stringify(candidates),{status:200,headers:{'Content-Type':'application/json'}});
+  if(u.hostname==='api.fetch.tinyfish.ai'){
+   return new Response(JSON.stringify({results:[{
+    url:'https://stamand4kentucky.example/',final_url:'https://stamand4kentucky.example/',
+    title:'Brett St. Amand for Governor',text:'Brett St. Amand is running for Governor of Kentucky.',
+    image_links:['https://img.example.com/two-people-voting.jpeg']
+   }],errors:[]}),{status:200,headers:{'Content-Type':'application/json'}});
+  }
+  if(u.hostname==='api.search.tinyfish.ai'){
+   searchCalls++;
+   return new Response(JSON.stringify({results:[]}),{status:200,headers:{'Content-Type':'application/json'}});
+  }
+  throw new Error('unexpected '+u.hostname+u.pathname);
+ };
+ const res=await handle(req('/api/candidate-portrait?slug=brett-test'),{
+  COMPANY_LOGO_CACHE:kv,TINYFISH_API_KEY:'tiny-test'
+ },{},fetcher);
+ const body=await res.json();
+ assert.equal(body.found,false);
+ assert.equal(searchCalls,1,'generic campaign imagery must not stop fallback search');
+});
