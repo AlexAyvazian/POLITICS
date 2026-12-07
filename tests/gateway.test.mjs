@@ -442,3 +442,64 @@ test('company logo broker refuses to spend provider calls when persistent cache 
  assert.equal(res.status,503);
  assert.equal(calls,0);
 });
+
+
+test('candidate portrait broker rotates through all eight Diffbot keys, caches the result, and never exposes tokens',async()=>{
+ const kv=memoryKv();
+ const keys=Object.fromEntries(Array.from({length:8},(_,i)=>['DIFFBOT_API_KEY'+(i?'_'+(i+1):''),'diffbot-secret-'+(i+1)]));
+ const candidates={total:1,candidates:[{
+  slug:'jane-candidate',name:'Jane Candidate',jurisdictionId:'us.ca',district:'California',
+  office:'Candidate for Governor',officeType:'governor',party:'Democratic',emailDomain:'janeforca.example'
+ }]};
+ const diffbotTokens=[];let voteristCalls=0;
+ const fetcher=async(url)=>{
+  const u=new URL(url);
+  if(u.hostname==='www.voterist.com'){
+   voteristCalls++;
+   return new Response(JSON.stringify(candidates),{status:200,headers:{'Content-Type':'application/json'}});
+  }
+  assert.equal(u.hostname,'kg.diffbot.com');
+  assert.equal(u.pathname,'/kg/v3/enhance');
+  const token=u.searchParams.get('token');diffbotTokens.push(token);
+  if(diffbotTokens.length<8)return new Response(JSON.stringify({message:'quota exhausted'}),{status:429,headers:{'Content-Type':'application/json'}});
+  return new Response(JSON.stringify({
+   hits:1,data:[{score:.93,entity:{
+    id:'EPERSON123',name:'Jane Candidate',allNames:['Jane Candidate'],
+    description:'California candidate for governor',
+    image:'https://kg.diffbot.com/image/api/get?fetch=yes&url=portrait',
+    images:[{url:'https://kg.diffbot.com/image/api/get?fetch=yes&url=portrait',primary:true}],
+    locations:[{region:{name:'California'},country:{name:'United States'}}],
+    homepageUri:'janeforca.example',politicalAffiliation:'Democratic'
+   }}]
+  }),{status:200,headers:{'Content-Type':'application/json'}});
+ };
+ const workerEnv={COMPANY_LOGO_CACHE:kv,...keys};
+ const first=await handle(req('/api/candidate-portrait?slug=jane-candidate'),workerEnv,{},fetcher);
+ assert.equal(first.status,200);
+ const body=await first.json();
+ assert.equal(body.found,true);
+ assert.equal(body.verified,true);
+ assert.equal(body.cached,false);
+ assert.equal(body.imageUrl,'https://kg.diffbot.com/image/api/get?fetch=yes&url=portrait');
+ assert.equal(diffbotTokens.length,8);
+ assert.equal(new Set(diffbotTokens).size,8,'all eight configured Diffbot quotas must be available as failover');
+ assert.ok(diffbotTokens.every(token=>Object.values(keys).includes(token)));
+ assert.ok(!JSON.stringify(body).includes('diffbot-secret-'),'Diffbot credentials must never be returned');
+
+ const second=await handle(req('/api/candidate-portrait?slug=jane-candidate'),workerEnv,{},fetcher);
+ const cached=await second.json();
+ assert.equal(second.status,200);
+ assert.equal(cached.found,true);
+ assert.equal(cached.cached,true);
+ assert.equal(diffbotTokens.length,8,'cached portraits must not spend another Diffbot request');
+ assert.equal(voteristCalls,1,'candidate identity metadata should be cached alongside the portrait lookup');
+});
+
+test('candidate portrait broker refuses arbitrary names and only looks up a canonical Voterist candidate slug',async()=>{
+ let calls=0;
+ const res=await handle(req('/api/candidate-portrait?name=Made%20Up%20Person'),{
+  COMPANY_LOGO_CACHE:memoryKv(),DIFFBOT_API_KEY:'diffbot-secret'
+ },{},async()=>{calls++;return new Response('{}',{status:200});});
+ assert.equal(res.status,400);
+ assert.equal(calls,0);
+});
