@@ -6,6 +6,7 @@ on:
   push:
     paths:
       - scripts/update_issue_hallways.py
+      - workers/politics-gateway.mjs
       - .github/workflows/refresh-issue-hallways.yml
 permissions:
   contents: write
