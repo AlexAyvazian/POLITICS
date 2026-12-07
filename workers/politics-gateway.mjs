@@ -1266,7 +1266,7 @@ const DIFFBOT_KEY_BINDINGS=Object.freeze([
  'DIFFBOT_API_KEY','DIFFBOT_API_KEY_2','DIFFBOT_API_KEY_3','DIFFBOT_API_KEY_4',
  'DIFFBOT_API_KEY_5','DIFFBOT_API_KEY_6','DIFFBOT_API_KEY_7','DIFFBOT_API_KEY_8'
 ]);
-const CANDIDATE_PORTRAIT_MATCH_VERSION=9;
+const CANDIDATE_PORTRAIT_MATCH_VERSION=10;
 const CANDIDATE_PORTRAIT_MISS_TTL=30*24*60*60;
 const CANDIDATE_PORTRAIT_TRANSIENT_TTL=6*60*60;
 const STATE_NAMES=Object.freeze({
@@ -1477,7 +1477,7 @@ function pagePortrait(candidate,page,campaignHost,provider){
  if(provider==='tinyfish'){
   const images=Array.isArray(page?.image_links)?page.image_links:[];
   const ranked=images.map((item,index)=>({item,index,score:portraitImageScore(candidate,item,index)})).sort((a,b)=>b.score-a.score)[0];
-  if(ranked&&(ranked.score>=3||(campaignPage&&ranked.score>=1)))
+  if(ranked&&ranked.score>=3)
    return {imageUrl:safePortraitImage(ranked.item),creditUrl:httpsPage(pageUrl),score:Math.min(.96,.70+ranked.score*.03)};
  }
  return null;
@@ -1519,7 +1519,12 @@ async function canonicalCandidateIdentity(u,env,cache,fetcher){
  if(sourceUrl||name||state||office){
   let src;
   try{src=new URL(sourceUrl||'');}catch{return {error:'Invalid declaration source',status:400};}
-  if(src.hostname!=='en.wikipedia.org'||!src.pathname.startsWith('/wiki/')||!name||!Object.hasOwn(STATE_NAMES,state)||!office)
+  const sourceHost=src.hostname.toLowerCase().replace(/^www\./,'');
+  const sourceAllowed=(sourceHost==='en.wikipedia.org'&&src.pathname.startsWith('/wiki/'))||
+   sourceHost.endsWith('.gov')||sourceHost.endsWith('.us')||
+   sourceHost==='ballotpedia.org'||sourceHost.endsWith('.ballotpedia.org');
+  const stateAllowed=Object.hasOwn(STATE_NAMES,state)||(state==='US'&&/president/i.test(office));
+  if(!sourceAllowed||!name||!stateAllowed||!office)
    return {error:'Declaration identity requires an allowlisted election source, name, state and office',status:400};
   let response;try{response=await fetcher(sourceUrl,{headers:{Accept:'text/html','User-Agent':'POLITICS candidate identity verification'}});}catch{return {error:'Declaration source unavailable',status:502};}
   if(!response.ok)return {error:'Declaration source HTTP '+response.status,status:502};
@@ -1555,8 +1560,16 @@ async function keenableSearchPortrait(candidate,env,fetcher){
   body:JSON.stringify({query,max_results:8,mode:'realtime',objective:'Find an official campaign, government, or candidate biography page for a verified U.S. political candidate.'})
  });
  if(search.state!=='ok')return null;
- const urls=(Array.isArray(search.data?.results)?search.data.results:[]).filter(row=>politicalContext(candidate,[row.title,row.snippet].join(' '))).map(row=>row.url);
- return keenableFetchPortrait(candidate,urls,env,fetcher);
+ const rows=(Array.isArray(search.data?.results)?search.data.results:[]).filter(row=>politicalContext(candidate,[row.title,row.snippet].join(' ')));
+ for(const row of rows){
+  const matches=[...String(row.snippet||'').matchAll(/!\[[^\]]*\]\((https:\/\/[^)\s]+)\)/g)];
+  for(const match of matches){
+   const image=safePortraitImage(match[1]);
+   if(image&&portraitImageScore(candidate,image)>=3)
+    return {found:true,verified:true,provider:'keenable',matchedName:candidate.name,score:.86,imageUrl:image,creditUrl:httpsPage(row.url),matchVersion:CANDIDATE_PORTRAIT_MATCH_VERSION};
+  }
+ }
+ return keenableFetchPortrait(candidate,rows.map(row=>row.url),env,fetcher);
 }
 async function tinyfishFetchPortrait(candidate,urls,env,fetcher){
  const apiKey=key(env,'TINYFISH_API_KEY');if(!apiKey||!urls.length)return null;
