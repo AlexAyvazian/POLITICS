@@ -238,3 +238,21 @@ test('Issue Stances resolves missing issue slugs from the live Voterist director
  assert.match(updater,/clean_name\(v\["name"\]\)\s*==\s*clean_name\(r\["name"\]\)/);
  assert.match(updater,/canonical_issue_office/);
 });
+
+
+test('candidate intake and portrait enrichment run automatically for new candidacies',()=>{
+ const updater=read('scripts/update_issue_hallways.py');
+ const hallwayWorkflow=read('.github/workflows/refresh-issue-hallways.yml');
+ const portraitWorkflow=read('.github/workflows/refresh-issue-stances-portraits.yml');
+ assert.match(updater,/VOTERIST/);
+ assert.match(updater,/federal_candidates\(today\)/);
+ assert.match(updater,/declarations\(today\)/);
+ assert.match(updater,/PORTRAIT_BROKER/);
+ assert.match(updater,/broker_portraits\(/);
+ assert.match(updater,/fecId/);
+ assert.match(updater,/issueSlug/);
+ assert.match(hallwayWorkflow,/cron:\s*["']\d+ \*\/6 \* \* \*["']/);
+ assert.match(portraitWorkflow,/cron:\s*["']\d+ \*\/6 \* \* \*["']/);
+ assert.doesNotMatch(hallwayWorkflow,/KEENABLE_API_KEY|TINYFISH_API_KEY|DIFFBOT_API_KEY/);
+ assert.doesNotMatch(portraitWorkflow,/KEENABLE_API_KEY|TINYFISH_API_KEY|DIFFBOT_API_KEY/);
+});
