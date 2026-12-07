@@ -783,3 +783,61 @@ test('TinyFish campaign fetch rejects generic campaign imagery without portrait 
  assert.equal(body.found,false);
  assert.equal(searchCalls,1,'generic campaign imagery must not stop fallback search');
 });
+
+
+test('automatic portrait resolver rejects third-party images whose filename names someone else',async()=>{
+ const kv=memoryKv();
+ const candidates={candidates:[{
+  slug:'eugene-washington',name:'Eugene Washington',jurisdictionId:'us.fl',
+  office:'Candidate for U.S. House',party:'Independent',emailDomain:''
+ }]};
+ const fetcher=async(url,options={})=>{
+  const u=new URL(url);
+  if(u.hostname==='www.voterist.com')
+   return new Response(JSON.stringify(candidates),{status:200,headers:{'Content-Type':'application/json'}});
+  if(u.hostname==='api.keenable.ai'&&u.pathname==='/v1/search')
+   return new Response(JSON.stringify({results:[{
+    title:'Eugene Washington candidate profile',url:'https://www.localcandidates.example/politicians/eugene-washington',
+    snippet:'Eugene Washington is a candidate for U.S. House in Florida.'
+   }]}),{status:200,headers:{'Content-Type':'application/json'}});
+  if(u.hostname==='api.keenable.ai'&&u.pathname==='/v1/fetch')
+   return new Response(JSON.stringify({results:[{
+    url:'https://www.localcandidates.example/politicians/eugene-washington',
+    title:'Eugene Washington candidate profile',
+    content:'Eugene Washington is a candidate for U.S. House in Florida.',
+    images:[{url:'https://cdn.example.com/politician-images/aaron-bean.jpg',alt:'Eugene Washington'}]
+   }]}),{status:200,headers:{'Content-Type':'application/json'}});
+  throw new Error('unexpected '+u.hostname+u.pathname);
+ };
+ const res=await handle(req('/api/candidate-portrait?slug=eugene-washington'),{
+  COMPANY_LOGO_CACHE:kv,KEENABLE_API_KEY:'keen-test'
+ },{},fetcher);
+ const body=await res.json();
+ assert.equal(body.found,false);
+});
+
+test('automatic portrait resolver accepts generic filenames on a candidate-owned campaign site',async()=>{
+ const kv=memoryKv();
+ const candidates={candidates:[{
+  slug:'james-bradley',name:'James Bradley',jurisdictionId:'us.ca',
+  office:'Candidate for U.S. Senate',party:'Republican',emailDomain:'bradleysenate.example'
+ }]};
+ const fetcher=async(url,options={})=>{
+  const u=new URL(url);
+  if(u.hostname==='www.voterist.com')
+   return new Response(JSON.stringify(candidates),{status:200,headers:{'Content-Type':'application/json'}});
+  if(u.hostname==='api.keenable.ai'&&u.pathname==='/v1/fetch')
+   return new Response(JSON.stringify({results:[{
+    url:'https://bradleysenate.example/',title:'James Bradley for U.S. Senate',
+    content:'James Bradley is running for U.S. Senate in California.',
+    images:[{url:'https://bradleysenate.example/wp-content/uploads/IMG_0342.jpg',alt:'James Bradley'}]
+   }]}),{status:200,headers:{'Content-Type':'application/json'}});
+  throw new Error('unexpected '+u.hostname+u.pathname);
+ };
+ const res=await handle(req('/api/candidate-portrait?slug=james-bradley'),{
+  COMPANY_LOGO_CACHE:kv,KEENABLE_API_KEY:'keen-test'
+ },{},fetcher);
+ const body=await res.json();
+ assert.equal(body.found,true);
+ assert.equal(body.imageUrl,'https://bradleysenate.example/wp-content/uploads/IMG_0342.jpg');
+});
