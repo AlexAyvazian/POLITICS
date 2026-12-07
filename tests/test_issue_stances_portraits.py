@@ -113,7 +113,7 @@ class PortraitIdentityTests(unittest.TestCase):
         import json
         people = [{"slug": "jane-candidate", "name": "Jane Candidate", "state": "CA",
                    "nameKey": "jane-candidate", "party": "dem", "office": "Candidate for Governor"}]
-        good = {"found": True, "verified": True, "score": 0.93,
+        good = {"found": True, "verified": True, "provider": "diffbot", "score": 0.93,
                 "imageUrl": "https://kg.diffbot.com/image/api/get?fetch=yes&url=portrait",
                 "creditUrl": "https://janeforca.example", "matchedName": "Jane Candidate",
                 "diffbotId": "EPERSON123", "matchVersion": 7}
