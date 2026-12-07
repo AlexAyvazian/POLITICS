@@ -109,5 +109,128 @@ class PortraitIdentityTests(unittest.TestCase):
 
 
 
+    def test_diffbot_backfill_accepts_only_gateway_verified_portraits(self):
+        import json
+        people = [{"slug": "jane-candidate", "name": "Jane Candidate", "state": "CA",
+                   "nameKey": "jane-candidate", "party": "dem", "office": "Candidate for Governor"}]
+        good = {"found": True, "verified": True, "score": 0.93,
+                "imageUrl": "https://kg.diffbot.com/image/api/get?fetch=yes&url=portrait",
+                "creditUrl": "https://janeforca.example", "matchedName": "Jane Candidate",
+                "diffbotId": "EPERSON123", "matchVersion": 7}
+        with patch.object(photos, "fetch", return_value=json.dumps(good)) as fetcher:
+            found = photos.diffbot_photos(people)
+        self.assertIn("jane-candidate", found)
+        self.assertEqual(found["jane-candidate"]["source"], "Diffbot Knowledge Graph verified portrait")
+        self.assertEqual(found["jane-candidate"]["matchVersion"], 7)
+        self.assertEqual(found["jane-candidate"]["diffbotId"], "EPERSON123")
+        self.assertEqual(fetcher.call_count, 1)
+        self.assertIn("slug=jane-candidate", fetcher.call_args.args[0])
+
+        bad = {**good, "verified": False}
+        with patch.object(photos, "fetch", return_value=json.dumps(bad)):
+            self.assertEqual(photos.diffbot_photos(people), {})
+
+
+    def test_diffbot_only_mode_skips_slow_sources_and_persists_backfill(self):
+        import json
+        import tempfile
+        from pathlib import Path
+
+        people = [
+            {"slug": "existing-person", "name": "Existing Person", "state": "CA",
+             "nameKey": "existing-person", "party": "dem", "office": "Governor"},
+            {"slug": "missing-person", "name": "Missing Person", "state": "NY",
+             "nameKey": "missing-person", "party": "rep", "office": "U.S. Senate"},
+        ]
+        existing = {
+            "candidateCount": 2, "photoCount": 1,
+            "candidates": {"existing-person": {
+                "url": "https://example.test/existing.jpg",
+                "source": "Existing verified source",
+                "creditUrl": "https://example.test/existing"
+            }}
+        }
+        recovered = {"missing-person": {
+            "url": "https://kg.diffbot.com/image/api/get?fetch=yes&url=missing",
+            "source": "Diffbot Knowledge Graph verified portrait",
+            "creditUrl": "https://example.test/missing",
+            "matchScore": 0.91,
+        }}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "portraits.json"
+            output.write_text(json.dumps(existing), encoding="utf-8")
+            slow = AssertionError("slow source must not run in Diffbot-only backfill")
+            with patch.object(photos, "OUTPUT", output), \
+                 patch.object(photos, "get_directory", return_value=people), \
+                 patch.object(photos, "keyed_photos", side_effect=slow), \
+                 patch.object(photos, "wikipedia_photos", side_effect=slow), \
+                 patch.object(photos, "official_photos", side_effect=slow), \
+                 patch.object(photos, "federal_member_photos", side_effect=slow), \
+                 patch.object(photos, "archived_official_photos", side_effect=slow), \
+                 patch.object(photos, "diffbot_photos", return_value=recovered) as diffbot, \
+                 patch.object(photos, "cache_photos", return_value=2):
+                photos.main(diffbot_only=True)
+
+            data = json.loads(output.read_text("utf-8"))
+            self.assertEqual(data["candidateCount"], 2)
+            self.assertEqual(data["photoCount"], 2)
+            self.assertIn("missing-person", data["candidates"])
+            requested = diffbot.call_args.args[0]
+            self.assertEqual([p["slug"] for p in requested], ["missing-person"])
+
+
+    def test_diffbot_only_mode_revalidates_previous_diffbot_matches(self):
+        import json
+        import tempfile
+        from pathlib import Path
+
+        people = [
+            {"slug": "trusted-person", "name": "Trusted Person", "state": "CA",
+             "nameKey": "trusted-person", "party": "dem", "office": "Governor"},
+            {"slug": "stale-diffbot-person", "name": "Stale Diffbot Person", "state": "CA",
+             "nameKey": "stale-diffbot-person", "party": "rep", "office": "State Assembly"},
+        ]
+        existing = {
+            "candidateCount": 2, "photoCount": 2,
+            "candidates": {
+                "trusted-person": {
+                    "url": "https://example.test/trusted.jpg",
+                    "source": "Existing verified source",
+                    "creditUrl": "https://example.test/trusted"
+                },
+                "stale-diffbot-person": {
+                    "url": "https://kg.diffbot.com/image/api/get?fetch=yes&url=wrong",
+                    "source": "Diffbot Knowledge Graph verified portrait",
+                    "creditUrl": "https://example.test/wrong",
+                    "localUrl": "assets/img/issue-portraits/stale-diffbot-person.webp"
+                }
+            }
+        }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "portraits.json"
+            photo_dir = Path(tmp) / "photos"
+            photo_dir.mkdir()
+            stale_file = photo_dir / "stale-diffbot-person.webp"
+            stale_file.write_bytes(b"not-the-right-person" * 100)
+            output.write_text(json.dumps(existing), encoding="utf-8")
+
+            with patch.object(photos, "OUTPUT", output), \
+                 patch.object(photos, "PHOTO_DIR", photo_dir), \
+                 patch.object(photos, "get_directory", return_value=people), \
+                 patch.object(photos, "diffbot_photos", return_value={}) as diffbot, \
+                 patch.object(photos, "cache_photos", return_value=1):
+                photos.main(diffbot_only=True)
+
+            data = json.loads(output.read_text("utf-8"))
+            self.assertEqual(data["photoCount"], 1)
+            self.assertIn("trusted-person", data["candidates"])
+            self.assertNotIn("stale-diffbot-person", data["candidates"])
+            self.assertFalse(stale_file.exists())
+            requested = diffbot.call_args.args[0]
+            self.assertEqual([p["slug"] for p in requested], ["stale-diffbot-person"])
+
+
 if __name__ == "__main__":
     unittest.main()

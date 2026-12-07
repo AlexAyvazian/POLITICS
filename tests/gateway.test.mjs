@@ -442,3 +442,126 @@ test('company logo broker refuses to spend provider calls when persistent cache 
  assert.equal(res.status,503);
  assert.equal(calls,0);
 });
+
+
+test('candidate portrait broker rotates through all eight Diffbot keys, caches the result, and never exposes tokens',async()=>{
+ const kv=memoryKv();
+ const keys=Object.fromEntries(Array.from({length:8},(_,i)=>['DIFFBOT_API_KEY'+(i?'_'+(i+1):''),'diffbot-secret-'+(i+1)]));
+ const candidates={total:1,candidates:[{
+  slug:'jane-candidate',name:'Jane Candidate',jurisdictionId:'us.ca',district:'California',
+  office:'Candidate for Governor',officeType:'governor',party:'Democratic',emailDomain:'janeforca.example'
+ }]};
+ const diffbotTokens=[];let voteristCalls=0;
+ const fetcher=async(url)=>{
+  const u=new URL(url);
+  if(u.hostname==='www.voterist.com'){
+   voteristCalls++;
+   return new Response(JSON.stringify(candidates),{status:200,headers:{'Content-Type':'application/json'}});
+  }
+  assert.equal(u.hostname,'kg.diffbot.com');
+  assert.equal(u.pathname,'/kg/v3/enhance');
+  assert.equal(u.searchParams.get('location'),'California');
+  assert.equal(u.searchParams.has('url'),false,'new campaign domains should verify matches, not suppress established-person lookup');
+  assert.equal(u.searchParams.has('description'),false,'race copy should verify matches, not suppress established-person lookup');
+  const token=u.searchParams.get('token');diffbotTokens.push(token);
+  if(diffbotTokens.length<8)return new Response(JSON.stringify({message:'quota exhausted'}),{status:429,headers:{'Content-Type':'application/json'}});
+  return new Response(JSON.stringify({
+   hits:1,data:[{score:.93,entity:{
+    id:'EPERSON123',name:'Jane Candidate',allNames:['Jane Candidate'],
+    description:'California candidate for governor',
+    image:'https://kg.diffbot.com/image/api/get?fetch=yes&url=portrait',
+    images:[{url:'https://kg.diffbot.com/image/api/get?fetch=yes&url=portrait',primary:true}],
+    locations:[{region:{name:'California'},country:{name:'United States'}}],
+    homepageUri:'janeforca.example',politicalAffiliation:'Democratic'
+   }}]
+  }),{status:200,headers:{'Content-Type':'application/json'}});
+ };
+ const workerEnv={COMPANY_LOGO_CACHE:kv,...keys};
+ const first=await handle(req('/api/candidate-portrait?slug=jane-candidate'),workerEnv,{},fetcher);
+ assert.equal(first.status,200);
+ const body=await first.json();
+ assert.equal(body.found,true);
+ assert.equal(body.verified,true);
+ assert.equal(body.cached,false);
+ assert.equal(body.imageUrl,'https://kg.diffbot.com/image/api/get?fetch=yes&url=portrait');
+ assert.equal(diffbotTokens.length,8);
+ assert.equal(new Set(diffbotTokens).size,8,'all eight configured Diffbot quotas must be available as failover');
+ assert.ok(diffbotTokens.every(token=>Object.values(keys).includes(token)));
+ assert.ok(!JSON.stringify(body).includes('diffbot-secret-'),'Diffbot credentials must never be returned');
+
+ const second=await handle(req('/api/candidate-portrait?slug=jane-candidate'),workerEnv,{},fetcher);
+ const cached=await second.json();
+ assert.equal(second.status,200);
+ assert.equal(cached.found,true);
+ assert.equal(cached.cached,true);
+ assert.equal(diffbotTokens.length,8,'cached portraits must not spend another Diffbot request');
+ assert.equal(voteristCalls,1,'candidate identity metadata should be cached alongside the portrait lookup');
+});
+
+test('candidate portrait broker refuses arbitrary names and only looks up a canonical Voterist candidate slug',async()=>{
+ let calls=0;
+ const res=await handle(req('/api/candidate-portrait?name=Made%20Up%20Person'),{
+  COMPANY_LOGO_CACHE:memoryKv(),DIFFBOT_API_KEY:'diffbot-secret'
+ },{},async()=>{calls++;return new Response('{}',{status:200});});
+ assert.equal(res.status,400);
+ assert.equal(calls,0);
+});
+
+
+test('candidate portrait broker rejects an exact-name same-state nonpolitician',async()=>{
+ const kv=memoryKv();
+ const candidates={candidates:[{
+  slug:'andrew-lawson',name:'Andrew Lawson',jurisdictionId:'us.ca',district:'California',
+  office:'Candidate for State Assembly Member',officeType:'state_assembly_member',
+  party:'Republican',emailDomain:'andrewlawson4ad79.com'
+ }]};
+ const fetcher=async(url)=>{
+  const u=new URL(url);
+  if(u.hostname==='www.voterist.com')
+   return new Response(JSON.stringify(candidates),{status:200,headers:{'Content-Type':'application/json'}});
+  return new Response(JSON.stringify({data:[{score:.68,entity:{
+   id:'EWRONG',name:'Andrew Lawson',allNames:['Andrew Lawson'],
+   description:'Scottish geologist and professor at the University of California, Berkeley',
+   image:'https://kg.diffbot.com/image/api/get?fetch=yes&url=old-geologist',
+   locations:[{region:{name:'California'},country:{name:'United States'}}],
+   wikipediaUri:'https://en.wikipedia.org/wiki/Andrew_Lawson'
+  }}]}),{status:200,headers:{'Content-Type':'application/json'}});
+ };
+ const res=await handle(req('/api/candidate-portrait?slug=andrew-lawson'),{
+  COMPANY_LOGO_CACHE:kv,DIFFBOT_API_KEY:'test-token'
+ },{},fetcher);
+ assert.equal(res.status,200);
+ const body=await res.json();
+ assert.equal(body.found,false);
+ assert.equal(body.verified,false);
+});
+
+
+test('candidate portrait broker rejects a corporate exact-name match even with political metadata',async()=>{
+ const kv=memoryKv();
+ const candidates={candidates:[{
+  slug:'william-brown-jr',name:'William Brown Jr.',jurisdictionId:'us.ca',district:'California',
+  office:'Candidate for State Senator',officeType:'state_senator',
+  party:'Libertarian',emailDomain:'williambrownsd12.com'
+ }]};
+ const fetcher=async(url)=>{
+  const u=new URL(url);
+  if(u.hostname==='www.voterist.com')
+   return new Response(JSON.stringify(candidates),{status:200,headers:{'Content-Type':'application/json'}});
+  return new Response(JSON.stringify({data:[{score:.777,entity:{
+   id:'ECORPORATE',name:'William Brown',allNames:['William Brown Jr.'],
+   description:'Corporate executive and chief executive officer',
+   politicalAffiliation:'Libertarian',
+   image:'https://kg.diffbot.com/image/api/get?fetch=yes&url=corporate',
+   locations:[{region:{name:'California'},country:{name:'United States'}}],
+   homepageUri:'https://3m.com/'
+  }}]}),{status:200,headers:{'Content-Type':'application/json'}});
+ };
+ const res=await handle(req('/api/candidate-portrait?slug=william-brown-jr'),{
+  COMPANY_LOGO_CACHE:kv,DIFFBOT_API_KEY:'test-token'
+ },{},fetcher);
+ assert.equal(res.status,200);
+ const body=await res.json();
+ assert.equal(body.found,false);
+ assert.equal(body.verified,false);
+});
