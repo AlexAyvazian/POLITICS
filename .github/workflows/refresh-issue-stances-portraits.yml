@@ -33,7 +33,7 @@ jobs:
       - name: Verify verified portrait identification
         run: python -m unittest discover -s tests -p test_issue_stances_portraits.py -v
       - name: Fetch and cache verified candidate portraits
-        run: python scripts/update_issue_stances_portraits.py
+        run: python scripts/update_issue_stances_portraits.py --diffbot-only
       - name: Publish updated public portrait cache
         shell: bash
         run: |
