@@ -670,9 +670,10 @@ def main(diffbot_only=False):
             misses.pop(slug, None)
         else:
             attempts = int(misses.get(slug, {}).get("attempts") or 0) + 1
+            retry_hours = 12 if attempts == 1 else 24 if attempts <= 3 else 72
             misses[slug] = {
                 "checkedAt": now.isoformat().replace("+00:00", "Z"),
-                "retryAfter": (now + timedelta(hours=72)).isoformat().replace("+00:00", "Z"),
+                "retryAfter": (now + timedelta(hours=retry_hours)).isoformat().replace("+00:00", "Z"),
                 "attempts": attempts
             }
     for slug in photos:
