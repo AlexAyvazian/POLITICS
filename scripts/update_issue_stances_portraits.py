@@ -515,26 +515,25 @@ def diffbot_photos(people):
         slug = str(person.get("slug") or "").strip()
         if not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,120}[a-z0-9])?", slug):
             return None
-        for web_search in (False, True):
-            url = DIFFBOT_PORTRAIT + "?" + urlencode({"slug": slug, **({"search": "1"} if web_search else {})})
-            try:
-                payload = json.loads(fetch(url, 1_000_000))
-            except Exception as exc:
-                print("Diffbot portrait lookup failed", slug, str(exc)[:120])
-                return None
-            image = payload.get("imageUrl") or ""
-            if payload.get("found") and payload.get("verified") and WEB_IMAGE.fullmatch(str(image)):
-                provider = str(payload.get("provider") or "web").lower()
-                return slug, {
-                    "url": str(image),
-                    "source": "Automated candidate portrait",
-                    "provider": provider,
-                    "creditUrl": str(payload.get("creditUrl") or "https://www.diffbot.com/"),
-                    "matchScore": payload.get("score"),
-                    "matchVersion": payload.get("matchVersion"),
-                    "matchedName": payload.get("matchedName"),
-                    "diffbotId": payload.get("diffbotId"),
-                }
+        url = DIFFBOT_PORTRAIT + "?" + urlencode({"slug": slug})
+        try:
+            payload = json.loads(fetch(url, 1_000_000))
+        except Exception as exc:
+            print("Candidate portrait broker failed", slug, str(exc)[:120])
+            return None
+        image = payload.get("imageUrl") or ""
+        if payload.get("found") and payload.get("verified") and WEB_IMAGE.fullmatch(str(image)):
+            provider = str(payload.get("provider") or "web").lower()
+            return slug, {
+                "url": str(image),
+                "source": "Automated candidate portrait",
+                "provider": provider,
+                "creditUrl": str(payload.get("creditUrl") or "https://www.diffbot.com/"),
+                "matchScore": payload.get("score"),
+                "matchVersion": payload.get("matchVersion"),
+                "matchedName": payload.get("matchedName"),
+                "diffbotId": payload.get("diffbotId"),
+            }
         return None
 
     found = {}
