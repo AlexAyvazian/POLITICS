@@ -3,7 +3,7 @@ name: Refresh Issue Stances verified portraits
 on:
   workflow_dispatch:
   schedule:
-    - cron: "17 09 * * *"
+    - cron: "42 */6 * * *"
   push:
     paths:
       - scripts/update_issue_stances_portraits.py
