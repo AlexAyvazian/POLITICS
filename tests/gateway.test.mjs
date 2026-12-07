@@ -506,3 +506,32 @@ test('candidate portrait broker refuses arbitrary names and only looks up a cano
  assert.equal(res.status,400);
  assert.equal(calls,0);
 });
+
+
+test('candidate portrait broker rejects an exact-name same-state nonpolitician',async()=>{
+ const kv=memoryKv();
+ const candidates={candidates:[{
+  slug:'andrew-lawson',name:'Andrew Lawson',jurisdictionId:'us.ca',district:'California',
+  office:'Candidate for State Assembly Member',officeType:'state_assembly_member',
+  party:'Republican',emailDomain:'andrewlawson4ad79.com'
+ }]};
+ const fetcher=async(url)=>{
+  const u=new URL(url);
+  if(u.hostname==='www.voterist.com')
+   return new Response(JSON.stringify(candidates),{status:200,headers:{'Content-Type':'application/json'}});
+  return new Response(JSON.stringify({data:[{score:.68,entity:{
+   id:'EWRONG',name:'Andrew Lawson',allNames:['Andrew Lawson'],
+   description:'Scottish geologist and professor at the University of California, Berkeley',
+   image:'https://kg.diffbot.com/image/api/get?fetch=yes&url=old-geologist',
+   locations:[{region:{name:'California'},country:{name:'United States'}}],
+   wikipediaUri:'https://en.wikipedia.org/wiki/Andrew_Lawson'
+  }}]}),{status:200,headers:{'Content-Type':'application/json'}});
+ };
+ const res=await handle(req('/api/candidate-portrait?slug=andrew-lawson'),{
+  COMPANY_LOGO_CACHE:kv,DIFFBOT_API_KEY:'test-token'
+ },{},fetcher);
+ assert.equal(res.status,200);
+ const body=await res.json();
+ assert.equal(body.found,false);
+ assert.equal(body.verified,false);
+});
