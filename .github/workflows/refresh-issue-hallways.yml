@@ -23,7 +23,8 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install lxml Pillow
-      - run: python scripts/update_issue_hallways.py
+      - name: Refresh candidates and automatic portraits
+        run: python scripts/update_issue_hallways.py
         env:
           CONGRESS_API_KEY: ${{ secrets.CONGRESS_API_KEY }}
           FEC_API_KEY: ${{ secrets.FEC_API_KEY }}
