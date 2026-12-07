@@ -658,16 +658,11 @@ test('candidate portrait broker resolves FEC-only candidates without requiring a
    assert.match(body.query,/California/);
    return new Response(JSON.stringify({results:[{
     title:'Jane Doe for Congress',url:'https://janedoe.com/',
-    snippet:'Jane Doe is running for U.S. House in California.'
+    snippet:'Jane Doe is running for U.S. House in California. ![Jane Doe headshot](https://janedoe.com/images/jane\\\\_doe-headshot.jpg)'
    }]}),{status:200,headers:{'Content-Type':'application/json'}});
   }
   if(u.hostname==='api.keenable.ai'&&u.pathname==='/v1/fetch'){
-   return new Response(JSON.stringify({results:[{
-    url:'https://janedoe.com/',title:'Jane Doe for Congress',
-    content:'Jane Doe is running for U.S. House in California.',
-    image:'https://janedoe.com/images/jane-doe-headshot.jpg',
-    images:[]
-   }]}),{status:200,headers:{'Content-Type':'application/json'}});
+   throw new Error('search-result portrait should avoid a second Keenable fetch');
   }
   throw new Error('unexpected upstream '+u.hostname+u.pathname);
  };
