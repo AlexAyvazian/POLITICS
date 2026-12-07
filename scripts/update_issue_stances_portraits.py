@@ -597,7 +597,7 @@ def cache_photos(photos):
     return saved + reused
 
 
-def main():
+def main(diffbot_only=False):
     people = get_directory()
     states = sorted({person["state"] for person in people})
     previous = json.loads(OUTPUT.read_text())["candidates"] if OUTPUT.exists() else {}
@@ -605,22 +605,25 @@ def main():
     def missing():
         return [p for p in people if p["slug"] not in photos]
 
-    keyed = keyed_photos(people, states)
-    for slug, record in keyed.items():
-        if slug in photos:
-            # A state legislator and a member of Congress can have the same
-            # name and party in the same state. Preserve the established ID.
-            previous_credit = photos[slug].get("creditUrl", "")
-            if record["source"].startswith("Congress.gov") and previous_credit != record["creditUrl"]:
-                continue
-            if record["url"] != photos[slug]["url"]:
-                photos[slug]["backupUrl"] = record["url"]
-        else:
-            photos[slug] = record
-    photos.update(wikipedia_photos(missing()))
-    photos.update(official_photos(missing(), states))
-    photos.update(federal_member_photos(missing()))
-    photos.update(archived_official_photos(missing()))
+    keyed = {}
+    if not diffbot_only:
+        keyed = keyed_photos(people, states)
+        for slug, record in keyed.items():
+            if slug in photos:
+                # A state legislator and a member of Congress can have the same
+                # name and party in the same state. Preserve the established ID.
+                previous_credit = photos[slug].get("creditUrl", "")
+                if record["source"].startswith("Congress.gov") and previous_credit != record["creditUrl"]:
+                    continue
+                if record["url"] != photos[slug]["url"]:
+                    photos[slug]["backupUrl"] = record["url"]
+            else:
+                photos[slug] = record
+        photos.update(wikipedia_photos(missing()))
+        photos.update(official_photos(missing(), states))
+        photos.update(federal_member_photos(missing()))
+        photos.update(archived_official_photos(missing()))
+
     diffbot = diffbot_photos(missing())
     photos.update(diffbot)
     print("Credentialed API matches:", len(keyed), "Diffbot matches:", len(diffbot),
@@ -642,4 +645,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    main(diffbot_only="--diffbot-only" in sys.argv[1:])
