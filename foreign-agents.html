@@ -7,7 +7,7 @@
  <meta name="description" content="Browse individual FARA Short Form registrants by continent and country using official U.S. Department of Justice records.">
  <title>Foreign Agents · POLITICS</title>
  <link rel="stylesheet" href="assets/css/foreign-healthcare-shell.css">
- <link rel="stylesheet" href="assets/css/foreign-agents.css?v=20261205companyfirst1">
+ <link rel="stylesheet" href="assets/css/foreign-agents.css?v=20261230integrity">
  <link rel="stylesheet" href="assets/css/company-logo.css?v=20261204b">
  <link rel="stylesheet" href="assets/css/unified-nav.css?v=20261122c">
 </head>
@@ -78,7 +78,9 @@
      </div>
      <label class="agentSearch"><span>Search names or registrants</span><input id="agentSearch" type="search" placeholder="Name, firm, registration #…" autocomplete="off"></label>
     </div>
+    <p class="agentSourceNote" id="agentMatchCount" aria-live="polite"></p>
     <div class="agentDirectory" id="agentDirectory" aria-live="polite"></div>
+    <button class="backButton agentMore" id="agentMore" type="button" hidden>Show more records</button>
     <p class="agentSourceNote" id="agentSourceNote">Country grouping follows foreign-principal records attached to the person’s primary FARA registration number. Open the individual DOJ Short Form to confirm the principal(s) that person serves.</p>
    </section>
   </main>
@@ -88,6 +90,6 @@
   </footer>
  </div>
  <script src="assets/js/company-logo.js?v=20261204b"></script>
- <script type="module" src="assets/js/foreign-agents.js?v=20261205companyfirst1"></script>
+ <script type="module" src="assets/js/foreign-agents.js?v=20261230integrity"></script>
 </body>
 </html>

@@ -56,3 +56,6 @@
 .foreignAgents .agentRow .agentBusinessName{font-size:11px;min-width:0;overflow-wrap:anywhere}
 @media(max-width:1000px){.foreignAgents .agentRow{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}.foreignAgents .agentPersonIdentity{grid-column:1 / -1}}
 @media(max-width:650px){.foreignAgents .agentRow{grid-template-columns:minmax(0,1fr)}}
+
+.foreignAgents .agentMore{display:block;margin:14px auto}
+.foreignAgents .agentMore[hidden]{display:none}

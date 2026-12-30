@@ -225,3 +225,6 @@ body.lobbyingModalOpen{overflow:hidden}
  .lobbyingAmount{text-align:left;min-width:0}
  .lobbyingLobbyistList{grid-template-columns:1fr}
 }
+
+.lobbyingMore{display:block;margin:18px auto;padding:10px 18px;border:1px solid rgba(139,226,232,.3);border-radius:999px;background:rgba(8,14,31,.62);color:var(--lobby-accent);font:inherit;cursor:pointer}
+.lobbyingMore[hidden]{display:none}

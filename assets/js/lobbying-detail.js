@@ -30,6 +30,8 @@ export function normalizeLdaFilings(payload){
    amountType:hasIncome?'income':hasExpenses?'expenses':null,
    registrant:text(row?.registrant?.name),
    client:text(row?.client?.name),
+   clientId:row?.client?.id??null,
+   clientCountry:text(row?.client?.country||row?.client?.country_display).toUpperCase(),
    activities:(Array.isArray(row?.lobbying_activities)?row.lobbying_activities:[]).map(activity=>({
     issueCode:text(activity?.general_issue_code),
     issueName:text(activity?.general_issue_code_display||activity?.general_issue_code||'Lobbying issue'),
@@ -52,5 +54,17 @@ export function normalizeLdaFilings(payload){
     country:text(item?.country_display||item?.country||item?.affiliated_organization?.country_display||item?.affiliated_organization?.country)
    })).filter(item=>item.name)
   };
+ });
+}
+
+// Matches the official index grouping (normalized client name + country),
+// not the representative client ID: one client can have multiple registrations.
+const groupName=value=>text(value).normalize('NFKD').replace(/\p{M}/gu,'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+export function matchClientFilings(filings,row){
+ const name=groupName(row?.name),country=text(row?.country).toUpperCase(),seen=new Set();
+ if(!name)return [];
+ return filings.filter(filing=>{
+  if(groupName(filing.client)!==name||text(filing.clientCountry).toUpperCase()!==country||!filing.filingUuid||seen.has(filing.filingUuid))return false;
+  seen.add(filing.filingUuid);return true;
  });
 }
