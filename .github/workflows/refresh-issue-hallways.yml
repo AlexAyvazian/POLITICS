@@ -4,8 +4,10 @@ on:
     - cron: "42 12 * * *"
   workflow_dispatch:
   push:
+    branches: [main]
     paths:
       - scripts/update_issue_hallways.py
+      - scripts/test_update_issue_hallways.py
       - .github/workflows/refresh-issue-hallways.yml
 permissions:
   contents: write
@@ -24,6 +26,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install lxml Pillow
+      - run: python -m unittest discover -s scripts -p test_update_issue_hallways.py
       - run: python scripts/update_issue_hallways.py
         env:
           CONGRESS_API_KEY: ${{ secrets.CONGRESS_API_KEY }}
