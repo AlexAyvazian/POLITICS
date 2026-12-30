@@ -77,6 +77,25 @@ class SectorYearBreakdownTests(unittest.TestCase):
         self.assertEqual(sectors[0]["byYear"], {"2025": 1100.0, "2026": 600.0})
 
 
+class CompletePacDirectoryTests(unittest.TestCase):
+    def test_all_named_contributors_and_leadership_pacs_survive_aggregation(self):
+        from scripts.update_congressional_pac_funding import build_snapshot
+        ids = [f"C{i:08d}" for i in range(70)]
+        rows = [[cid, "N", "Q2", "P2026", "", "24K", "CAN", "", "", "", "", "", "",
+                 "01012026", "1000", "", "H2CA00001", "T1", "100", "", "", "1"] for cid in ids]
+        orgs = {cid: {"name": "Aerospace Workers " + cid, "organizationType": "L"} for cid in ids}
+        leadership = [{"committeeId": cid, "name": "Leadership " + cid} for cid in ids[:25]]
+        data = build_snapshot({"candidateName": "Example", "candidateId": "H2CA00001", "bioguide": "X000001"},
+                              rows, leadership, orgs, "2026-12-30")
+        self.assertEqual(len(data["leadershipPacContributors"]), 25)
+        sectors = {s["sector"]: s for s in data["sectors"]}
+        self.assertEqual(len(sectors["Labor & Unions"]["items"]), 45)
+        items = [item for sector in data["sectors"] for item in sector["items"]]
+        self.assertEqual({x["committeeId"] for x in items}, set(ids))
+        self.assertEqual(sum(x["total"] for x in items), data["directCommitteeTotal"])
+        self.assertEqual(len(data["topContributors"]), 40)  # separate chart sample
+
+
 class LeadershipPacTests(unittest.TestCase):
     def test_member_leadership_pac_matches_fec_sponsor_names_without_fuzzy_person_guessing(self):
         rows = [

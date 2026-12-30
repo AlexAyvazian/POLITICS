@@ -686,3 +686,31 @@ body[data-view="records"] .recordsProfile{
 .recordsLdaSearchStatus[data-state="loading"]{color:#a7dce4}
 .recordsLdaSearchStatus[data-state="complete"]{color:#a9dfc2}
 .recordsLdaSearchStatus[data-state="error"]{color:#f2a3aa}
+
+/* Browse the entire cached record without drawing every row at once. */
+.recordsArchiveControls,.recordsPager{
+ display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:12px 0;
+ font-size:13px;font-weight:650;color:#b9d8e5;min-width:0;
+}
+.recordsPager{justify-content:center}
+.recordsArchiveControls label{display:flex;align-items:center;gap:8px}
+.recordsArchiveControls button{margin-left:auto}
+.recordsArchiveControls button,.recordsArchiveControls select,.recordsPager button,.recordsPager select{
+ appearance:auto;font:inherit;color:#d4f7ff;background:#0d253d;border:1px solid #44728b;
+ border-radius:12px;padding:9px 12px;min-height:44px;max-width:100%;cursor:pointer;
+}
+.recordsArchiveControls :disabled,.recordsPager :disabled{opacity:.48;cursor:default}
+.recordsPager :focus-visible,.recordsArchiveControls :focus-visible,.recordsPacLookup input:focus-visible{
+ outline:2px solid #8ad7e7;outline-offset:3px;
+}
+.recordsPageRows{display:contents}
+.recordsPageRows>*:first-child,#votePageTop,.recordsLdaResults{scroll-margin-top:100px}
+.recordsPacLookup{margin:20px 0 22px}
+.recordsPacLookup input{min-width:0;width:100%;box-sizing:border-box}
+.recordsPacContributorName span,.recordsSponsorBill,.recordsVoteText,.recordsNetworkNode{overflow-wrap:anywhere}
+@media(max-width:540px){
+ .recordsPager{gap:6px;font-size:12px}
+ .recordsPager button,.recordsPager select{padding:8px}
+ .recordsArchiveControls button{margin-left:0}
+ .recordsPacLookup input,.recordsVoteFilter input{font-size:16px}
+}

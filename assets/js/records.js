@@ -10,6 +10,7 @@ const readerBase='https://politics-daily-snapshot.alxayvazian.workers.dev';
 const gatewayBase='https://crimson-mud-d254.alxayvazian.workers.dev';
 const reader=readerBase+'/api/congress-snapshot';
 const rosterStatus=$('directoryStatus'),stateGrid=$('stateGrid');
+let addressRequest=0,profileRequest=0;
 const state={members:[],member:null,votes:[],voteData:null,rosterDate:null,selectedState:null,activeVoteFilter:'all',measures:{},financeData:null,travelData:null,sponsorData:null};
 const states=model.states(window.GEO_STATES||[]);
 const stateByCode=Object.fromEntries(states.map(item=>[item.abbr,item]));
@@ -35,6 +36,7 @@ function renderStateDirectory(){
   const btn=document.createElement('button');
   btn.type='button';btn.className='recordsStateCard';
   if(item.abbr==='AK')btn.className+=' recordsStateCard--alaska';
+  btn.disabled=!state.members.length;
   btn.setAttribute('aria-label','Browse '+item.name+' congressional delegation');
   // Use the exact geographically assigned state hover colors already used
   // on the main Atlas, not one universal blue highlight.
@@ -59,7 +61,7 @@ function renderStateDirectory(){
   stateGrid.append(btn);
  }
  rosterStatus.textContent=state.members.length?
-   'Select a state to see its current senators and representatives.':'Loading the current congressional delegation directory…';
+   'Select a state to see its senators and representatives as of '+formatDate(state.rosterDate)+'.':'Loading congressional delegations…';
 }
 function memberCard(m){
  const btn=document.createElement('button');
@@ -69,7 +71,7 @@ function memberCard(m){
  district.className='recordsMemberDistrict';
  district.textContent=m.chamber==='Senate'?'U.S. SENATE':
   m.state==='DC'?'AT-LARGE DELEGATE':
-  Number(m.district)===0?'AT-LARGE DISTRICT':'DISTRICT '+m.district;
+  m.district==null?'DISTRICT UNAVAILABLE':Number(m.district)===0?'AT-LARGE DISTRICT':'DISTRICT '+m.district;
  const name=document.createElement('strong');name.className='recordsMemberName';name.textContent=m.name;
  const party=document.createElement('span');party.className='recordsMemberParty';
  party.textContent=m.party||'Party not reported';
@@ -86,7 +88,7 @@ function renderDelegation(){
  const path=window.POLITICS_STATE_SILHOUETTES?.[abbr];
  $('delegationSilhouette').innerHTML=path?'<svg viewBox="0 0 200 160" aria-hidden="true"><path d="'+path+'"></path></svg>':'';
  $('delegationIntro').textContent=delegation.house.length+' House member'+(delegation.house.length===1?'':'s')+
-  (abbr==='DC'?' or delegate':'')+' · '+delegation.senate.length+' senator'+(delegation.senate.length===1?'':'s');
+  (abbr==='DC'?' or delegate':'')+' · '+delegation.senate.length+' senator'+(delegation.senate.length===1?'':'s')+' · '+formatDate(state.rosterDate);
  $('senateCount').textContent=String(delegation.senate.length)+' listed';
  $('houseCount').textContent=String(delegation.house.length)+' listed';
  $('houseHeading').textContent=abbr==='DC'?'U.S. Delegate':'U.S. Representatives';
@@ -105,7 +107,12 @@ function renderDelegation(){
   house.append(msg);
  }
 }
+function invalidateLookup(){
+ addressRequest++;
+ $('findMyRep').disabled=false;$('findMyRep').textContent='Find my representative';
+}
 function showState(code,shouldScroll=false){
+ invalidateLookup();
  if(!stateByCode[code])return;
  state.selectedState=code;
  $('districtLookupStatus').textContent='';$('districtLookupResult').replaceChildren();
@@ -137,7 +144,8 @@ function lookupCensusAddress(address,stateCode){
   const timeout=setTimeout(()=>finish(new Error('The Census lookup took too long. Please try again.')),16000);
   window[callback]=payload=>finish(null,payload);
   script.onerror=()=>finish(new Error('The Census lookup is temporarily unavailable. Please try again.'));
-  const fullAddress=address.trim()+', '+stateCode;
+  const cleaned=address.trim();
+  const fullAddress=new RegExp('(?:^|[ ,])'+stateCode+'(?:\\s+\\d{5}(?:-\\d{4})?)?$','i').test(cleaned)?cleaned:cleaned+', '+stateCode;
   script.src='https://geocoding.geo.census.gov/geocoder/geographies/onelineaddress'+
    '?address='+encodeURIComponent(fullAddress)+
    '&benchmark=Public_AR_Current&vintage=ACS2025_Current&format=jsonp&callback='+encodeURIComponent(callback);
@@ -148,6 +156,7 @@ async function findMyRep(event){
  event?.preventDefault?.();
  const code=state.selectedState;
  if(!code)return;
+ const request=++addressRequest;
  const address=$('addressInput').value.trim();
  const status=$('districtLookupStatus'),result=$('districtLookupResult');
  result.replaceChildren();
@@ -157,14 +166,14 @@ async function findMyRep(event){
  status.textContent='Checking your address against 119th Congressional District boundaries…';
  try{
   const matched=await lookupCensusAddress(address,code);
-  if(state.selectedState!==code)return;
+  if(request!==addressRequest||state.selectedState!==code||state.member)return;
   const district=window.POLITICS_ADDRESS_MODEL.district(matched,code);
   if(district===null){
    status.textContent='We could not confirm an exact district for that address. Include the street number, city and ZIP code.';
    return;
   }
   const delegation=model.delegation(state.members,code);
-  const names=delegation.house.filter(member=>Number(member.district)===district);
+  const names=delegation.house.filter(member=>Number.isInteger(member.district)&&member.district===district);
   const districtName=district===0?'at-large district':'District '+district;
   status.textContent='Confirmed: '+stateByCode[code].name+' · '+districtName+' (119th Congress).';
   if(names.length===1){
@@ -181,13 +190,14 @@ async function findMyRep(event){
    info.textContent='The district is confirmed, but the directory does not list a current representative for this seat.';
    result.append(info);
   }
- }catch(e){if(state.selectedState===code)status.textContent=e.message||'The district lookup could not be completed.';}
+ }catch(e){if(request===addressRequest&&state.selectedState===code)status.textContent=e.message||'The district lookup could not be completed.';}
  finally{
-  button.disabled=false;button.textContent='Find my representative';
+  if(request===addressRequest)invalidateLookup();
   // Keep the address if lookup failed so voters do not have to retype it.
  }
 }
 function showAllStates(){
+ invalidateLookup();
  state.selectedState=null;state.member=null;state.votes=[];state.voteData=null;
  $('delegationDirectory').hidden=true;
  $('stateDirectory').hidden=false;
@@ -200,13 +210,16 @@ function sourceUrl(v){
  if(typeof v.url==='string'&&/^https:\/\/(clerk\.house\.gov|www\.senate\.gov)\//.test(v.url))return v.url;
  if(state.member?.chamber==='House'&&Number.isInteger(v.year)&&Number.isInteger(v.roll))
   return 'https://clerk.house.gov/Votes/'+v.year+v.roll;
- return 'https://www.senate.gov/legislative/LIS/roll_call_votes/vote1192/vote_119_2_'+String(v.roll).padStart(5,'0')+'.htm';
+ if(state.member?.chamber==='House')return 'https://clerk.house.gov/Votes';
+ if(![2025,2026].includes(v.year))return 'https://www.senate.gov/votes/';
+ const session=v.year-2024;
+ return 'https://www.senate.gov/legislative/LIS/roll_call_votes/vote119'+session+'/vote_119_'+session+'_'+String(v.roll).padStart(5,'0')+'.htm';
 }
 function voteGroup(cast){
  if(['Yea','Aye','Paired Yea','Announced Yea'].includes(cast))return 'yes';
  if(['Nay','No','Paired Nay','Announced Nay'].includes(cast))return 'no';
  if(cast==='Not Voting')return 'absent';
- return 'other';
+ return cast==='Present'?'other':'unknown';
 }
 function renderVoteDistribution(){
  const counts=model.voteDistribution(state.votes);
@@ -279,16 +292,86 @@ async function loadOfficialSummaries(){
   const value=await res.json();
   if(value&&typeof value==='object'&&!Array.isArray(value)){
    state.measures=value;
-   if(state.member&&state.votes.length)renderVotes();
+   if(state.member&&state.votes.length)renderVotes(state.votePage);
   }
  }catch(_){}
 }
-function renderVotes(){
- let filtered=model.filterVotes(state.votes,$('votesQuery').value);
+// Keep long lists fully reachable without creating hundreds of article nodes
+// on every profile visit. Each list owns its page, including filtered lists.
+function pager(total,size,current,go,label){
+ const nav=document.createElement('div');nav.className='recordsPager';
+ nav.setAttribute('role','group');nav.setAttribute('aria-label',label+' pages');
+ const pages=Math.ceil(total/size);
+ const step=(text,direction,disabled)=>{
+  const b=document.createElement('button');b.type='button';b.disabled=disabled;b.textContent=text;
+  b.setAttribute('aria-label',text+' page of '+label);
+  b.addEventListener('click',()=>{if(!b.disabled)go(current+direction);});
+  return b;
+ };
+ const select=document.createElement('select');select.setAttribute('aria-label','Jump to page of '+label);
+ for(let n=0;n<pages;n++){
+  const option=document.createElement('option');option.value=String(n);
+  option.textContent=(n*size+1)+'–'+Math.min(total,(n+1)*size)+' of '+total;
+  select.append(option);
+ }
+ select.value=String(current);
+ select.addEventListener('change',()=>go(Number(select.value)));
+ nav.append(step('Previous',-1,current===0),select,step('Next',1,current>=pages-1));
+ return nav;
+}
+function pageList(parent,rows,size,label,makeRow){
+ if(rows.length<=size){
+  for(const [index,row] of rows.entries())parent.append(makeRow(row,index));
+  return;
+ }
+ const contents=document.createElement('div');contents.className='recordsPageRows';
+ const footer=document.createElement('div');
+ parent.append(contents,footer);
+ function show(index){
+  const start=index*size;
+  contents.replaceChildren(...rows.slice(start,start+size).map((row,i)=>makeRow(row,start+i)));
+  footer.replaceChildren(pager(rows.length,size,index,go,label));
+ }
+ function go(index){
+  show(index);
+  const first=contents.firstElementChild;
+  if(first){first.tabIndex=-1;first.focus({preventScroll:true});first.scrollIntoView({block:'start'});}
+ }
+ show(0);
+}
+function downloadVotes(){
+ if(!state.member||!state.filteredVotes?.length)return;
+ const file=new Blob(['\ufeff',model.voteCsv(state.filteredVotes,state.member)],{type:'text/csv;charset=utf-8'});
+ const a=document.createElement('a');const href=URL.createObjectURL(file);
+ a.download=state.member.bioguide+'-119th-roll-calls.csv';a.href=href;
+ document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),30000);
+}
+const voteFilters=[['all','voteFilterAll'],['yes','voteFilterYea'],['no','voteFilterNay'],['other','voteFilterPresent'],['absent','voteFilterAbsent']];
+function renderVotes(page=0){
+ const list=$('memberVotes');
+ if(!state.voteData)return;
+ let filtered=model.filterVotes(state.votes,$('votesQuery').value,state.measures);
+ const year=$('votesYear')?.value;
+ if(year)filtered=filtered.filter(v=>String(v.year)===year);
  if(state.activeVoteFilter!=='all')
   filtered=filtered.filter(v=>voteGroup(v.cast)===state.activeVoteFilter);
- const list=$('memberVotes');list.replaceChildren();
- for(const v of filtered.slice(0,160)){
+ const size=25;
+ const current=Math.max(0,Math.min(page,Math.ceil(filtered.length/size)-1));
+ state.votePage=current;state.filteredVotes=filtered;
+ const download=$('downloadVotes');if(download)download.disabled=!filtered.length;
+ const total=$('voteMatches');
+ if(total)total.textContent=filtered.length.toLocaleString('en-US')+' of '+state.votes.length.toLocaleString('en-US')+' votes';
+ for(const id of ['votePageTop','votePageBottom']){
+  const container=$(id);if(!container)continue;
+  container.replaceChildren();
+  if(filtered.length>size)container.append(pager(filtered.length,size,current,n=>{
+   renderVotes(n);
+   const top=$('votePageTop');top?.querySelector?.('select')?.focus({preventScroll:true});
+   top?.scrollIntoView?.({block:'start'});
+  },'roll calls'));
+ }
+ list.replaceChildren();
+ for(const v of filtered.slice(current*size,(current+1)*size)){
   const card=document.createElement('div');card.className='recordsVoteRow';
   const cast=document.createElement('span');cast.className='recordsCast '+(v.cast==='Yea'?'Yea':v.cast==='Nay'?'Nay':'');cast.textContent=v.cast;
   const body=document.createElement('div');body.className='recordsVoteText';
@@ -398,6 +481,9 @@ function pacContributorRow(item){
  const meta=document.createElement('span');meta.textContent=item.sector||'Other / Unclassified';
  meta.style.setProperty('--pac-accent',sectorColor(item.sector));
  main.append(meta);
+ const detail=document.createElement('span');
+ detail.textContent=[item.committeeId,item.connectedOrganization,item.leadershipSponsor].filter(Boolean).join(' · ');
+ main.append(detail);
  if(item.leadershipPac){
   const badge=document.createElement('em');badge.textContent='Leadership PAC';
   main.append(badge);
@@ -418,10 +504,34 @@ function pacContributorRow(item){
  }
  return row;
 }
+function pacLookup(sectors,data){
+ const section=document.createElement('section');section.className='recordsPacLookup';
+ const label=document.createElement('label');label.className='recordsVoteFilter';
+ const heading=document.createElement('span');heading.textContent='Find a committee across all sectors';
+ const field=document.createElement('input');field.type='search';field.placeholder='Committee, organization, sector or FEC ID';
+ field.setAttribute('autocomplete','off');label.append(heading,field);
+ const status=document.createElement('p');status.className='recordsEvidenceNote';status.setAttribute('role','status');
+ const results=document.createElement('div');results.className='recordsPacTable';
+ const byId=new Map();
+ for(const item of [...sectors.flatMap(s=>Array.isArray(s.items)?s.items:[]),...data.topContributors,...(data.leadershipPacContributors||[])]){
+  if(item?.committeeId&&!byId.has(item.committeeId))byId.set(item.committeeId,item);
+ }
+ const rows=[...byId.values()].sort((a,b)=>b.total-a.total||String(a.name).localeCompare(String(b.name)));
+ const partial=Number.isInteger(data.contributorCount)&&rows.length<data.contributorCount;
+ function update(){
+  const q=field.value.trim();results.replaceChildren();
+  const matches=q?model.committeeMatches(rows,q):[];
+  const coverage=rows.length+(partial?' of '+data.contributorCount:'')+' committees searchable in this snapshot.';
+  status.textContent=(q?matches.length+' matches · ':'')+coverage;
+  pageList(results,matches,12,'committee matches',pacContributorRow);
+ }
+ field.addEventListener('input',update);update();
+ section.append(label,status,results);
+ return section;
+}
 function renderPacFunding(data,m){
- const root=$('pacFundingVisualization');if(!root)return;
+ const root=$('pacFundingVisualization');if(!root||state.member?.bioguide!==m.bioguide)return;
  root.replaceChildren();
- if(state.member?.bioguide!==m.bioguide)return;
  if(!data||data.bioguide!==m.bioguide||data.cycle!==2026||
    !Array.isArray(data.topContributors)||!Array.isArray(data.sectors)){
   const p=document.createElement('p');p.className='recordsEvidenceNote';
@@ -490,7 +600,7 @@ function renderPacFunding(data,m){
    const label=document.createElement('p');label.className='recordsPacSectionLabel';
    label.textContent='Leadership PACs that gave directly to this campaign';leadership.append(label);
    const list=document.createElement('div');list.className='recordsPacTable';
-   for(const item of incomingLeadership.slice(0,12))list.append(pacContributorRow(item));
+   pageList(list,incomingLeadership,12,'leadership PACs',pacContributorRow);
    leadership.append(list);
   }
   root.append(leadership);
@@ -501,8 +611,8 @@ function renderPacFunding(data,m){
   h.innerHTML='<span>NAMED PACS, GROUPED FOR BROWSING</span><h4>PACs by sector</h4>';
   sectorArea.append(h);
   const note=document.createElement('p');note.className='recordsEvidenceNote';
-  note.textContent='Sector labels are a POLITICS browsing taxonomy based on committee names; they are not industry classifications assigned by the FEC.';
-  sectorArea.append(note);
+  note.textContent='Sectors are POLITICS browsing labels, not official FEC industry classifications. The charts above show the leading entries.';
+  sectorArea.append(note,pacLookup(sectors,data));
   const grid=document.createElement('div');grid.className='recordsFundingSectorGrid';
   for(const [index,sector] of sectors.entries()){
    const details=document.createElement('details');details.className='recordsFundingSector';
@@ -518,7 +628,12 @@ function renderPacFunding(data,m){
    const total=document.createElement('strong');total.textContent=moneyLabel(sector.total);
    summary.append(name,count,total);details.append(summary);
    const table=document.createElement('div');table.className='recordsPacTable';
-   for(const item of (Array.isArray(sector.items)?sector.items:[]).slice(0,20))table.append(pacContributorRow(item));
+   const items=Array.isArray(sector.items)?sector.items:[];
+   pageList(table,items,12,sector.sector+' committees',pacContributorRow);
+   if(items.length<sector.committeeCount){
+    const note=document.createElement('p');note.className='recordsEvidenceNote';
+    note.textContent='This snapshot lists '+items.length+' of '+sector.committeeCount+' committees.';table.append(note);
+   }
    details.append(table);grid.append(details);
   }
   sectorArea.append(grid);root.append(sectorArea);
@@ -545,8 +660,8 @@ function makeMetric(label,value){
  box.append(h,n);return box;
 }
 function renderFinance(data,m){
- const root=$('financeVisualization');root.replaceChildren();
  if(state.member?.bioguide!==m.bioguide)return;
+ const root=$('financeVisualization');root.replaceChildren();
  if(!data||data.bioguide!==m.bioguide||data.cycle!==2026){
   state.financeData=null;refreshDashboard();
   const p=document.createElement('p');p.className='recordsEvidenceNote';
@@ -640,7 +755,16 @@ async function loadMoneyNetwork(m,committeeId=null,trail=[]){
  }catch(_){}
  if(state.member?.bioguide!==m.bioguide||moneyNetworkRequest!==requestId)return;
  root.replaceChildren();
- if(!data||data.status!=='partial'||!/^C[0-9]{8}$/.test(String(data.committeeId||''))){
+ if(committeeId){
+  const back=document.createElement('button');back.type='button';back.className='recordsNetworkBack';
+  back.textContent=trail.at(-1)?'← Previous committee':'← Back to representative';
+  back.addEventListener('click',()=>{
+   const prev=trail[trail.length-1];
+   loadMoneyNetwork(m,prev||null,trail.slice(0,-1));
+  });
+  root.append(back);
+ }
+ if(!data||data.cycle!==2026||(committeeId?data.committeeId!==committeeId:data.bioguide!==m.bioguide)||data.status!=='partial'||!/^C[0-9]{8}$/.test(String(data.committeeId||''))){
   const p=document.createElement('p');p.className='recordsEvidenceNote';
   p.textContent='This committee’s transaction links have not been collected in the shared network yet. That does not mean no contributions or transfers occurred. The campaign totals below are maintained separately.';
   root.append(p);return;
@@ -650,15 +774,6 @@ async function loadMoneyNetwork(m,committeeId=null,trail=[]){
  const id=document.createElement('span');id.textContent='FEC '+data.committeeId+' · 2025–2026';
  header.append(heading,id);
  root.append(header);
- if(committeeId){
-  const back=document.createElement('button');back.type='button';back.className='recordsNetworkBack';
-  back.textContent=trail.length?'← Previous committee':'← Back to representative';
-  back.addEventListener('click',()=>{
-   const prev=trail[trail.length-1];
-   loadMoneyNetwork(m,prev||null,trail.slice(0,-1));
-  });
-  root.append(back);
- }
  const documents=Array.isArray(data.records)?data.records.filter(x=>
   (x.sourceFeed==='schedule_a'||x.sourceFeed==='schedule_b')&&
   /^C[0-9]{8}$/.test(x.sourceCommitteeId)&&/^C[0-9]{8}$/.test(x.recipientCommitteeId)): [];
@@ -673,7 +788,7 @@ async function loadMoneyNetwork(m,committeeId=null,trail=[]){
    message.textContent='No validated committee-to-committee filing rows in the collected sample yet.';
    section.append(message);
   }
-  for(const row of rows.slice(0,14)){
+  pageList(section,rows,14,title,row=>{
    const from=direction==='in',nextId=from?row.sourceCommitteeId:row.recipientCommitteeId;
    const name=from?row.sourceName:row.recipientName;
    const entry=document.createElement('article');entry.className='recordsNetworkEdge';
@@ -703,8 +818,8 @@ async function loadMoneyNetwork(m,committeeId=null,trail=[]){
     source.href=row.sourceUrl;source.target='_blank';source.rel='noopener noreferrer';
     source.textContent=row.sourceUrl.startsWith('https://docquery.fec.gov/')?'Original FEC filing ↗':'FEC committee records ↗';entry.append(source);
    }
-   section.append(entry);
-  }
+   return entry;
+  });
   return section;
  }
  grid.append(column('Reported money into this committee',incoming,'in'));
@@ -722,6 +837,7 @@ function renderIndividualDonors(data,m){
  const root=$('individualDonorVisualization');if(!root)return;
  root.replaceChildren();
  if(state.member?.bioguide!==m.bioguide)return;
+ if(data?.bioguide!==m.bioguide||data?.cycle!==2026||!/^[HS][A-Z0-9]{8}$/.test(String(data?.candidateId||'')))data=null;
  const donors=Array.isArray(data?.topIndividualContributors)?
   data.topIndividualContributors.filter(x=>x&&typeof x.name==='string'&&typeof x.amount==='number'&&x.amount>0):null;
  if(!donors){
@@ -746,7 +862,7 @@ function renderIndividualDonors(data,m){
  source.target='_blank';source.rel='noopener noreferrer';source.textContent='FEC source ↗';
  intro.append(label,source);root.append(intro);
  const list=document.createElement('div');list.className='recordsIndividualDonorList';
- for(const [index,item] of donors.slice(0,20).entries()){
+ pageList(list,donors,20,'itemized receipts',(item,index)=>{
   const row=document.createElement('article');row.className='recordsIndividualDonor';
   const rank=document.createElement('span');rank.className='recordsIndividualDonorRank';rank.textContent=String(index+1).padStart(2,'0');
   const identity=document.createElement('div');identity.className='recordsIndividualDonorIdentity';
@@ -772,8 +888,8 @@ function renderIndividualDonors(data,m){
    const link=document.createElement('a');link.href=item.pdfUrl;link.target='_blank';link.rel='noopener noreferrer';
    link.textContent='Filing ↗';link.setAttribute('aria-label','FEC filing for '+item.name);row.append(link);
   }
-  list.append(row);
- }
+  return row;
+ });
  root.append(list);
  const scope=document.createElement('p');scope.className='recordsEvidenceNote recordsIndividualDonorScope';
  scope.textContent=data.individualContributorScope||
@@ -821,7 +937,16 @@ async function loadFinanceDetail(m){
  source.target='_blank';source.rel='noopener noreferrer';source.textContent='View source FEC financial reports ↗';
  root.append(source);
 }
+function maybeLoadOverlap(){
+ if(state.tab!=='lobbying'||!state.member||state.overlapStarted||!state.sponsorReady)return;
+ state.overlapStarted=true;
+ loadOfficialLobbyingOverlap(state.member,state.sponsorData);
+}
+function filingMentionsBill(row,label){
+ return Array.isArray(row?.lobbying_activities)&&row.lobbying_activities.some(a=>model.billMentioned(a?.description,label));
+}
 async function loadOfficialLobbyingOverlap(m,data=state.sponsorData){
+ const token=profileRequest;
  const root=$('lobbyVisualization');if(!root)return;
  root.textContent='Matching sponsored bills against official Senate LDA filings…';
  if(data?.bioguide!==m.bioguide||!Array.isArray(data?.sponsored)){
@@ -834,15 +959,20 @@ async function loadOfficialLobbyingOverlap(m,data=state.sponsorData){
   return;
  }
  const matches=[];
+ let checked=0,partial=0,inspected=0;
  for(const item of bills){
-  if(state.member?.bioguide!==m.bioguide)return;
+  if(token!==profileRequest||state.member?.bioguide!==m.bioguide)return;
   try{
    const params=new URLSearchParams({mode:'issue',q:item.label,year:'2026',limit:'12'});
-   const response=await fetch(gatewayBase+'/api/lda?'+params.toString(),{headers:{Accept:'application/json'},credentials:'omit'});
+   const response=await fetch(gatewayBase+'/api/lda?'+params.toString(),{headers:{Accept:'application/json'},credentials:'omit',signal:globalThis.AbortSignal?.timeout?.(15000)});
    if(!response.ok)continue;
    const payload=await response.json();
-   const rows=Array.isArray(payload?.data?.results)?payload.data.results:[];
+   const rows=payload?.data?.results;
+   if(!Array.isArray(rows)||!Number.isInteger(payload.data.count)||(!rows.length&&payload.data.count))continue;
+   checked++;inspected+=rows.length;
+   if(payload.data.count>rows.length)partial++;
    for(const filing of rows){
+    if(filing?.filing_year!==2026||!filingMentionsBill(filing,item.label))continue;
     const client=String(filing?.client?.name||'').trim();
     const registrant=String(filing?.registrant?.name||'').trim();
     if(!client&&!registrant)continue;
@@ -855,8 +985,15 @@ async function loadOfficialLobbyingOverlap(m,data=state.sponsorData){
    }
   }catch(_){}
  }
- if(state.member?.bioguide!==m.bioguide)return;
+ if(token!==profileRequest||state.member?.bioguide!==m.bioguide)return;
  root.replaceChildren();
+ if(checked<bills.length){
+  const warn=document.createElement('p');warn.className='recordsEvidenceNote';
+  warn.textContent=checked?'Some filing searches were unavailable. Results are partial.':'Filing searches are unavailable. No result can be inferred.';
+  const retry=document.createElement('button');retry.type='button';retry.className='recordsNetworkBack';retry.textContent='Retry bill checks';
+  retry.addEventListener('click',()=>{if(token===profileRequest)loadOfficialLobbyingOverlap(m,data);});
+  root.append(warn,retry);if(!checked)return;
+ }
  const grouped=new Map();
  for(const row of matches){
   const key=row.client+'|'+row.registrant;
@@ -865,17 +1002,18 @@ async function loadOfficialLobbyingOverlap(m,data=state.sponsorData){
  }
  const ranked=[...grouped.values()].sort((a,b)=>b.bills.size-a.bills.size||a.client.localeCompare(b.client));
  const count=document.createElement('strong');count.className='recordsLobbyCount';
- count.textContent=ranked.length+' reported client/registrant overlap'+(ranked.length===1?'':'s')+' across '+bills.length+' sponsored bill search'+(bills.length===1?'':'es');
+ count.textContent=ranked.length+' client/registrant pairs with exact bill mentions · '+checked+' of '+bills.length+
+  ' recent sponsored bills checked · '+inspected+' filing results reviewed'+(partial?' (first 12 per search; more available above)':'');
  root.append(count);
  const note=document.createElement('p');note.className='recordsEvidenceNote';
  note.textContent='Sources: Congress.gov sponsorship records + official U.S. Senate LDA filings. Bill overlap means an LDA filing mentioned legislation sponsored by this member; it does not prove direct contact with the member or office.';
  root.append(note);
  if(!ranked.length){
   const p=document.createElement('p');p.className='recordsEvidenceNote';
-  p.textContent='No official LDA filing matches were returned for the sponsored bills checked. This is not evidence that no lobbying occurred under other bills, issues, terms, or filing periods.';
+  p.textContent='No exact bill mentions were found in the returned filing excerpts. This is not evidence that no lobbying occurred under other bills, issues, terms, or filing periods.';
   root.append(p);return;
  }
- for(const row of ranked.slice(0,12)){
+ pageList(root,ranked,12,'bill overlaps',row=>{
   const article=document.createElement('article');article.className='recordsLobbyRow';
   const name=document.createElement('strong');name.textContent=row.client;
   const desc=document.createElement('span');
@@ -884,14 +1022,14 @@ async function loadOfficialLobbyingOverlap(m,data=state.sponsorData){
   if(row.filingUrl){
    const link=document.createElement('a');link.href=row.filingUrl;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Official LDA filing ↗';article.append(link);
   }
-  root.append(article);
- }
+  return article;
+ });
  const source=document.createElement('a');source.href='https://lda.gov/';source.target='_blank';source.rel='noopener noreferrer';source.textContent='U.S. Senate LDA database ↗';root.append(source);
 }
 
 function renderTravel(m,report=null){
- const root=$('travelVisualization');root.replaceChildren();
  if(state.member?.bioguide!==m.bioguide)return;
+ const root=$('travelVisualization');root.replaceChildren();
  const filings=Array.isArray(report?.filings)&&report.bioguide===m.bioguide?
   report.filings.filter(r=>r&&Number.isInteger(r.reportedYear)&&(r.reportedYear===2025||r.reportedYear===2026)):[];
  state.travelData=report?.bioguide===m.bioguide&&Array.isArray(report?.filings)?report:null;
@@ -951,10 +1089,10 @@ function renderTravel(m,report=null){
    root.append(chart);
   }
  }
- const heading=document.createElement('h4');heading.textContent='Recent disclosed travel';
+ const heading=document.createElement('h4');heading.textContent='Disclosed travel';
  root.append(heading);
  const listing=document.createElement('div');listing.className='recordsTravelList';
- for(const filing of filings.slice(0,12)){
+ pageList(listing,filings,12,'travel disclosures',filing=>{
   const item=document.createElement('div');item.className='recordsTravelItem';
   const title=document.createElement('strong');
   title.textContent=house?(filing.destination||'Destination not reported'):(filing.title||'Office travel disclosure');
@@ -965,14 +1103,9 @@ function renderTravel(m,report=null){
    ' · Filed by: '+(filing.filer||filing.traveler||'not specified');
   const badge=document.createElement('span');badge.className='recordsTravelBadge';
   badge.textContent=house?(filing.filingType||'House filing'):(filing.travelerType==='staff'?'Staff filing':'Unclassified filing');
-  item.append(title,details,badge);listing.append(item);
- }
+  item.append(title,details,badge);return item;
+ });
  root.append(listing);
- if(filings.length>12){
-  const more=document.createElement('p');more.className='recordsEvidenceNote';
-  more.textContent='Showing the 12 most recent of '+filings.length+' filings.';
-  root.append(more);
- }
 }
 async function loadTravel(m){
  $('travelVisualization').textContent='Loading congressional travel disclosures…';
@@ -995,7 +1128,7 @@ function renderLdaBillSearches(m,data){
  const root=$('ldaBillSearches');if(!root)return;
  root.replaceChildren();
  if(state.member?.bioguide!==m.bioguide||!Array.isArray(data?.sponsored))return;
- const bills=data.sponsored.map(bill=>({bill,label:ldaBillLabel(bill)})).filter(x=>x.label).slice(0,8);
+ const bills=data.sponsored.map(bill=>({bill,label:ldaBillLabel(bill)})).filter(x=>x.label);
  if(!bills.length){
   const p=document.createElement('p');p.className='recordsEvidenceNote';
   p.textContent='No sponsored bill identifiers are available in the current Congress.gov sample for an automatic LDA issue search.';
@@ -1014,31 +1147,40 @@ function renderLdaBillSearches(m,data){
  }
  root.append(list);
  const note=document.createElement('p');note.className='recordsEvidenceNote';
- note.textContent='A filing match means the lobbying disclosure mentions that bill or issue. It does not prove the lobbyist contacted this member personally.';
+ note.textContent='Bill searches check the returned disclosure text for the full bill number. A mention does not prove the lobbyist contacted this member personally.';
  root.append(note);
 }
 function ldaActivityText(item,query,mode){
  const activities=Array.isArray(item?.lobbying_activities)?item.lobbying_activities:[];
  const q=String(query||'').toLowerCase();
- const chosen=mode==='issue'&&q?activities.filter(a=>String(a?.description||'').toLowerCase().includes(q)):activities;
+ const exact=mode==='issue'&&model.billId(q);
+ const chosen=mode==='issue'&&q?activities.filter(a=>exact?model.billMentioned(a?.description,q):String(a?.description||'').toLowerCase().includes(q)):activities;
  return (chosen.length?chosen:activities).slice(0,3);
 }
-function renderLdaResults(payload,query,mode,year){
+function renderLdaResults(payload,query,mode,year,page){
  const root=$('ldaSearchResults');if(!root)return;
  root.replaceChildren();
  const data=payload?.data;
- const rows=Array.isArray(data?.results)?data.results:[];
- if(!data||typeof data.count!=='number'){
-  const p=document.createElement('p');p.className='recordsEvidenceNote';
-  p.textContent='The official LDA search did not return a usable filing response.';root.append(p);return;
- }
+ if(!Number.isInteger(data?.count)||!Array.isArray(data.results)||data.count<0)throw Error('Invalid filing response');
+ const exact=mode==='issue'&&model.billId(query);
+ const rows=exact?data.results.filter(r=>filingMentionsBill(r,query)):data.results;
  const summary=document.createElement('div');summary.className='recordsLdaSummary';
- const strong=document.createElement('strong');strong.textContent=data.count.toLocaleString('en-US')+' matching official filing'+(data.count===1?'':'s');
- const span=document.createElement('span');span.textContent=' · '+year+' · showing '+rows.length+' returned record'+(rows.length===1?'':'s');
+ const strong=document.createElement('strong');
+ strong.textContent=exact?rows.length+' exact bill mentions on this page':data.count.toLocaleString('en-US')+' matching official filings';
+ const span=document.createElement('span');
+ span.textContent=' · '+year+' · '+(exact?data.count.toLocaleString('en-US')+' broad text results · ':'')+'page '+page+' · '+data.results.length+' records checked';
  summary.append(strong,span);root.append(summary);
+ if(page>1||data.next){
+  const nav=document.createElement('div');nav.className='recordsPager';
+  for(const [name,n,off] of [['Previous',page-1,page<=1],['Next',page+1,!data.next||page>=5000]]){
+   const button=document.createElement('button');button.type='button';button.textContent=name;button.disabled=off;
+   button.addEventListener('click',()=>{if(!off)runLdaSearch({query,mode,year,page:n});});nav.append(button);
+  }
+  root.append(nav);
+ }
  if(!rows.length){
   const p=document.createElement('p');p.className='recordsEvidenceNote';
-  p.textContent='No filings matched this search. This is not evidence that no lobbying occurred under different terms or filing descriptions.';
+  p.textContent=data.count?'No exact matches in the excerpts on this page. Other pages may contain matches.':'No filings matched this search. This is not evidence that no lobbying occurred under different terms or filing descriptions.';
   root.append(p);return;
  }
  for(const item of rows){
@@ -1089,6 +1231,9 @@ async function runLdaSearch(options=null){
  const mode=options?.mode||$('ldaSearchMode')?.value||'issue';
  const query=String(options?.query??$('ldaSearchQuery')?.value??'').trim();
  const year=Number(options?.year||$('ldaSearchYear')?.value||2026);
+ const page=options?.page||1;
+ const requestId=++ldaSearchRequest;
+ setLdaSearchStatus('','idle');
  if(!query){
   root.innerHTML='<p class="recordsEvidenceNote">Enter a specific issue, client, or registrant to search official LDA filings.</p>';return;
  }
@@ -1097,13 +1242,12 @@ async function runLdaSearch(options=null){
   if($('ldaSearchQuery'))$('ldaSearchQuery').value=query;
   if($('ldaSearchYear'))$('ldaSearchYear').value=String(year);
  }
- const requestId=++ldaSearchRequest;
  root.textContent='Searching official Senate LDA filings…';
  setLdaSearchStatus('Searching official Senate LDA filings…','loading');
  let payload=null,errorMessage='';
  try{
-  const params=new URLSearchParams({mode,q:query,year:String(year),limit:'12'});
-  const response=await fetch(gatewayBase+'/api/lda?'+params.toString(),{headers:{Accept:'application/json'},credentials:'omit'});
+  const params=new URLSearchParams({mode,q:query,year:String(year),limit:'12',page:String(page)});
+  const response=await fetch(gatewayBase+'/api/lda?'+params.toString(),{headers:{Accept:'application/json'},credentials:'omit',signal:globalThis.AbortSignal?.timeout?.(15000)});
   if(response.ok)payload=await response.json();
   else{
    let detail='';
@@ -1117,9 +1261,9 @@ async function runLdaSearch(options=null){
   setLdaSearchStatus(errorMessage,'error');return;
  }
  try{
-  renderLdaResults(payload,query,mode,year);
-  const count=Number(payload?.data?.count);
-  setLdaSearchStatus(Number.isFinite(count)?count.toLocaleString('en-US')+' official filing match'+(count===1?'':'es')+' found.':'Search completed.','complete');
+  renderLdaResults(payload,query,mode,year,page);
+  setLdaSearchStatus('Results for “'+query+'” · '+year+' · page '+page,'complete');
+  if(options?.page)root.scrollIntoView?.({block:'start'});
  }catch(_){
   const message='Official LDA search failed while displaying results';
   root.innerHTML='<p class="recordsEvidenceNote">'+esc(message)+'.</p>';
@@ -1137,10 +1281,11 @@ async function loadSponsored(m){
   if(response.ok)data=await response.json();
  }catch(_){}
  if(state.member?.bioguide!==m.bioguide)return;
- root.replaceChildren();state.sponsorData=null;
+ root.replaceChildren();state.sponsorData=null;state.sponsorReady=true;
  if(data?.bioguide!==m.bioguide||data?.congress!==119||
   !Array.isArray(data?.sponsored)||!Array.isArray(data?.cosponsored)){
   const p=document.createElement('p');p.className='recordsEvidenceNote';
+  maybeLoadOverlap();
   p.textContent='Member-specific Congress.gov sponsorship data has not been collected into our cache yet. No bill sponsorship is assumed.';
   root.append(p);return;
  }
@@ -1154,7 +1299,7 @@ async function loadSponsored(m){
   const section=document.createElement('section');section.className='recordsSponsorColumn';
   const h=document.createElement('h4');h.textContent=title+' · '+data[key].length+' captured';
   section.append(h);
-  for(const bill of data[key].slice(0,8)){
+  pageList(section,data[key],8,title,bill=>{
    const article=document.createElement('article');article.className='recordsSponsorBill';
    const head=document.createElement('strong');head.textContent=bill.title||'Untitled legislation';
    const meta=document.createElement('span');meta.className='recordsSponsorMeta';
@@ -1164,13 +1309,14 @@ async function loadSponsored(m){
    if(bill.latestAction){
     const p=document.createElement('p');p.textContent=bill.latestAction;article.append(p);
    }
-   if(typeof bill.sourceUrl==='string'&&/^https:\/\/api\.congress\.gov\/v3\/bill\/119\//.test(bill.sourceUrl)){
-    const link=document.createElement('a');link.href=bill.sourceUrl;
+   const publicUrl=model.publicBillUrl(bill);
+   if(publicUrl){
+    const link=document.createElement('a');link.href=publicUrl;
     link.target='_blank';link.rel='noopener noreferrer';
     link.textContent='Official bill record ↗';article.append(link);
    }
-   section.append(article);
-  }
+   return article;
+  });
   if(!data[key].length){
    const none=document.createElement('p');none.className='recordsEvidenceNote';
    none.textContent='No items from the 119th Congress in this limited, recent collection. This is not evidence the member has never '+(key==='sponsored'?'sponsored':'cosponsored')+' legislation.';
@@ -1180,7 +1326,7 @@ async function loadSponsored(m){
  }
  root.append(grid);
  renderLdaBillSearches(m,data);
- loadOfficialLobbyingOverlap(m,data);
+ maybeLoadOverlap();
 }
 
 function renderMeasures(){
@@ -1214,8 +1360,9 @@ async function loadVotes(m){
   const r=await fetch('assets/data/records/members/'+encodeURIComponent(marker)+'.json',{credentials:'same-origin',cache:'default'});
   if(!r.ok)throw Error('No published '+m.chamber+' roll-call snapshot');
   data=await r.json();
-  if(data.bioguide!==marker||data.chamber!==m.chamber||!Array.isArray(data.votes)||!data.votes.length)
+  if(data.bioguide!==marker||data.chamber!==m.chamber||data.congress!==119||!Array.isArray(data.votes)||!data.votes.length)
    throw Error('No validated member vote data available');
+  if(!model.memberVotes(data,m).length)throw Error('No valid roll calls');
  }catch(_){
   if(state.member?.bioguide!==marker)return;
   state.voteData=null;state.votes=[];
@@ -1227,7 +1374,7 @@ async function loadVotes(m){
  if(state.member?.bioguide!==marker)return;
  state.voteData=data;state.votes=model.memberVotes(data,m);
  const counts=model.voteDistribution(state.votes);
- $('votePeriod').textContent=String(data.congress||119)+'th Congress · '+data.votes.length+' recorded member votes';
+ $('votePeriod').textContent=String(data.congress||119)+'th Congress · '+state.votes.length+' recorded member votes';
  $('voteStatus').textContent=state.votes.length+' recorded votes · Voteview (UCLA), data through '+formatDate(data.asOf)+'.';
  const sum=$('voteSummary');sum.hidden=false;
  sum.innerHTML=[['yes','Voted yes'],['no','Voted no'],['other','Present'],['absent','Not voting']]
@@ -1255,6 +1402,11 @@ function activateProfileTab(name,focus=false){
   if(tab){tab.setAttribute('aria-selected',String(active));tab.tabIndex=active?0:-1;}
   if(panel)panel.hidden=!active;
  }
+ state.tab=name;
+ if(name==='lobbying'){
+  if(!state.sponsorReady&&$('lobbyVisualization'))$('lobbyVisualization').textContent='Loading sponsored bills…';
+  maybeLoadOverlap();
+ }
  if(focus)$(tabs[name])?.focus();
 }
 function setProfileTabRoute(key){
@@ -1266,6 +1418,11 @@ function setProfileTabRoute(key){
 }
 function select(id){
  const m=model.getMember(state.members,id);if(!m)return;
+ invalidateLookup();profileRequest++;ldaSearchRequest++;
+ state.overlapStarted=false;state.sponsorReady=false;
+ if($('ldaSearchQuery'))$('ldaSearchQuery').value='';
+ setLdaSearchStatus('','idle');
+ $('addressInput').value='';$('districtLookupStatus').textContent='';$('districtLookupResult').replaceChildren();
  if(state.selectedState!==m.state)showState(m.state);
  state.member=m;state.votes=[];state.voteData=null;state.financeData=null;state.travelData=null;state.sponsorData=null;state.activeVoteFilter='all';
  $('recordsStart').hidden=true;
@@ -1275,7 +1432,7 @@ function select(id){
  activateProfileTab('overview');
  $('profileName').textContent=m.name;
  $('profileChamber').textContent=m.chamber==='House'?'U.S. House of Representatives':'U.S. Senate';
- $('profileInfo').textContent=(m.chamber==='House'?stateByCode[m.state]?.name+' · '+(Number(m.district)===0?'At-large district':'Congressional District '+m.district):stateByCode[m.state]?.name+' · U.S. Senate')+' · '+(m.party||'Party not reported');
+ $('profileInfo').textContent=(m.chamber==='House'?stateByCode[m.state]?.name+' · '+(m.district==null?'District unavailable':Number(m.district)===0?'At-large district':'Congressional District '+m.district):stateByCode[m.state]?.name+' · U.S. Senate')+' · '+(m.party||'Party not reported');
  $('profileBio').href='https://bioguide.congress.gov/search/bio/'+m.bioguide;
  const portrait=$('profilePortrait');portrait.replaceChildren();
  const photo=recordsProfilePortrait(m,true);
@@ -1283,6 +1440,10 @@ function select(id){
  portrait.append(photo);
  $('recordUpdated').textContent='Member roster checked '+formatDate(state.rosterDate)+' · individual vote coverage indicated alongside each captured snapshot.';
  $('votesQuery').value='';$('voteDistribution').replaceChildren();
+ state.filteredVotes=[];state.votePage=0;
+ if($('votesYear'))$('votesYear').value='';
+ if($('downloadVotes'))$('downloadVotes').disabled=true;
+ for(const id of ['votePageTop','votePageBottom','voteMatches','votePeriod','lobbyVisualization'])$(id)?.replaceChildren();
  const archive=$('voteArchive');if(archive)archive.open=false;
  const recent=$('recentDecisions');if(recent)recent.textContent='Loading recorded decisions…';
  refreshDashboard();
@@ -1290,21 +1451,40 @@ function select(id){
  $('travelVisualization').replaceChildren();$('legislationVisualization').replaceChildren();
  const ldaBills=$('ldaBillSearches');if(ldaBills)ldaBills.replaceChildren();
  const ldaResults=$('ldaSearchResults');if(ldaResults)ldaResults.innerHTML='<p class="recordsEvidenceNote">Search the official LDA database above, or use a sponsored-bill shortcut when Congress.gov data is available.</p>';
- for(const [key,name] of [['all','voteFilterAll'],['yes','voteFilterYea'],['no','voteFilterNay'],['absent','voteFilterAbsent']])
-  $(name).setAttribute('aria-pressed',String(key==='all'));
+ for(const [key,name] of voteFilters)
+  $(name)?.setAttribute('aria-pressed',String(key==='all'));
  loadTravel(m);loadFinance(m);loadPacFunding(m);loadSponsored(m);loadFinanceDetail(m);loadMoneyNetwork(m);
  try{history.replaceState(null,'','#state='+encodeURIComponent(m.state)+'&member='+encodeURIComponent(id));}catch{}
  $('memberProfile').scrollIntoView?.({behavior:'smooth',block:'start'});
  loadVotes(m);
 }
+async function readDirectory(url,backup=false){
+ const response=await fetch(url,{headers:{Accept:'application/json'},credentials:'omit',signal:globalThis.AbortSignal?.timeout?.(9000)});
+ if(!response.ok)throw Error('Roster HTTP '+response.status);
+ const payload=await response.json();
+ const members=model.members(payload);
+ const day=payload.asOf||payload.retrievedAt?.slice(0,10);
+ if(!members.length||!day||day<'2025-01-03'||day>='2027-01-03'||
+    (payload.congress!=null&&payload.congress!==119)||
+    (payload.count!=null&&(payload.count!==members.length||members.length<400||states.some(x=>!payload.states[x.abbr])))||
+    (backup&&payload.congress!==119)||
+    new Set(members.map(x=>x.bioguide)).size!==members.length)throw Error('Unusable 119th directory');
+ return {members,day};
+}
 async function begin(){
  try{
-  const response=await fetch(reader,{headers:{Accept:'application/json'},credentials:'omit'});
-  if(!response.ok)throw Error('Roster HTTP '+response.status);
-  const payload=await response.json();
-  const members=model.members(payload);
-  if(!members.length)throw Error('Roster is empty');
-  state.members=members;state.rosterDate=payload.asOf||payload.retrievedAt;
+  let roster;
+  try{roster=await readDirectory(reader);}
+  catch{
+   roster=await readDirectory('assets/data/records/roster-119.json',true);
+   const note=$('rosterNotice');
+   if(note){
+    note.textContent='119th Congress archive · Using the saved '+formatDate(roster.day)+' roster, not a live list of officeholders.';
+    note.hidden=false;
+   }
+  }
+  const {members,day}=roster;
+  state.members=members;state.rosterDate=day;
   renderStateDirectory();
   const route=new URLSearchParams(location.hash.slice(1));
   const id=route.get('member'),stateCode=route.get('state'),requestedTab=route.get('tab');
@@ -1313,16 +1493,23 @@ async function begin(){
   else if(stateCode&&stateByCode[stateCode.toUpperCase()])showState(stateCode.toUpperCase());
   if(target){
    select(target.bioguide);
-   if(requestedTab==='funding')activateProfileTab('campaign');
-   else if(PROFILE_TAB_ORDER.includes(requestedTab))activateProfileTab(requestedTab);
+   if(requestedTab==='funding'){activateProfileTab('campaign');setProfileTabRoute('campaign');}
+   else if(PROFILE_TAB_ORDER.includes(requestedTab)){activateProfileTab(requestedTab);setProfileTabRoute(requestedTab);}
   }
  }catch(_){
-  rosterStatus.textContent='The cached congressional roster is temporarily unavailable. Reopen the page to retry.';
+  rosterStatus.textContent='The congressional directory could not load. ';
+  const retry=document.createElement('button');retry.type='button';retry.className='recordsBack';retry.textContent='Retry';
+  retry.addEventListener('click',()=>{rosterStatus.textContent='Loading directory…';begin();});
+  rosterStatus.append(retry);
  }
 }
 $('backToStates').addEventListener('click',showAllStates);
+$('addressInput').addEventListener('input',()=>{
+ invalidateLookup();$('districtLookupStatus').textContent='';$('districtLookupResult').replaceChildren();
+});
 $('districtLookupForm').addEventListener('submit',findMyRep);
 $('backToDelegation').addEventListener('click',()=>{
+ profileRequest++;ldaSearchRequest++;
  state.member=null;state.votes=[];state.voteData=null;
  $('memberProfile').hidden=true;
  $('delegationDirectory').hidden=false;
@@ -1351,14 +1538,16 @@ for(const [id,key] of [
 }
 renderStateDirectory();
 loadOfficialSummaries();
-for(const [name,key] of [['voteFilterAll','all'],['voteFilterYea','yes'],['voteFilterNay','no'],['voteFilterAbsent','absent']]){
- $(name).addEventListener('click',()=>{
+for(const [key,name] of voteFilters){
+ $(name)?.addEventListener('click',()=>{
   state.activeVoteFilter=key;
-  for(const [id,mode] of [['voteFilterAll','all'],['voteFilterYea','yes'],['voteFilterNay','no'],['voteFilterAbsent','absent']])
-   $(id).setAttribute('aria-pressed',String(mode===key));
+  for(const [mode,id] of voteFilters)
+   $(id)?.setAttribute('aria-pressed',String(mode===key));
   renderVotes();
  });
 }
+$('downloadVotes')?.addEventListener('click',downloadVotes);
+$('votesYear')?.addEventListener('change',()=>renderVotes());
 $('votesQuery').addEventListener('input',()=>{if(state.member)renderVotes();});
 const submitLdaSearch=event=>{event?.preventDefault?.();runLdaSearch();};
 $('ldaSearchForm')?.addEventListener('submit',submitLdaSearch);
