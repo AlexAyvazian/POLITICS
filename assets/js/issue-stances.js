@@ -4,7 +4,7 @@
  * Galiyaara renderer, imported from the user-supplied source archive.
  * Only the content adapter and POLITICS issue-sheet overlays live here.
  */
-import {createGallery} from '../../galiyaara/js/gallery.js?v=20261204deepSpaceWindowFix4';
+import {createGallery} from '../../galiyaara/js/gallery.js?v=20261230streaming';
 import {WALLPAPER_IMAGES} from './issue-stances-wallpapers.js?v=20261130wallpapers';
 import {arrangeCorridor} from './issue-stances-layout.js?v=20261130officeorder';
 import {normalizeDirectory,normalizeIssueSheet,filterCandidates,safeImageUrl,attachIssueProfiles,canonicalIssueOffice} from './issue-stances-model.js?v=20261130stancesfix';
@@ -38,7 +38,7 @@ function plain(v){
  return tokens.length>=2?tokens[0]+'-'+tokens.at(-1):tokens.join('');
 }
 async function json(url){
- const response=await fetch(url,{credentials:'omit',headers:{Accept:'application/json'}});
+ const response=await fetch(url,{credentials:'omit',headers:{Accept:'application/json'},signal:AbortSignal.timeout(15000)});
  if(!response.ok){
   const error=new Error('HTTP '+response.status);
   error.status=response.status;
@@ -208,7 +208,7 @@ function issueHeader(person){
  head.append(tag('hr','issueSheetDivider'),tag('h3','issueSheetSubhead','DOCUMENTED POSITIONS'));
  return head;
 }
-function renderIssueSheet(person,record){
+function renderIssueSheet(person,record,status='ready'){
  const sheet=normalizeIssueSheet(record,person),content=$('issueSheetContent');
  content.replaceChildren(issueHeader(person));
  if(sheet.positions.length){
@@ -220,6 +220,10 @@ function renderIssueSheet(person,record){
    if(!position.sourceUrl)section.append(tag('small','','Source URL not provided with this position'));
    content.append(section);
   }
+ }else if(status==='loading'){
+  content.append(tag('p','issueSheetEmpty','Loading live issue positions… Stored sources are available below.'));
+ }else if(status==='unavailable'){
+  content.append(tag('p','issueSheetEmpty','The live issue profile could not be retrieved. Stored sources are still shown below.'));
  }else if(!person.policyLinks?.length){
   content.append(tag('p','issueSheetEmpty','No documented issue positions are available for this politician in the public record.'));
  }
@@ -257,7 +261,7 @@ async function focusPerson(photo,index){
  selectedSlug=person.slug;
  $('issueSheet').hidden=false;
  $('issueSheet').setAttribute('aria-hidden','false');
- $('issueSheetContent').replaceChildren(issueHeader(person),tag('p','issueSheetEmpty','Loading issue positions…'));
+ renderIssueSheet(person,{},'loading');
  try{
   person=await resolveIssuePerson(person);
   if(id!==selectionCounter)return;
@@ -268,9 +272,7 @@ async function focusPerson(photo,index){
   renderIssueSheet(person,data);
  }catch{
   if(id!==selectionCounter)return;
-  $('issueSheetContent').replaceChildren(issueHeader(person),
-   tag('p','issueSheetEmpty','The public issue sheet could not be retrieved right now.'),
-   link('View candidate on Voterist',VOTERIST+'/candidate/'+encodeURIComponent(person.issueSlug),'issueSheetLink'));
+  renderIssueSheet(person,{},'unavailable');
  }
 }
 function closeSheet(){

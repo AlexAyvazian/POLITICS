@@ -38,6 +38,7 @@
      notify();
     }).catch(err=>{
      data.openstatesStatus[abbr]='error';
+     openstatesJobs.delete(abbr);
      console.warn('Stored Open States data unavailable for '+abbr+':',err.message);
      notify();
     });
@@ -57,6 +58,7 @@
      notify();
     }).catch(error=>{
      data.billStatus[abbr]='error';
+     billJobs.delete(abbr);
      console.warn('Stored legislative bills unavailable for '+abbr+':',error.message);
      notify();
     });
@@ -73,8 +75,12 @@
     if(value?.counties&&value?.fields&&value?.count)data.categories[cat]=value;
     notify();
    }).catch(error=>{console.warn('Cached '+cat+' unavailable:',error.message);notify();}));
-   const bea=fetchSnapshot('/api/bea-snapshot').then(value=>{
-    if(value?.source==='U.S. Bureau of Economic Analysis'&&value?.counties&&value?.count)data.bea=value;
+   const validBea=value=>value?.source==='U.S. Bureau of Economic Analysis'&&value?.counties&&value?.count;
+   const bea=fetchLocal('assets/data/county/bea-personal-income.json').then(value=>{
+    if(!validBea(value))throw Error('Invalid BEA bulk snapshot');
+    return value;
+   }).catch(()=>fetchSnapshot('/api/bea-snapshot')).then(value=>{
+    if(validBea(value))data.bea=value;
     notify();
    }).catch(error=>{console.warn('Stored BEA county income unavailable:',error.message);notify();});
    const states=fetchSnapshot('/api/state-snapshot').then(value=>{

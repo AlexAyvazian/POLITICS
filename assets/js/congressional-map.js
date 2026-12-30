@@ -27,6 +27,8 @@ const svg=d3.select('#districtMap'),tip=$('congressTooltip'),cache=new Map();
 const us=window.topojson.feature(window.US_ATLAS,window.US_ATLAS.objects.states).features.filter(f=>byFips[String(f.id).padStart(2,'0')]);
 const nation=window.topojson.feature(window.US_ATLAS,window.US_ATLAS.objects.nation);
 const countyFeatures=window.topojson.feature(window.US_ATLAS,window.US_ATLAS.objects.counties).features;
+const legacyCountyFeatures=window.US_ATLAS.objects.legacyCounties?window.topojson.feature(window.US_ATLAS,window.US_ATLAS.objects.legacyCounties).features:[];
+const countyGeo=window.GEO_UTIL;
 const outlines=new Map(us.map(f=>[String(f.id).padStart(2,'0'),f]));
 let state=null,district=null,selectedCounty=null,pendingCode=null,pendingGeoid=null,senateSeatClass=null,seq=0,root,zoom,home=d3.zoomIdentity,chosen=null,partyResolver=null;
 const stateLegElectionData=new Map();
@@ -158,7 +160,8 @@ function senateStateParty(stateCode){
 }
 function countyElectionResult(which,stateCode,countyFips){
  const race=which==='senate'?selectedSenateRace(stateCode):electionFor(which,stateCode);
- return race?.units?.[countyFips]||race?.counties?.[countyFips]||null;
+ const unit=race?.units?.[countyFips]||race?.counties?.[countyFips]||null;
+ return /^house district$/i.test(String(unit?.kind||''))?null:unit;
 }
 function nationalStateParty(which,stateCode){
  if(which==='president')return window.US_PRESIDENT_2024_STATE_WINNERS?.states?.[stateCode]||'unknown';
@@ -183,7 +186,7 @@ function countyMeta(feature,result,race){
  const countyFips=String(feature.id).padStart(5,'0');
  return {
   scope:'county',layer,state,stateFips:byCode[state]?.fips||null,countyFips,
-  countyName:result?.name||('County '+countyFips),geoid:countyFips,
+  countyName:countyGeo.countyName(feature),geoid:countyFips,
   electionDate:race?.electionDate||null,electionStatus:race?.status||'unavailable',
   sourceUrl:race?.sourceUrl||null,electionTitle:race?.title||layers[layer].title,
   electionResult:result||null,vintage:layers[layer].vintage
@@ -206,7 +209,7 @@ function display(data){
   atLarge?'AT-LARGE U.S. HOUSE DISTRICT':
   data.scope==='district'?layers[layer].title.toUpperCase():'STATEWIDE GEOGRAPHY';
  $('selectionName').textContent=county?
-  (byCode[data.state]?.name+' · '+data.countyName+' County'):
+  (byCode[data.state]?.name+' · '+data.countyName):
   byCode[data.state]?.name+(data.scope==='district'?' · '+model.districtDisplayName(layer,data.district):'');
  const result=data.electionResult;
  const electionYear=String(data.electionDate||'').slice(0,4);
@@ -695,7 +698,7 @@ function countyElectionMap(){
  const stateRecord=byCode[state],outline=outlines.get(stateRecord?.fips);
  if(!stateRecord||!outline){nationalStates();return;}
  const race=layer==='senate'?selectedSenateRace(state):electionFor(layer,state);
- const features=countyFeatures.filter(f=>String(f.id).padStart(5,'0').startsWith(stateRecord.fips));
+ const features=countyGeo.countiesForElection(countyFeatures,legacyCountyFeatures,stateRecord.fips,race?.units||race?.counties||{});
  const {w,h}=canvas();
  const projection=d3.geoIdentity().fitExtent([[33,33],[w-33,h-33]],outline);
  const path=d3.geoPath(projection);
@@ -707,11 +710,11 @@ function countyElectionMap(){
   .attr('role','button').attr('tabindex',0)
   .attr('aria-label',f=>{
    const result=countyElectionResult(layer,state,String(f.id).padStart(5,'0'));
-   return (result?.name||'County')+' County'+(result?.winner?' · county winner '+result.winner:' · result unavailable');
+   return countyGeo.countyName(f)+(result?.winner?' · county winner '+result.winner:' · result unavailable');
   })
   .on('mousemove',(e,f)=>{
    const result=countyElectionResult(layer,state,String(f.id).padStart(5,'0'));
-   tipOn(e,(result?.name||'County')+' County'+(result?.winner?' · '+result.winner+' won':' · result unavailable'));
+   tipOn(e,countyGeo.countyName(f)+(result?.winner?' · '+result.winner+' won':' · result unavailable'));
   })
   .on('mouseleave',tipOff)
   .on('click',(e,f)=>selectCounty(f,countyElectionResult(layer,state,String(f.id).padStart(5,'0')),race))
@@ -719,9 +722,7 @@ function countyElectionMap(){
  if(race){
   const date=race.electionDate||'date unavailable';
   const statusLabel=['pending','counting','uncalled'].includes(race.status)||race.mapParty==='pending'?'Uncalled · ':'';
-  const unitCount=Object.entries(race.units||race.counties||{}).filter(([fips,unit])=>
-   String(fips).startsWith(stateRecord.fips)&&!/^house district$/i.test(String(unit?.kind||''))
-  ).length;
+  const unitCount=features.filter(f=>countyElectionResult(layer,state,String(f.id).padStart(5,'0'))).length;
   if(state==='AK'&&!unitCount){
    $('districtMapLabel').textContent='Alaska · '+race.title+' · Borough/census-area results unavailable';
    $('districtVintage').textContent=date+' · '+statusLabel+'Statewide result';

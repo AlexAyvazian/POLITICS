@@ -32,7 +32,7 @@ test('senate classes and specials create state-specific fallback years',()=>{
 
 test('U.S. Senate schedule keeps both seats separate by class and applies special-election overrides',()=>{
  const ca=s.senateSeats('CA',2026);
- assert.deepEqual(ca.map(x=>x.class),['I','III']);
+ assert.deepEqual(Array.from(ca,x=>x.class),['I','III']);
  assert.equal(ca.find(x=>x.class==='I').latestResultYear,2024);
  assert.equal(ca.find(x=>x.class==='III').latestResultYear,2022);
  const fl=s.senateSeats('FL',2026);
@@ -40,7 +40,7 @@ test('U.S. Senate schedule keeps both seats separate by class and applies specia
  assert.equal(fl.find(x=>x.class==='III').latestResultYear,2026);
  assert.equal(fl.find(x=>x.class==='III').latestWasSpecial,true);
  const ak=s.senateSeats('AK',2026);
- assert.deepEqual(ak.map(x=>x.class),['II','III']);
+ assert.deepEqual(Array.from(ak,x=>x.class),['II','III']);
  assert.equal(ak.find(x=>x.class==='II').latestResultYear,2026);
  assert.equal(ak.find(x=>x.class==='III').latestResultYear,2022);
 });

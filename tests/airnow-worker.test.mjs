@@ -27,6 +27,7 @@ test('preserves dashboard-managed variable on Wrangler deployment',()=>{
  const config=JSON.parse(readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8'));
  assert.equal(config.name,'crimson-mud-d254');
  assert.equal(config.keep_vars,true);
- assert.equal(config.main,'workers/airnow-worker.mjs');
+ assert.equal(config.main,'workers/politics-gateway.mjs');
+ assert.match(readFileSync(new URL('../workers/politics-gateway.mjs',import.meta.url),'utf8'),/airnow/i);
  assert.equal(Object.hasOwn(config,'vars'),false);
 });

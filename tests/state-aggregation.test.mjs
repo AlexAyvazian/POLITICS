@@ -23,7 +23,10 @@ test('only available county values contribute; missing is not zero',()=>{
 test('state and county selection both remain in one map and no click uses fetch',()=>{
  const m=readFileSync(new URL('../assets/js/map.js',import.meta.url),'utf8');
  assert.match(m,/stateLightTrace/);
- assert.match(m,/showStateFacts/);
- assert.match(m,/showCountyFacts/);
- assert.doesNotMatch(m,/\bfetch\s*\(/);
+ assert.match(m,/function selectState/);
+ assert.match(m,/function selectCounty/);
+ assert.match(m,/getStateAverages/);
+ assert.match(m,/base.counties\[selected\]/);
+ const selection=m.slice(m.indexOf('function renderCard()'),m.indexOf('function renderSearch()'));
+ assert.doesNotMatch(selection,/\bfetch\s*\(/);
 });

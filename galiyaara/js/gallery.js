@@ -723,6 +723,7 @@ export function createGallery(canvas, photos, hooks = {}, options = {}) {
   renderer.xr.enabled = true;
   renderer.xr.setReferenceSpaceType('local-floor');
 
+  let running = true;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(58, 1, 0.1, 900);
   camera.rotation.order = 'YXZ';
@@ -869,6 +870,7 @@ export function createGallery(canvas, photos, hooks = {}, options = {}) {
   // One material per image, reused across all sections of that wall.
   wallpaperImages.forEach((path, imageIndex) => {
     wallpaperLoader.load(encodeURI(path), tex => {
+      if (!running) { tex.dispose(); return; }
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
       const material = new THREE.MeshBasicMaterial({
@@ -1008,7 +1010,7 @@ export function createGallery(canvas, photos, hooks = {}, options = {}) {
     pickables.push(art);
 
     const plaque = new THREE.Mesh(new THREE.PlaneGeometry(1.56, 0.37), new THREE.MeshBasicMaterial({
-      map: plaqueTex(photo.title, photo.caption), transparent: true, opacity: 0.9, toneMapped: false,
+      color: 0x171512, transparent: true, opacity: 0.9, toneMapped: false,
     }));
     plaque.position.set(0, -h / 2 - 0.28, 0.07);
     group.add(plaque);
@@ -1058,8 +1060,9 @@ export function createGallery(canvas, photos, hooks = {}, options = {}) {
     pool.position.set(0, -ART_Y + 0.01, 1.5);
     group.add(pool);
 
+    group.visible = false;
     scene.add(group);
-    artworks.push({ photo, group, art, glow, reflection, side, z, w, h, tint, tex: null, level: null, loading: false, failedPortraitUrls: new Set() });
+    artworks.push({ photo, group, art, glow, plaque, reflection, side, z, w, h, tint, tex: null, level: null, loading: false, failedPortraitUrls: new Set() });
   });
 
   // --- Dust -------------------------------------------------------------------
@@ -1102,7 +1105,15 @@ export function createGallery(canvas, photos, hooks = {}, options = {}) {
     a.reflection.material.opacity = 0.3;
   }
 
+  function ensurePlaque(a) {
+    if (a.plaque.material.map) return;
+    a.plaque.material.map = plaqueTex(a.photo.title, a.photo.caption);
+    a.plaque.material.color.set(0xffffff);
+    a.plaque.material.needsUpdate = true;
+  }
+
   function want(a, level) {
+    ensurePlaque(a);
     if (a.loading || a.level === level || a.level === 'large' || a.level === 'panel') return;
     const url = [a.photo[level], ...(a.photo.alternates || [])].find(
       source => source && !a.failedPortraitUrls.has(source)
@@ -1130,6 +1141,11 @@ export function createGallery(canvas, photos, hooks = {}, options = {}) {
   }
 
   function release(a) {
+    if(a.plaque.material.map){
+      a.plaque.material.map.dispose();
+      a.plaque.material.map=null;
+      a.plaque.material.needsUpdate=true;
+    }
     if (!a.tex) return;
     a.tex.dispose();
     a.tex = null; a.level = null; a.loadedUrl = null;
@@ -1325,7 +1341,7 @@ export function createGallery(canvas, photos, hooks = {}, options = {}) {
     raycaster.setFromCamera(
       document.pointerLockElement === canvas ? new THREE.Vector2(0, 0) : pointer, camera
     );
-    const hit = raycaster.intersectObjects(pickables, false).find(hit => hit.object.parent.visible);
+    const hit = raycaster.intersectObjects(pickables.filter(art => art.parent.visible), false)[0];
     if (hit) {
       if (mode === 'page') setMode('roam');
       endTour();
@@ -1375,7 +1391,6 @@ export function createGallery(canvas, photos, hooks = {}, options = {}) {
 
   // --- Frame ------------------------------------------------------------------
   const clock = new THREE.Clock();
-  let running = true;
 
   function resize() {
     const w = canvas.clientWidth || innerWidth;
@@ -1491,7 +1506,7 @@ export function createGallery(canvas, photos, hooks = {}, options = {}) {
     // Hover highlight (skipped while docked — nothing else is clickable then).
     if (focused === null && !dragging && !inXR) {
       raycaster.setFromCamera(document.pointerLockElement === canvas ? new THREE.Vector2(0, 0) : pointer, camera);
-      const hit = raycaster.intersectObjects(pickables, false).find(hit => hit.object.parent.visible);
+      const hit = raycaster.intersectObjects(pickables.filter(art => art.parent.visible), false)[0];
       const idx = hit ? hit.object.userData.index : null;
       if (idx !== hovered) {
         hovered = idx;
@@ -1555,7 +1570,25 @@ export function createGallery(canvas, photos, hooks = {}, options = {}) {
       return t;
     }),
     count: artworks.length,
-    dispose() { running = false; stopAutoWalk(); events.abort(); renderer.setAnimationLoop(null); renderer.dispose(); },
+    dispose() {
+      if(!running) return;
+      running = false; stopAutoWalk(); events.abort(); renderer.setAnimationLoop(null);
+      // Release GPU resources when rebuilding the gallery, not only the renderer.
+      const geometries=new Set(),materials=new Set(),textures=new Set();
+      scene.traverse(object=>{
+        if(object.geometry)geometries.add(object.geometry);
+        for(const material of (Array.isArray(object.material)?object.material:[object.material])){
+          if(!material||materials.has(material))continue;
+          materials.add(material);
+          for(const value of Object.values(material))if(value?.isTexture)textures.add(value);
+        }
+      });
+      if(scene.environment?.isTexture)textures.add(scene.environment);
+      for(const texture of textures)texture.dispose();
+      for(const material of materials)material.dispose();
+      for(const geometry of geometries)geometry.dispose();
+      renderer.dispose();
+    },
 
     /** What the XR layer needs to drive the same corridor from a headset. */
     xr: {

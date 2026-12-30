@@ -76,7 +76,7 @@ function chamberMajority(ns,layer){
 function verifiedVacancy(vacancies,selection,now=new Date().toISOString().slice(0,10)){
  if(!vacancies?.records||!selection?.state||!selection?.district)return null;
  const date=String(now).slice(0,10);
- if(date>String(vacancies.reviewBy||'0000-00-00'))return null;
+ if(date<String(vacancies.asOf||'9999-99-99')||date>String(vacancies.reviewBy||'0000-00-00'))return null;
  const wanted=Number(selection.district);
  if(!Number.isInteger(wanted))return null;
  return vacancies.records.find(v=>v.layer===selection.layer&&v.state===selection.state&&
