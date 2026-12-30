@@ -1,5 +1,5 @@
 import {matchesClientSearch} from './lobbying-search.js';
-import {normalizeLdaFilings} from './lobbying-detail.js';
+import {normalizeLdaFilings,matchClientFilings} from './lobbying-detail.js?v=20261230integrity';
 
 const CATEGORY_LABELS={
   'foreign-governments':'Foreign Governments',
@@ -17,6 +17,7 @@ const meta=document.getElementById('lobbyingDataMeta');
 const search=document.getElementById('lobbyingClientSearch');
 const list=document.getElementById('lobbyingClientList');
 const back=document.getElementById('lobbyingBack');
+const more=document.getElementById('lobbyingMore');
 const modal=document.getElementById('lobbyingClientModal');
 const modalBackdrop=document.getElementById('lobbyingModalBackdrop');
 const modalPanel=document.getElementById('lobbyingModalPanel');
@@ -25,14 +26,14 @@ const modalTitle=document.getElementById('lobbyingModalTitle');
 const modalMeta=document.getElementById('lobbyingModalMeta');
 const modalBody=document.getElementById('lobbyingModalBody');
 
-let data=null;
+let data=null,dataJob=null;
 let activeCategory=null;
-let visibleRows=[];
+let visibleRows=[],resultLimit=60;
+let modalAbort=null;
 let modalRequest=0;
 let lastFocus=null;
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-const norm=value=>String(value||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
 const money=value=>Number.isFinite(Number(value))?new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0}).format(Number(value)):'';
 const date=value=>{
  const d=new Date(value);
@@ -41,10 +42,11 @@ const date=value=>{
 
 async function loadData(){
  if(data)return data;
- const response=await fetch('assets/data/lobbying-influence/2026.json',{cache:'no-store'});
- if(!response.ok)throw new Error('Lobbying data unavailable');
- data=await response.json();
- return data;
+ if(!dataJob)dataJob=fetch('assets/data/lobbying-influence/2026.json',{cache:'no-cache',signal:AbortSignal.timeout(30000)}).then(async response=>{
+  if(!response.ok)throw new Error('Lobbying data unavailable');
+  data=await response.json();return data;
+ }).catch(error=>{dataJob=null;throw error;});
+ return dataJob;
 }
 
 function render(){
@@ -52,12 +54,13 @@ function render(){
  if(!bucket)return;
  const q=(search.value||'').trim();
  visibleRows=(bucket.clients||[]).filter(row=>matchesClientSearch(row,q));
- meta.textContent=`${bucket.clientCount.toLocaleString()} clients · ${bucket.filingCount.toLocaleString()} disclosure records · ${data.year}`;
+ meta.textContent=`${bucket.clientCount.toLocaleString()} clients · ${bucket.filingCount.toLocaleString()} disclosure records · ${data.year} · Showing ${Math.min(resultLimit,visibleRows.length).toLocaleString()} of ${visibleRows.length.toLocaleString()} matches`;
+ more.hidden=visibleRows.length<=resultLimit;
  if(!visibleRows.length){
   list.innerHTML='<p class="lobbyingEmpty">No matching clients.</p>';
   return;
  }
- list.innerHTML=visibleRows.map((row,index)=>{
+ list.innerHTML=visibleRows.slice(0,resultLimit).map((row,index)=>{
   const place=[row.state,row.country].filter(Boolean).join(' · ');
   const issues=(row.issues||[]).slice(0,5);
   const registrants=(row.registrants||[]).slice(0,3);
@@ -109,7 +112,7 @@ function renderRelatedEntities(filing){
 
 function renderFilings(filings,row){
  if(!filings.length){
-  modalBody.innerHTML='<div class="lobbyingModalError">No detailed 2026 filing records were returned for this exact client name. The summary index still reports '+Number(row.filingCount||0).toLocaleString()+' disclosure records.</div>';
+  modalBody.innerHTML='<div class="lobbyingModalError">No detailed 2026 filing records were returned for this exact client name and country. The summary index still reports '+Number(row.filingCount||0).toLocaleString()+' disclosure records.</div>';
   return;
  }
  modalBody.innerHTML=filings.map((filing,index)=>{
@@ -140,18 +143,29 @@ async function openClientModal(row,trigger){
  modalPanel.scrollTop=0;
  modalClose.focus();
 
- const requestId=++modalRequest;
+ modalAbort?.abort();modalAbort=new AbortController();
+ const signal=modalAbort.signal,requestId=++modalRequest;
  try{
-  const params=new URLSearchParams({mode:'client',q:row.name,year:String(data?.year||2026),limit:'100'});
-  const response=await fetch(GATEWAY+'/api/lda?'+params.toString(),{headers:{Accept:'application/json'},credentials:'omit'});
-  if(!response.ok)throw new Error('HTTP '+response.status);
-  const payload=await response.json();
+  const candidates=[];let hasMore=false;
+  for(let page=1;page<=5;page++){
+   if(signal.aborted||requestId!==modalRequest)return;
+   const params=new URLSearchParams({mode:'client',q:row.name,year:String(data?.year||2026),limit:'100',page:String(page)});
+   const response=await fetch(GATEWAY+'/api/lda?'+params.toString(),{headers:{Accept:'application/json'},credentials:'omit',signal:AbortSignal.any([signal,AbortSignal.timeout(20000)])});
+   if(!response.ok)throw new Error('HTTP '+response.status);
+   const payload=await response.json();
+   candidates.push(...normalizeLdaFilings(payload));
+   hasMore=Boolean((payload?.data||payload)?.next);
+   if(!hasMore)break;
+  }
   if(requestId!==modalRequest)return;
-  let filings=normalizeLdaFilings(payload);
-  const exact=filings.filter(item=>norm(item.client)===norm(row.name));
-  if(exact.length)filings=exact;
-  modalMeta.textContent=`${filings.length.toLocaleString()} official 2026 filing${filings.length===1?'':'s'} returned · source: Lobbying Disclosure Act database`;
+  const filings=matchClientFilings(candidates,row);
+  modalMeta.textContent=filings.length.toLocaleString()+' exact client-and-country '+(data?.year||2026)+' filing'+(filings.length===1?'':'s')+
+   ' returned · source: Lobbying Disclosure Act database'+(hasMore?' · Additional pages exist; results are partial.':'');
   renderFilings(filings,row);
+  if(hasMore){
+   const note=document.createElement('p');note.className='lobbyingModalMuted';note.textContent='This lookup checked up to five pages. Use the official LDA filing search to inspect any additional records.';
+   modalBody.append(note);
+  }
  }catch(error){
   if(requestId!==modalRequest)return;
   modalMeta.textContent='Official filing detail could not be loaded';
@@ -160,7 +174,7 @@ async function openClientModal(row,trigger){
 }
 
 function closeClientModal(){
- modalRequest++;
+ modalRequest++;modalAbort?.abort();modalAbort=null;
  modal.hidden=true;
  document.body.classList.remove('lobbyingModalOpen');
  modalBody.innerHTML='';
@@ -178,9 +192,10 @@ async function openCategory(category){
  title.textContent=CATEGORY_LABELS[category];
  meta.textContent='Loading 2026 LDA client index…';
  list.innerHTML='';
- search.value='';
+ search.value='';resultLimit=60;more.hidden=true;
  try{
   await loadData();
+  if(activeCategory!==category)return;
   if(!data.retrievedAt){
    meta.textContent='The first LDA index refresh is still being generated.';
    list.innerHTML='<p class="lobbyingEmpty">Data refresh pending.</p>';
@@ -188,6 +203,7 @@ async function openCategory(category){
   }
   render();
  }catch{
+  if(activeCategory!==category)return;
   meta.textContent='Lobbying data could not be loaded.';
   list.innerHTML='<p class="lobbyingEmpty">Try again after the next data refresh.</p>';
  }
@@ -226,7 +242,8 @@ list.addEventListener('keydown',event=>{
 modalClose.addEventListener('click',closeClientModal);
 modalBackdrop.addEventListener('click',closeClientModal);
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!modal.hidden)closeClientModal();});
-search.addEventListener('input',render);
+search.addEventListener('input',()=>{resultLimit=60;render();});
+more.addEventListener('click',()=>{resultLimit+=60;render();});
 back.addEventListener('click',closeCategory);
 const initial=location.hash.slice(1);
 if(CATEGORY_LABELS[initial])openCategory(initial);

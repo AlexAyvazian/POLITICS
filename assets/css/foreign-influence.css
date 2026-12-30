@@ -466,3 +466,5 @@
  .foreignInfluence .registryCell:nth-child(-n+2){border-top:0}
  .foreignInfluence .countryOverview .faraCountryMetrics{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+.foreignInfluence .registryMore{display:block;margin:12px auto;padding:8px 15px;border:1px solid rgba(139,226,232,.3);background:rgba(8,14,31,.65);border-radius:999px;color:#dff7ff;font:inherit;cursor:pointer}

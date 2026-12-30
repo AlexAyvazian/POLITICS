@@ -25,6 +25,7 @@ let snapshot=null;
 let detail=null;
 let insightIndex=null;
 let moneyRows=[];
+let registrationLimit=80,moneyLimit=80,moneyLoadStatus={loading:false,requested:0,failed:0,registrants:0};
 let renderVersion=0;
 
 const displayNumber=n=>Number.isFinite(Number(n))?Number(n).toLocaleString('en-US'):'—';
@@ -211,7 +212,7 @@ function renderRegistrationDirectory(){
   .slice()
   .sort(sortRegistrations);
 
- $('registrationCount').textContent=displayNumber(records.length)+' records';
+ $('registrationCount').textContent=displayNumber(Math.min(registrationLimit,records.length))+' of '+displayNumber(records.length)+' records';
  if(!records.length){
   container.append(el('p','muted','No registrations match this search.'));
   return;
@@ -226,7 +227,7 @@ function renderRegistrationDirectory(){
  );
  container.append(head);
 
- for(const row of records){
+ for(const row of records.slice(0,registrationLimit)){
   const item=el('article','registryRow registrationRow');
   const principal=el('div','registryCell principalCell');
   principal.append(el('strong','',row.principalName||'Principal not listed'));
@@ -249,6 +250,7 @@ function renderRegistrationDirectory(){
   item.append(principal,registrant,registration,status);
   container.append(item);
  }
+ if(records.length>registrationLimit){const more=el('button','registryMore','Show more registrations');more.type='button';more.addEventListener('click',()=>{registrationLimit+=80;renderRegistrationDirectory();});container.append(more);}
 }
 
 async function fetchMoneyRows(records,token){
@@ -256,14 +258,17 @@ async function fetchMoneyRows(records,token){
  const available=(insightIndex?.registrations||[])
   .filter(item=>groups.has(String(item.registrationNumber||''))&&item.moneyStatus==='verified_filing_totals');
 
- const loaded=await Promise.all(available.map(async item=>{
+ moneyLoadStatus={loading:true,requested:available.length,failed:0,registrants:groups.size};
+ const loaded=new Array(available.length);let cursor=0;
+ async function loadOne(item){
   const id=String(item.registrationNumber);
   try{
-   const response=await fetch('assets/data/foreign-influence/filing-insights/'+id+'.json',{cache:'no-cache'});
+   const response=await fetch('assets/data/foreign-influence/filing-insights/'+id+'.json',{cache:'no-cache',signal:AbortSignal.timeout(15000)});
    if(!response.ok)return null;
    const record=await response.json();
    if(record.schemaVersion<2||record.registrationNumber!==id||record.moneyStatus!=='verified_filing_totals')return null;
    if(!safeFaraDocument(record.sourceUrl))return null;
+   if(!Number.isFinite(record.totalReceivedUsd)&&!Number.isFinite(record.totalDisbursedUsd))return null;
    const group=groups.get(id);
    return {
     registrationNumber:id,
@@ -277,8 +282,16 @@ async function fetchMoneyRows(records,token){
   }catch(_){
    return null;
   }
- }));
+ }
+ async function worker(){
+  while(cursor<available.length&&token===renderVersion){
+   const i=cursor++;
+   loaded[i]=await loadOne(available[i]);
+  }
+ }
+ await Promise.all(Array.from({length:Math.min(6,available.length)},worker));
  if(token!==renderVersion)return;
+ moneyLoadStatus={loading:false,requested:available.length,failed:loaded.filter(row=>!row).length,registrants:groups.size};
  moneyRows=loaded.filter(Boolean)
   .filter(row=>row.totalReceivedUsd!==null||row.totalDisbursedUsd!==null)
   .sort((a,b)=>(b.totalDisbursedUsd||0)-(a.totalDisbursedUsd||0)||
@@ -299,7 +312,13 @@ function renderMoneyRegistry(){
   ].some(value=>String(value||'').toLowerCase().includes(needle));
  });
 
- $('moneyCount').textContent=displayNumber(rows.length)+' verified';
+ $('moneyCount').textContent=displayNumber(Math.min(moneyLimit,rows.length))+' of '+displayNumber(rows.length)+' verified';
+ if(moneyLoadStatus.loading){container.append(el('p','muted','Loading verified original-filing totals…'));return;}
+ if(moneyLoadStatus.registrants){
+  const counts=displayNumber(moneyRows.length)+' registrant-level totals loaded from '+displayNumber(moneyLoadStatus.registrants)+' indexed registrants. Missing totals do not mean zero dollars.';
+  container.append(el('p','moneyRegistryNote',counts));
+ }
+ if(moneyLoadStatus.failed)container.append(el('p','muted',displayNumber(moneyLoadStatus.failed)+' verified detail records could not be loaded; the displayed financial coverage is incomplete.'));
  if(!rows.length){
   container.append(el('p','muted',
    moneyRows.length?'No verified financial totals match this search.':
@@ -317,7 +336,7 @@ function renderMoneyRegistry(){
  );
  container.append(head);
 
- for(const row of rows){
+ for(const row of rows.slice(0,moneyLimit)){
   const item=el('article','registryRow moneyRegistryRow');
 
   const registrant=el('div','registryCell moneyRegistrantCell');
@@ -340,13 +359,14 @@ function renderMoneyRegistry(){
   item.append(registrant,principals,received,disbursed);
   container.append(item);
  }
+ if(rows.length>moneyLimit){const more=el('button','registryMore','Show more verified filings');more.type='button';more.addEventListener('click',()=>{moneyLimit+=80;renderMoneyRegistry();});container.append(more);}
 }
 
 async function choose(iso){
  if(!isIso2(iso)||!byIso.has(iso))return;
  const country=byIso.get(iso);
  const token=++renderVersion;
- selected=country;detail=null;moneyRows=[];
+ selected=country;detail=null;moneyRows=[];registrationLimit=80;moneyLimit=80;moneyLoadStatus={loading:true,requested:0,failed:0,registrants:0};
 
  $('panelTitle').textContent=country.name;
  $('panelMeta').textContent='Loading DOJ FARA registry…';
@@ -387,7 +407,7 @@ async function choose(iso){
 }
 
 function reset(){
- selected=null;detail=null;moneyRows=[];++renderVersion;
+ selected=null;detail=null;moneyRows=[];moneyLoadStatus={loading:false,requested:0,failed:0,registrants:0};++renderVersion;
  history.replaceState(null,'','#/world');
  resetSidebar();drawMap();
  $('mapLabel').textContent='Choose a country to inspect FARA registrations';
@@ -396,6 +416,7 @@ function reset(){
 function initEvents(){
  $('search').addEventListener('input',()=>{
   if(!detail)return;
+  registrationLimit=80;moneyLimit=80;
   renderRegistrationDirectory();
   renderMoneyRegistry();
  });
