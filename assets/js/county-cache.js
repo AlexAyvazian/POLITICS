@@ -4,8 +4,8 @@
  'use strict';
  const ROOT='https://politics-daily-snapshot.alxayvazian.workers.dev';
  const cats=['housing','jobs','income','healthcare','education','families','infrastructure'];
- const data={core:null,categories:{},states:null,places:null,congress:null,federalMoney:null,housingFinance:null,cmsPartB:null,epaAirQuality:null,fdicBanking:null,bea:null,bls:null,bills:{},billStatus:{},openstates:{},openstatesStatus:{},houseVotes:null,houseVotesStatus:'loading'};
- const billJobs=new Map(),openstatesJobs=new Map();
+ const data={core:null,legislators:{},rosterStatus:{},categories:{},states:null,places:null,congress:null,federalMoney:null,housingFinance:null,cmsPartB:null,epaAirQuality:null,fdicBanking:null,bea:null,bls:null,bills:{},billStatus:{},openstates:{},openstatesStatus:{},houseVotes:null,houseVotesStatus:'loading'};
+ const rosterJobs=new Map(),billJobs=new Map(),openstatesJobs=new Map();
  let job=null;
  const notify=()=>window.dispatchEvent(new Event('politics-county-snapshot-ready'));
  async function fetchSnapshot(path){
@@ -25,6 +25,18 @@
   get:()=>data,
   // On state selection read OUR stored D1 snapshot, never the upstream provider.
   // Memoized per state to avoid extra requests during state/county switching.
+  loadLegislators(abbr){
+   if(!/^[A-Z]{2}$/.test(abbr)||abbr==='DC')return Promise.resolve();
+   if(rosterJobs.has(abbr))return rosterJobs.get(abbr);
+   data.rosterStatus[abbr]='loading';
+   const task=fetchLocal('assets/data/legislators/'+abbr.toLowerCase()+'.json').then(value=>{
+    if(value?.state!==abbr||!Array.isArray(value.people)||!value.people.length||
+       value.totalPeople!==value.people.length||value.people.some(p=>!p?.name||!p.role||!p.id)||
+       new Set(value.people.map(p=>p.id)).size!==value.people.length)throw Error('Incomplete or mismatched state roster');
+    data.legislators[abbr]=value;data.rosterStatus[abbr]='ready';
+   }).catch(()=>{data.rosterStatus[abbr]='error';rosterJobs.delete(abbr);}).finally(notify);
+   rosterJobs.set(abbr,task);return task;
+  },
   loadOpenStates(abbr){
    if(!/^[A-Z]{2}$/.test(abbr))return Promise.resolve();
    if(openstatesJobs.has(abbr))return openstatesJobs.get(abbr);
@@ -91,9 +103,12 @@
     notify();
    }).catch(error=>{console.warn('CDC PLACES snapshot unavailable:',error.message);notify();});
    const congress=fetchSnapshot('/api/congress-snapshot').then(value=>{
-    if(value?.states&&value?.count)data.congress=value;
-    notify();
-   }).catch(error=>{console.warn('Congressional delegation snapshot unavailable:',error.message);notify();});
+    if(!value?.states||!(value.count>=400))throw Error('No usable federal roster');
+    data.congress=value;
+   }).catch(async()=>{
+    const backup=await fetchLocal('assets/data/records/roster-119.json');
+    if(backup?.congress===119&&backup.states&&backup.count>=400)data.congress={...backup,archived:true};
+   }).catch(()=>{}).finally(notify);
    const bls=fetchSnapshot('/api/bls-snapshot').then(value=>{
     if(value?.source==='U.S. Bureau of Labor Statistics'&&value?.counties&&value?.count)data.bls=value;
     notify();

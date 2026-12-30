@@ -149,3 +149,21 @@
 #view-map .liveEnvironmentResult{margin-top:10px}
 #view-map .liveEnvironmentResult .countyFact small{display:block;margin-top:5px;color:#7995aa;font-size:8px;line-height:1.4}
 @media(max-width:520px){#view-map .countyFactGrid{grid-template-columns:1fr}}
+
+/* Stored delegation and state roster controls, scoped to the map sidebar. */
+#view-map .countyRoster .rosterFilters,#view-map .rosterPages{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:10px 0}
+#view-map .rosterPages[hidden]{display:none}
+#view-map .rosterPages{justify-content:space-between;color:#a3bace;font-size:11px}
+#view-map .rosterFilters input,#view-map .rosterFilters select,#view-map .rosterPages button,#view-map .rosterRetry{
+ border:1px solid rgba(125,211,252,.34);color:#dbf3ff;border-radius:10px;background:#081729;
+ font:inherit;font-size:12px;min-height:40px;padding:8px 10px;max-width:100%;min-width:0;
+}
+#view-map .rosterFilters input{flex:1 1 155px}
+#view-map .rosterPages button,#view-map .rosterRetry,#view-map .countyRosterExtra summary{cursor:pointer}
+#view-map .rosterPages button:disabled{opacity:.5;cursor:default}
+#view-map .countyRosterExtra summary,#view-map .countyRecordLink{font-size:11px;line-height:1.5;color:#9cebdd}
+#view-map .countyRecordLink{display:inline-block;padding:6px 0}
+#view-map .countyRosterExtra summary{padding:11px 0}
+#view-map .countyRosterExtra .countyFactGrid{max-height:345px;overflow:auto;overscroll-behavior:auto}
+#view-map .countyRoster :focus-visible,#view-map .countyRosterExtra summary:focus-visible,#view-map .countyRecordLink:focus-visible{outline:2px solid #9cebdd;outline-offset:2px}
+@media(max-width:600px){#view-map .rosterFilters input,#view-map .rosterFilters select{font-size:16px;min-height:44px}}
