@@ -257,8 +257,11 @@ def aggregate_candidate_rows(
         )
         connected = meta.get("connectedOrganization")
         party_committee = str(meta.get("committeeType") or "").upper() in {"X", "Y", "Z"}
+        # A labor organization's name can mention an industry (e.g. aerospace
+        # or health care). Prefer the committee master over keyword guesses.
+        labor = str(meta.get("organizationType") or "").upper() == "L"
         sector = "Party Committees" if party_committee else (
-            "Leadership PACs" if is_leadership else classify_sector(
+            "Leadership PACs" if is_leadership else "Labor & Unions" if labor else classify_sector(
                 " ".join(x for x in [name, connected] if x)
             )
         )
@@ -372,6 +375,8 @@ def _load_finance_index() -> tuple[dict[str, dict], dict[str, str]]:
         bioguide = str(doc.get("bioguide") or "")
         if doc.get("cycle") != 2026 or not CANDIDATE_ID.match(candidate_id) or not re.fullmatch(r"[A-Z]\d{6}", bioguide):
             continue
+        if path.stem != bioguide or candidate_id in by_candidate:
+            raise RuntimeError(f"Ambiguous FEC member mapping at {path.name}; keeping previous snapshot")
         by_candidate[candidate_id] = {
             "bioguide": bioguide,
             "candidateId": candidate_id,
@@ -424,7 +429,7 @@ def _sector_summary(contributors: list[dict]) -> list[dict]:
     result = []
     for group in groups.values():
         group["total"] = round(group["total"], 2)
-        group["items"] = sorted(group["items"], key=lambda x: (-x["total"], x["name"]))[:30]
+        group["items"] = sorted(group["items"], key=lambda x: (-x["total"], x["name"], x.get("committeeId", "")))
         result.append(group)
     return sorted(result, key=lambda x: (x["sector"] == "Other / Unclassified", -x["total"], x["sector"]))
 
@@ -440,6 +445,12 @@ def build_snapshot(
     aggregated = aggregate_candidate_rows(rows, leadership_map, committee_metadata)
     contributors = aggregated["contributors"]
     own_leadership = leadership_for_candidate(identity["candidateName"], leadership_rows)
+    sectors = _sector_summary(contributors)
+    listings = [item for sector in sectors for item in sector["items"]]
+    if (len(listings) != aggregated["contributorCount"]
+            or len({x["committeeId"] for x in listings}) != len(listings)
+            or round(sum(x["total"] for x in listings), 2) != aggregated["directTotal"]):
+        raise RuntimeError("PAC detail must reconcile to candidate counts and amounts")
     return {
         "source": "Federal Election Commission",
         "sourceUrl": FEC_BROWSE_URL,
@@ -451,8 +462,8 @@ def build_snapshot(
         "directCommitteeTotal": aggregated["directTotal"],
         "contributorCount": aggregated["contributorCount"],
         "topContributors": contributors[:40],
-        "sectors": _sector_summary(contributors),
-        "leadershipPacContributors": [x for x in contributors if x["leadershipPac"]][:20],
+        "sectors": sectors,
+        "leadershipPacContributors": [x for x in contributors if x["leadershipPac"]],
         "memberLeadershipPacs": own_leadership,
         "coverage": {
             "sourceFile": "FEC 2025-2026 contributions from committees to candidates (PAS2)",
@@ -468,7 +479,7 @@ def build_snapshot(
             "after keeping the latest filing version for each FEC transaction ID. Independent expenditures, "
             "coordinated expenditures and communication costs are excluded from direct contribution totals. "
             "Memo rows marked X are not added to totals. "
-            "Sector labels are a POLITICS browsing taxonomy based on committee names, not FEC industry classifications."
+            "Sector labels use FEC party, leadership and labor markers before name-based browsing rules. They are not official industry classifications."
         ),
     }
 

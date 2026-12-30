@@ -68,10 +68,60 @@ function voteDistribution(votes){
  }
  return result;
 }
-function filterVotes(votes,query){
+const billTypes=Object.freeze({
+ HR:'house-bill',S:'senate-bill',HRES:'house-resolution',SRES:'senate-resolution',
+ HJRES:'house-joint-resolution',SJRES:'senate-joint-resolution',
+ HCONRES:'house-concurrent-resolution',SCONRES:'senate-concurrent-resolution'
+});
+function billId(value){
+ const match=String(value??'').trim().toUpperCase().replace(/[.\s]/g,'').match(/^([A-Z]+)([1-9]\d{0,5})$/);
+ return match&&Object.hasOwn(billTypes,match[1])?{type:match[1],number:match[2]}:null;
+}
+function publicBillUrl(bill){
+ if(Number(bill?.congress)!==119||!/^\d+$/.test(String(bill?.number)))return null;
+ const id=billId(String(bill.type)+bill.number);
+ return id?'https://www.congress.gov/bill/119th-congress/'+billTypes[id.type]+'/'+id.number:null;
+}
+function billMentioned(text,label){
+ const id=billId(label);
+ if(!id)return false;
+ // Match an entire designation in the disclosure, not HR 1 in HR 1047
+ // or S. 1 inside H.Res. 1. Acronyms may contain periods and spaces.
+ const pattern=id.type.split('').join('\\.?\\s*');
+ return new RegExp('(?:^|[^A-Z0-9.])'+pattern+'\\.?\\s*'+id.number+'(?![A-Z0-9])','i').test(String(text||''));
+}
+function filterVotes(votes,query,measures={}){
  const q=String(query||'').trim().toLowerCase();
  if(!q)return votes;
- return votes.filter(v=>[v.question,v.measure,v.result,v.date,String(v.roll),v.cast].join(' ').toLowerCase().includes(q));
+ const id=billId(q);
+ return votes.filter(v=>{
+  const key=String(v.measure||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+  if(id)return key===id.type+id.number;
+  const context=measures[key];
+  return [v.subject,v.question,v.measure,v.result,v.date,String(v.roll),v.cast,context?.title,context?.summary]
+   .some(value=>String(value??'').toLowerCase().includes(q));
+ });
+}
+function voteCsv(votes,member){
+ function quote(value){
+  let s=String(value??'');
+  if(/^[\s\u0000-\u001f]*[=+@-]/.test(s))s="'"+s;
+  return '"'+s.replace(/"/g,'""')+'"';
+ }
+ const fields=['Bioguide','Member','Chamber','Date','Roll','Measure','Subject','Question','Position','Result','Source'];
+ const records=votes.map(v=>[member.bioguide,member.name,member.chamber,v.date,v.roll,v.measure,v.subject,v.question,v.cast,v.result,v.url]);
+ return [fields,...records].map(row=>row.map(quote).join(',')).join('\r\n')+'\r\n';
+}
+function committeeMatches(items,query){
+ const clean=value=>String(value||'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+ const terms=clean(query).split(/\s+/);
+ return items.filter(item=>{
+  // Do not guess acronyms from initials: "AdvanSix Inc. Political
+  // Action Committee" shares them with an unrelated named PAC.
+  const alias=item.committeeId==='C00797670'?'AIPAC':'';
+  const text=clean([item.name,item.committeeId,item.connectedOrganization,item.leadershipSponsor,item.sector,alias].join(' '));
+  return terms.every(t=>t==='aipac'||/^c\d{8}$/.test(t)?text.split(' ').includes(t):text.includes(t));
+ });
 }
 function profileEvidenceSummary({votes=[],votesAvailable=false,finance=null,travel=null}={}){
  const observed=votesAvailable&&Array.isArray(votes)?votes:null;
@@ -92,5 +142,5 @@ function profileEvidenceSummary({votes=[],votesAvailable=false,finance=null,trav
   travelFilings:filings?filings.length:null
  };
 }
-root.POLITICS_RECORDS_MODEL=Object.freeze({profileEvidenceSummary,members,states,delegation,getMember,senateCast,memberVotes,countVotes,voteDistribution,filterVotes});
+root.POLITICS_RECORDS_MODEL=Object.freeze({profileEvidenceSummary,members,states,delegation,getMember,senateCast,memberVotes,countVotes,voteDistribution,filterVotes,billId,billMentioned,publicBillUrl,voteCsv,committeeMatches});
 })(typeof window!=='undefined'?window:globalThis);
