@@ -58,6 +58,8 @@ test('committee directory finds names, connected organizations, sectors, acronym
  const {model}=models();
  const row={name:'American Israel Public Affairs Committee Political Action Committee',committeeId:'C00797670',connectedOrganization:'Example Research',sector:'Other / Unclassified'};
  for(const q of ['AIPAC','israel','research','c00797670','unclassified'])assert.deepEqual(model.committeeMatches([row],q),[row]);
+ const unrelated={name:'AdvanSix Inc. Political Action Committee',committeeId:'C00123456'};
+ assert.deepEqual(model.committeeMatches([row,unrelated,{name:'SHIELD AI POLITICAL ACTION COMMITTEE (SAIPAC)'}],'AIPAC'),[row]);
  assert.deepEqual(model.committeeMatches([row],'No such group'),[]);
 });
 test('roster fallback covers every state plus DC with unique identities and matching vote files',()=>{
@@ -97,6 +99,7 @@ function view({offline=false,failLda=false,holdFinance=false}={}){
   const id=url.match(/\/([A-Z]\d{6})\.json$/)?.[1]||member;
   const data=url.includes('congress-snapshot')||url.includes('roster-119')?roster:
    url.includes('members/')?JSON.parse(read('assets/data/records/members/'+id+'.json')):
+   url.includes('pac-funding/')?{bioguide:id,cycle:2026,topContributors:[],sectors:[{sector:'Example',total:100,committeeCount:1,items:[{name:'Example PAC',committeeId:'C00123456',total:100}]}]}:
    url.includes('member-legislation')?{bioguide:member,congress:119,sponsored:bills,cosponsored:bills}:
    url.includes('/travel/')?{bioguide:id,filings:Array.from({length:21},(_,i)=>({reportedYear:2026,destination:'Place '+i}))}:
    url.includes('/finance/')?{bioguide:id,cycle:2026,raised:id===member?1000:9000}:
@@ -152,4 +155,21 @@ test('late finance response cannot erase the next member’s records',async()=>{
  el.backToDelegation.click();el.houseMembers.children[0].click();await tick();
  assert.match(el.financeVisualization.textContent,/9,000/);release();await tick();
  assert.match(el.financeVisualization.textContent,/9,000/);
+});
+
+test('measure chart opens an exact vote archive and resets previous filters',async()=>{
+ const {el}=view();await tick();el.votesYear.value='2025';el.voteFilterAbsent.click();
+ const button=el.legislationVisualization.children.map(row=>row.children[0].children[0]).find(Boolean);
+ assert.ok(button);button.click();
+ assert.equal(el.voteArchive.open,true);assert.equal(el.votesYear.value,'');assert.equal(el.votesQuery.value,button.textContent);
+ assert.equal(el.voteFilterAll.attributes['aria-pressed'],'true');
+ assert.ok(el.memberVotes.children.every(row=>row.textContent.includes(button.textContent)));
+});
+test('PAC drill-down uses the committee ID and can exit even if no filings are available',async()=>{
+ const {el,calls}=view();await tick();
+ const find=node=>node.className==='recordsExploreLink'?node:node.children.map(find).find(Boolean);
+ const link=find(el.pacFundingVisualization);assert.ok(link);link.click();await tick();
+ assert.match(calls.at(-1),/committee_id=C00123456/);
+ const back=el.moneyNetworkVisualization.children[0];assert.match(back.textContent,/Back to contributor/);
+ back.click();await tick();assert.match(calls.at(-1),/bioguide=C001059/);
 });

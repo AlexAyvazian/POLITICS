@@ -714,3 +714,11 @@ body[data-view="records"] .recordsProfile{
  .recordsArchiveControls button{margin-left:0}
  .recordsPacLookup input,.recordsVoteFilter input{font-size:16px}
 }
+
+.recordsExploreLink{
+ display:block;background:transparent;border:0;border-bottom:1px solid #457587;
+ padding:6px 0;color:#91e0ec;cursor:pointer;text-align:left;font:inherit;font-weight:700;
+}
+.recordsExploreLink:hover,.recordsExploreLink:focus-visible{color:white;border-color:currentColor}
+.recordsPacContributorName .recordsExploreLink{font-size:11px;margin-top:4px}
+.recordsVoteArchive,#moneyNetwork{scroll-margin-top:98px}

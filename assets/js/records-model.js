@@ -116,9 +116,11 @@ function committeeMatches(items,query){
  const clean=value=>String(value||'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
  const terms=clean(query).split(/\s+/);
  return items.filter(item=>{
-  const name=clean(item.name), acronym=name.split(' ').map(x=>x[0]).join('');
-  const text=clean([name,item.committeeId,item.connectedOrganization,item.leadershipSponsor,item.sector].join(' '));
-  return terms.every(t=>text.includes(t)||(t.length>=3&&acronym.startsWith(t)));
+  // Do not guess acronyms from initials: "AdvanSix Inc. Political
+  // Action Committee" shares them with an unrelated named PAC.
+  const alias=item.committeeId==='C00797670'?'AIPAC':'';
+  const text=clean([item.name,item.committeeId,item.connectedOrganization,item.leadershipSponsor,item.sector,alias].join(' '));
+  return terms.every(t=>t==='aipac'||/^c\d{8}$/.test(t)?text.split(' ').includes(t):text.includes(t));
  });
 }
 function profileEvidenceSummary({votes=[],votesAvailable=false,finance=null,travel=null}={}){

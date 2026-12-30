@@ -484,6 +484,19 @@ function pacContributorRow(item){
  const detail=document.createElement('span');
  detail.textContent=[item.committeeId,item.connectedOrganization,item.leadershipSponsor].filter(Boolean).join(' · ');
  main.append(detail);
+ if(/^C[0-9]{8}$/.test(item.committeeId)){
+  const inspect=document.createElement('button');inspect.type='button';inspect.className='recordsExploreLink';
+  inspect.textContent='Explore committee filings →';
+  inspect.setAttribute('aria-label','Explore filings for '+(item.name||item.committeeId));
+  inspect.addEventListener('click',()=>{
+   if(!state.member)return;
+   state.networkOrigin=inspect;
+   loadMoneyNetwork(state.member,item.committeeId);
+   const panel=$('moneyNetwork');
+   if(panel){panel.tabIndex=-1;panel.focus?.({preventScroll:true});panel.scrollIntoView?.({block:'start'});}
+  });
+  main.append(inspect);
+ }
  if(item.leadershipPac){
   const badge=document.createElement('em');badge.textContent='Leadership PAC';
   main.append(badge);
@@ -723,17 +736,20 @@ function evidenceBars(title,items,labelField){
   section.append(p);return section;
  }
  const valid=items.filter(x=>typeof x?.total==='number'&&Number.isFinite(x.total)&&x.total>=0)
-  .sort((a,b)=>b.total-a.total).slice(0,7);
+  .sort((a,b)=>b.total-a.total);
  const max=Math.max(1,...valid.map(x=>x.total));
- for(const item of valid){
+ if(!valid.length){
+  const p=document.createElement('p');p.className='recordsEvidenceNote';p.textContent='No validated amounts were available for this breakdown.';section.append(p);
+ }
+ pageList(section,valid,7,title,item=>{
   const line=document.createElement('div');line.className='recordsInsightLine';
   const label=document.createElement('span');label.textContent=String(item[labelField]??'Not classified');
   const track=document.createElement('div');track.className='recordsInsightTrack';
   const fill=document.createElement('span');fill.className='recordsInsightFill';
   fill.style.width=(100*item.total/max).toFixed(1)+'%';track.append(fill);
   const total=document.createElement('strong');total.textContent=moneyLabel(item.total);
-  line.append(label,track,total);section.append(line);
- }
+  line.append(label,track,total);return line;
+ });
  return section;
 }
 
@@ -757,10 +773,15 @@ async function loadMoneyNetwork(m,committeeId=null,trail=[]){
  root.replaceChildren();
  if(committeeId){
   const back=document.createElement('button');back.type='button';back.className='recordsNetworkBack';
-  back.textContent=trail.at(-1)?'← Previous committee':'← Back to representative';
+  back.textContent=trail.at(-1)?'← Previous committee':state.networkOrigin?'← Back to contributor':'← Back to representative';
   back.addEventListener('click',()=>{
    const prev=trail[trail.length-1];
    loadMoneyNetwork(m,prev||null,trail.slice(0,-1));
+   if(!prev&&state.networkOrigin){
+    const anchor=state.networkOrigin.isConnected?state.networkOrigin:$('fundingIntelligence');
+    state.networkOrigin=null;
+    anchor?.focus?.({preventScroll:true});anchor?.scrollIntoView?.({block:'center'});
+   }
   });
   root.append(back);
  }
@@ -1342,7 +1363,20 @@ function renderMeasures(){
  const biggest=Math.max(...ranked.map(r=>r[1]),1);
  for(const [bill,n] of ranked){
   const row=document.createElement('div');row.className='recordsMeasureRow';
-  const name=document.createElement('strong');name.textContent=bill;
+  const name=document.createElement('strong');
+  if(model.billId(bill)){
+   const jump=document.createElement('button');jump.type='button';jump.className='recordsExploreLink';
+   jump.textContent=bill;jump.setAttribute('aria-label','Show all recorded votes on '+bill);
+   jump.addEventListener('click',()=>{
+    $('votesQuery').value=bill;
+    if($('votesYear'))$('votesYear').value='';
+    state.activeVoteFilter='all';
+    for(const [key,id] of voteFilters)$(id)?.setAttribute('aria-pressed',String(key==='all'));
+    const archive=$('voteArchive');if(archive)archive.open=true;
+    renderVotes();$('votesQuery').focus?.({preventScroll:true});archive?.scrollIntoView?.({block:'start'});
+   });
+   name.append(jump);
+  }else name.textContent=bill;
   const track=document.createElement('div');track.className='recordsFinanceBarTrack';
   const fill=document.createElement('span');fill.className='recordsMeasureFill';
   fill.style.width=(n/biggest*100).toFixed(2)+'%';track.append(fill);
@@ -1419,7 +1453,7 @@ function setProfileTabRoute(key){
 function select(id){
  const m=model.getMember(state.members,id);if(!m)return;
  invalidateLookup();profileRequest++;ldaSearchRequest++;
- state.overlapStarted=false;state.sponsorReady=false;
+ state.networkOrigin=null;state.overlapStarted=false;state.sponsorReady=false;
  if($('ldaSearchQuery'))$('ldaSearchQuery').value='';
  setLdaSearchStatus('','idle');
  $('addressInput').value='';$('districtLookupStatus').textContent='';$('districtLookupResult').replaceChildren();
