@@ -8,16 +8,31 @@
   return (byState(snapshot,state).house||[]).filter(p=>Number(p.district)===normalized);
  }
  function senators(snapshot,state){return (byState(snapshot,state).senators||[]).filter(p=>p?.name);}
- function stateMembers(snapshot,layer,code){
-  if(!['stateSenate','stateHouse'].includes(layer)||!snapshot?.people)return [];
-  const normalizeDistrict=value=>{const raw=String(value??'').trim().toUpperCase();return /^\d+$/.test(raw)?String(Number(raw)):raw;};
-  const wanted=normalizeDistrict(code);
+ // Census district codes are routing IDs. For named seats, match the
+ // actual Census BASENAME and the roster label, not a numeric suffix.
+ function districtKey(value){
+  return String(value??'').trim().normalize('NFKD').replace(/\p{M}/gu,'').toUpperCase()
+   .replace(/\bAND\b/g,' ').replace(/[^A-Z0-9]+/g,' ').trim().replace(/\b0+(?=\d)/g,'')
+   .replace(/^CHITTENDEN SOUTH EAST$/,'CHITTENDEN SOUTHEAST');
+ }
+ function stateMembers(snapshot,layer,code,districtName=''){
+  if(!['stateSenate','stateHouse'].includes(layer)||!Array.isArray(snapshot?.people))return [];
+  const state=snapshot.state;
+  const named=state==='MA'||state==='VT'||(state==='NH'&&layer==='stateHouse');
+  const raw=String(code??'').trim().toUpperCase();
+  if(!raw||raw==='ZZZ'||/not defined/i.test(districtName))return [];
+  const wanted=districtKey(named&&districtName?districtName:raw.replace(/^0+(?=[A-Z0-9])/,''));
   if(!wanted)return [];
+  const chamber=layer==='stateSenate'?/senator|senate/:/assembly|representative|delegate|house/;
   return snapshot.people.filter(p=>{
    const title=String(p.role||p.current_role?.title||'').toLowerCase();
-   const chamber=layer==='stateSenate'?/senator|senate/:/assembly|representative|delegate|house/;
-   const district=normalizeDistrict(p.district??p.current_role?.district);
-   return chamber.test(title)&&district===wanted;
+   if(!chamber.test(title))return false;
+   const district=districtKey(p.district??p.current_role?.district);
+   // Idaho's A and B seats are elected from the same House polygon.
+   // Do not collapse lettered subdistricts elsewhere (e.g. MN or MD).
+   if(state==='ID'&&layer==='stateHouse'&&/^\d+$/.test(wanted))
+    return district===wanted+'A'||district===wanted+'B'||district===wanted;
+   return district===wanted;
   });
  }
  function stateCompleteness(snapshot){
@@ -31,7 +46,7 @@ function districtMarker(layer,code){
  if(layer==='house'&&String(code)==='00')return 'AL';
  if(layer==='house'&&String(code)==='98')return 'DC';
  const raw=String(code??'').trim();
- if(/^[A-Za-z]+$/.test(raw))return raw.toUpperCase();
+ if(/^(?=.*[A-Za-z])[A-Za-z0-9-]{1,3}$/.test(raw))return raw.toUpperCase();
  const n=Number(raw);
  return Number.isInteger(n)&&n>=0?String(n):'?';
 }
@@ -49,8 +64,8 @@ function combinedParty(people,expected=1){
  return new Set(parties).size===1?parties[0]:'split';
 }
 function houseParty(snapshot,state,code){return combinedParty(house(snapshot,state,code));}
-function stateDistrictParty(snapshot,layer,code){
- const members=stateMembers(snapshot,layer,code);
+function stateDistrictParty(snapshot,layer,code,districtName){
+ const members=stateMembers(snapshot,layer,code,districtName);
  if(!members.length)return 'unknown';
  const parties=members.map(p=>partyClass(p?.party));
  if(parties.includes('unknown'))return 'unknown';
@@ -87,5 +102,5 @@ function districtPartyWithVacancies(incumbentParty,evidence){
  return current!=='unknown'?current:(evidence?.status==='vacant'?'vacant':'unknown');
 }
 
-root.CONGRESSIONAL_POLITICAL_MODEL=Object.freeze({house,senators,stateMembers,stateCompleteness,districtMarker,partyClass,houseParty,stateDistrictParty,senateParty,chamberMajority,verifiedVacancy,districtPartyWithVacancies});
+root.CONGRESSIONAL_POLITICAL_MODEL=Object.freeze({house,senators,districtKey,stateMembers,stateCompleteness,districtMarker,partyClass,houseParty,stateDistrictParty,senateParty,chamberMajority,verifiedVacancy,districtPartyWithVacancies});
 })(typeof window!=='undefined'?window:globalThis);
