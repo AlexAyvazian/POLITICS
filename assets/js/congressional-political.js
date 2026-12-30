@@ -35,13 +35,13 @@ function currentSenateParty(state){
 }
 /* Party classes are categorical current incumbency, never vote predictions.
  * A missing or partial legislative roster leaves unmatched districts neutral. */
-function resolveParty({layer,state,scope,district}){
+function resolveParty({layer,state,scope,district,districtName}){
  if(!state)return 'unknown';
  const vacancy=scope==='district'?model.verifiedVacancy(vacancies,{layer,state,district}):null;
  let incumbentParty='unknown';
  if(layer==='house')incumbentParty=scope==='district'?model.houseParty(federal,state,district):'unknown';
  else if(layer==='stateSenate'||layer==='stateHouse')
-  incumbentParty=scope==='district'?model.stateDistrictParty(stateData.get(state),layer,district):
+  incumbentParty=scope==='district'?model.stateDistrictParty(stateData.get(state),layer,district,districtName):
    model.chamberMajority(NCSL?.states?.[state],layer);
  else if(layer==='governor'&&scope==='state')
   incumbentParty=model.partyClass(NCSL?.states?.[state]?.governor);
@@ -213,13 +213,17 @@ function render(){
    const electionYear=String(s.electionDate||'').slice(0,4)||'Most recent';
    chunks.push(heading(electionYear+' '+(layer==='stateSenate'?'State Senate':'State House')+' Election result'));
    chunks.push(...electionSummary(s));
-   chunks.push(heading(layer==='stateSenate'?'Current state senator':'Current state representative'));
-   if(s.state==='NE'&&layer==='stateSenate')chunks.push(note('Nebraska legislators serve in a nonpartisan unicameral legislature.'));
    const data=stateData.get(state);
+   const people=data?model.stateMembers(data,layer,s.district,s.districtName):[];
+   const position=layer==='stateSenate'?'Current state senator':'Current state representative';
+   chunks.push(heading(position+(people.length>1?'s':'')));
+   if(s.state==='NE'&&layer==='stateSenate')chunks.push(note('Nebraska legislators serve in a nonpartisan unicameral legislature.'));
    if(!data)chunks.push(note(statePending.has(state)?'Loading cached state legislative records…':'Individual state legislator records are not yet available for this state.'));
    else{
-    const people=model.stateMembers(data,layer,s.district);
-    chunks.push(...people.map(p=>person(p,'state')));
+    for(const p of people){
+     if(state==='ID'&&layer==='stateHouse')chunks.push(row('Seat',p.district));
+     chunks.push(person(p,'state'));
+    }
     if(!people.length&&vacancy)chunks.push(verifiedVacancyNote());
     else if(!people.length)chunks.push(note('No matching legislator in the available roster; this is not evidence that the seat is vacant.'));
     if(model.stateCompleteness(data)==='partial')chunks.push(note(
@@ -252,7 +256,9 @@ async function onSelection(selection){
   statePending.delete(key);
   if(result)stateData.set(key,result);
   repaint();
-  if(seq===renderSeq)render();
+  // A second district can be selected while its state file is in flight.
+  // Refresh the latest district for that state, never the previous one.
+  if(current?.state===key&&['stateSenate','stateHouse'].includes(current.layer))render();
  }
 }
 window.addEventListener('congressional-atlas:selection',e=>{onSelection(e.detail);});

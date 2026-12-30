@@ -26,7 +26,7 @@ for(const state of states){
   const summary={districts:shapes.length,democratic:0,republican:0,other:0,split:0,unknown:0,roster:roster.people.length};
   for(const district of shapes){
    const code=district.properties?.GEOID?.slice(2);
-   const party=model.stateDistrictParty(roster,layer,code);
+   const party=model.stateDistrictParty(roster,layer,code,district.properties?.BASENAME);
    summary[party]++;
   }
   data.sections[key]=summary;
