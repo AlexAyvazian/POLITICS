@@ -184,28 +184,33 @@ function metricGrid(values){
 /* Open States is statewide, and contains partial samples until scheduled
  * national ingestion succeeds; never treat entries as county incumbents. */
 function renderOpenStates(data,state,stateMode){
- const ds=data?.openstates?.[state.abbr],status=data?.openstatesStatus?.[state.abbr];
- const title='<h3 class="countyFactsTitle">State legislators &amp; bills · Open States</h3>';
+ if(state.abbr==='DC')return '';
+ const ds=data?.openstates?.[state.abbr],roster=data?.legislators?.[state.abbr];
+ const local=window.POLITICS_REPRESENTATION?.render(roster,state,stateMode)||'';
+ const status=data?.rosterStatus?.[state.abbr];
+ if(!local&&!ds&&!status)return '';
+ const fallback=status==='error'?'<p class="categoryNote">The state roster did not load. <button type="button" class="rosterRetry">Retry roster</button></p>':
+  status==='loading'?'<p class="categoryNote">Loading the saved state roster…</p>':'';
+ if(!ds)return local||fallback;
+ const title='<h3 class="countyFactsTitle">'+(local?'State bills':'State legislators &amp; bills')+' · Open States</h3>';
  const source='<a href="https://docs.openstates.org/api-v3/" target="_blank" rel="noopener noreferrer">Open States API and coverage</a>';
- if(!ds)return '';
  const role=(p)=>[p.role,p.district?'District '+p.district:'',p.party].filter(Boolean).join(' · ');
- const people=(ds.people||[]).slice(0,8).map(p=>
+ const people=(local?[]:ds.people||[]).map(p=>
   '<div class="countyFact"><span>'+esc(role(p)||'State legislator')+
   '</span><strong>'+esc(p.name)+'</strong></div>').join('');
- const bills=(ds.bills||[]).slice(0,8).map(b=>{
+ const bills=(ds.bills||[]).map(b=>{
   const allowed=/^https:\/\/(?:open\.pluralpolicy\.com|openstates\.org)\//.test(b.url||'');
   const text=esc(b.identifier||'Bill')+' · '+esc(b.title||'No title');
   const link=allowed?'<a href="'+esc(b.url)+'" target="_blank" rel="noopener noreferrer">'+text+'</a>':text;
   return '<div class="countyFact"><span>'+esc(b.action||'Action not reported')+
    (b.actionDate?' · '+esc(b.actionDate):'')+'</span><strong>'+link+'</strong></div>';
  }).join('');
- const context=stateMode?'':'State lawmakers and bills are shown for the entire state, not assigned to this county. ';
- return '<section class="countyMetricSection" aria-label="Open States legislation">'+title+
-  '<h4 class="countyFactsTitle">State lawmakers (sample)</h4>'+
-  (people?'<div class="countyFactGrid">'+people+'</div>':'<p class="categoryNote">No state legislator records in this snapshot.</p>')+
-  '<h4 class="countyFactsTitle">Bills and recent actions (sample)</h4>'+
-  (bills?'<div class="countyFactGrid">'+bills+'</div>':'<p class="categoryNote">No bill records in this snapshot.</p>')+
-  '<p class="countyFactSource">'+esc(context)+'Showing up to 8 of each from a partial API snapshot; not a complete legislature or voting history. Downloaded '+
+ const context=stateMode?'':'Statewide records, not actions by county government. ';
+ if(!people&&!bills)return local||fallback;
+ return (local||fallback)+'<section class="countyMetricSection" aria-label="Open States legislation">'+title+
+  (people?'<h4 class="countyFactsTitle">State lawmakers (sample)</h4><div class="countyFactGrid">'+people+'</div>':'')+
+  (bills?'<h4 class="countyFactsTitle">Bills and recent actions (sample)</h4><div class="countyFactGrid">'+bills+'</div>':'')+
+  '<p class="countyFactSource">'+esc(context)+'Partial API snapshot, not a complete session or voting history. Downloaded '+
   esc(ds.retrievedAt||'unknown')+'. '+source+'.</p></section>';
 }
 /* Congress.gov's 119th Congress House roll-call feed contains official
@@ -215,21 +220,23 @@ function renderHouseVotes(data,state,stateMode){
  const title='<h3 class="countyFactsTitle">House roll-call votes · Congress.gov</h3>';
  const source='<a href="https://api.congress.gov/" target="_blank" rel="noopener noreferrer">Official Congress.gov API</a>';
  if(!ds?.votes?.length)return '';
- const chunks=ds.votes.slice(0,6).map(v=>{
+ const chunks=ds.votes.map(v=>{
   const stateVotes=Array.isArray(v.stateVotes?.[state.abbr])?v.stateVotes[state.abbr]:[];
   const n=Number(v.voteNumber);
   if(!Number.isInteger(n)||n<1)return '';
   const identity=(v.legislationType&&v.legislationNumber?v.legislationType+' '+v.legislationNumber:'House roll call')+
    ' · Vote '+n;
-  const official='https://clerk.house.gov/Votes/2026'+n;
-  const people=stateVotes.slice(0,6).map(x=>'<div class="countyFact"><span>'+
+  const year=String(v.date||'').slice(0,4);
+  const official=/^202[56]$/.test(year)?'https://clerk.house.gov/Votes/'+year+n:'https://clerk.house.gov/Votes';
+  const row=x=>'<div class="countyFact"><span>'+
    esc(x.name||'U.S. representative')+' · '+esc(x.party||'')+
-   '</span><strong>'+esc(x.cast||'Vote unavailable')+'</strong></div>').join('');
+   '</span><strong>'+esc(x.cast||'Vote unavailable')+'</strong></div>';
+  const people=stateVotes.slice(0,6).map(row).join('');
   return '<div class="countyMetricSection"><div class="countyFactsTitle"><a href="'+
    official+'" target="_blank" rel="noopener noreferrer">'+esc(identity)+'</a></div>'+
    '<p class="categoryNote">'+esc(v.question||v.result||'Recorded vote')+' · '+esc(v.date||'Date not reported')+'</p>'+
    (people?'<div class="countyFactGrid">'+people+'</div>':'<p class="categoryNote">No individual member votes for this state in this sample.</p>')+
-   (stateVotes.length>6?'<p class="categoryNote">Showing 6 of '+stateVotes.length+' state delegation votes for this roll call.</p>':'')+'</div>';
+   extraRecords('Show remaining '+(stateVotes.length-6)+' recorded positions',stateVotes.slice(6),row,'vote-'+year+'-'+n)+'</div>';
  }).filter(Boolean).join('');
  return '<section class="countyMetricSection" aria-label="U.S. House roll calls">'+title+chunks+
   '<p class="countyFactSource">'+(stateMode?'':'These are House members from the state, not a county-specific congressional district. ')+
@@ -330,43 +337,58 @@ function renderCmsPartB(data,state,stateMode,base){
   (Number.isFinite(rate)?'The per-100k figure divides the published provider-row count by the Census ACS county populations summed across '+esc(state.name)+' ('+countiesUsed+' counties/jurisdictions represented). ':'')+
   '<a href="'+esc(ds.sourceUrl||'https://data.cms.gov/provider-summary-by-type-of-service/medicare-physician-other-practitioners/medicare-physician-other-practitioners-by-provider')+'" target="_blank" rel="noopener noreferrer">Official CMS source</a>.</p></section>';
 }
+function extraRecords(label,rows,render,key){
+ if(!rows.length)return '';
+ return '<details class="countyRosterExtra" data-extra="'+esc(key)+'"><summary>'+esc(label)+'</summary>'+
+  '<div class="countyFactGrid">'+rows.map(render).join('')+'</div></details>';
+}
 function renderCongressionalDelegation(data,state,stateMode){
  const ds=data?.congress,entry=ds?.states?.[state.abbr];
  const title='<h3 class="countyFactsTitle">Congressional delegation · political representation</h3>';
  if(!entry)return '';
- const name=member=>'<a href="https://bioguide.congress.gov/search/bio/'+
-  encodeURIComponent(member.bioguide||'')+'" target="_blank" rel="noopener noreferrer">'+esc(member.name)+'</a>';
- const senators=(entry.senators||[]).map(m=>'<div class="countyFact"><span>U.S. senator · '+
-  esc(m.party)+'</span><strong>'+name(m)+'</strong></div>').join('')||
-  '<p class="categoryNote">No currently serving U.S. senator found in this source.</p>';
+ const route='records.html#state='+encodeURIComponent(state.abbr);
+ const inTerm=ds.asOf>='2025-01-03'&&ds.asOf<'2027-01-03';
+ const card=(member,role)=>{
+  const id=/^[A-Z][0-9]{6}$/.test(member.bioguide||'')?member.bioguide:null;
+  const name=esc(member.name);
+  const bio=id?'<a href="https://bioguide.congress.gov/search/bio/'+id+'" target="_blank" rel="noopener noreferrer">'+name+'</a>':name;
+  const record=id&&inTerm?'<a class="countyRecordLink" href="'+route+'&amp;member='+id+'&amp;tab=votes" aria-label="Voting record for '+name+'">Votes &amp; disclosures →</a>':'';
+  return '<div class="countyFact"><span>'+esc(role)+' · '+esc(member.party||'Party not listed')+'</span><strong>'+bio+'</strong>'+record+'</div>';
+ };
+ const senators=(entry.senators||[]).map(m=>card(m,'U.S. senator')).join('')||
+  '<p class="categoryNote">'+(state.abbr==='DC'?'D.C. does not elect voting U.S. senators.':'No senators listed for this state in this snapshot.')+'</p>';
  const house=entry.house||[];
- const partyCounts={};
- for(const m of house)partyCounts[m.party]=(partyCounts[m.party]||0)+1;
- const breakdown=Object.entries(partyCounts).map(([p,n])=>esc(p)+': '+n).join(' · ');
- const members=stateMode?'<div class="countyFactGrid">'+house.slice(0,8).map(m=>
-  '<div class="countyFact"><span>U.S. House · District '+esc(m.district??'at-large')+
-  ' · '+esc(m.party)+'</span><strong>'+name(m)+'</strong></div>').join('')+'</div>'+
-  (house.length>8?'<p class="categoryNote">Showing 8 of '+house.length+' House members.</p>':''):'';
+ const partyCounts=new Map();
+ for(const member of house){
+  const party=member.party||'Not listed';
+  partyCounts.set(party,(partyCounts.get(party)||0)+1);
+ }
+ const breakdown=Array.from(partyCounts,([p,n])=>esc(p)+': '+n).join(' · ');
+ const row=m=>card(m,state.abbr==='DC'?'U.S. House · Delegate':m.district===0?'U.S. House · At large':
+  'U.S. House · '+(m.district==null?'District not reported':'District '+m.district));
+ const shown=stateMode?8:0;
+ const members=(shown?'<div class="countyFactGrid">'+house.slice(0,shown).map(row).join('')+'</div>':'')+
+  extraRecords(stateMode?'Show remaining '+(house.length-shown)+' House members':
+   'Browse the statewide U.S. House list ('+house.length+')',house.slice(shown),row,'house');
  const scopeNote=stateMode?'This delegation does not determine state-government control.':
   'U.S. senators represent the entire state. House districts may cross county borders; no county-specific U.S. House member is inferred.';
  return '<section class="countyMetricSection" aria-label="Political representation">'+title+
   '<div class="countyFactGrid">'+senators+'</div>'+
-  '<p class="categoryNote">State House delegation: '+house.length+' members'+
+  '<p class="categoryNote">U.S. House delegation: '+house.length+' listed'+
   (breakdown?' ('+breakdown+')':'')+'.</p>'+members+
-  '<p class="countyFactSource">'+scopeNote+' Incumbents as of '+esc(ds.asOf||'last collection')+
-  ', not election winners. <a href="https://github.com/unitedstates/congress-legislators" target="_blank" rel="noopener noreferrer">Source and methodology</a>. '+
-  'State legislators, governor, and county officials require separate verified data.</p></section>';
+  '<a class="countyRecordLink" href="'+route+'">Find a representative by address · 119th Congress →</a>'+
+  '<p class="countyFactSource">'+scopeNote+(ds.archived?' Archived roster as of ':' Incumbents as of ')+esc(ds.asOf||'last collection')+
+  ', not election winners. <a href="https://github.com/unitedstates/congress-legislators" target="_blank" rel="noopener noreferrer">Source and methodology</a>.</p></section>';
 }
 
 /* One concise collection notice replaces several tall, empty source sections.
  * None of these providers should be represented as loaded before cached data exists. */
 function renderDataCollectionStatus(data,state){
  const missing=[];
- if(!data?.openstates?.[state.abbr])missing.push('Open States');
+ if(state.abbr!=='DC'&&!data?.openstates?.[state.abbr])missing.push('Open States bills');
  if(!data?.houseVotes?.votes?.length)missing.push('House votes');
- if(!data?.bills?.[state.abbr]?.items?.length)missing.push('Bill Commons');
+ if(state.abbr!=='DC'&&!data?.bills?.[state.abbr]?.items?.length)missing.push('Bill Commons');
  if(!data?.congress?.states?.[state.abbr])missing.push('Congressional delegation');
- if(!data?.places?.counties)missing.push('CDC PLACES');
  if(!missing.length)return '';
  return '<p class="categoryNote dataStatusNote">Data still collecting: '+
   esc(missing.join(', '))+'. Available information above is shown without waiting for these sources.</p>';
@@ -821,6 +843,10 @@ function renderCard(){
  const liveSelector=activeCountyTab==='economy'?'.fredEconomicSection':activeCountyTab==='infrastructure'?'.liveEnvironmentSection':null;
  const previousLive=!selectionChanged&&lastRenderedTab===activeCountyTab&&liveSelector?card.querySelector(liveSelector):null;
  const focusedTab=card.contains(document.activeElement)?document.activeElement?.dataset?.countyTab:null;
+ const sameRepresentation=!selectionChanged&&activeCountyTab==='representation'&&lastRenderedTab===activeCountyTab;
+ const priorRoster=sameRepresentation?card.querySelector('.countyRoster'):null;
+ const focus=priorRoster?.contains(document.activeElement)?document.activeElement:null;
+ const openLists=sameRepresentation?new Set(Array.from(card.querySelectorAll('details[data-extra][open]'),e=>e.dataset.extra)):new Set();
  if(selectionChanged){
   activeCountyTab='overview';
   window.POLITICS_COUNTY_CACHE?.loadOpenStates?.(state.abbr);
@@ -840,16 +866,28 @@ function renderCard(){
   '<div id="countyFacts" class="countyFacts" role="tabpanel" aria-live="polite"></div>';
  card.querySelector('.cardClose').onclick=()=>stateMode?goHome():(sel.fips=null,render());
  card.querySelectorAll('[data-county-tab]').forEach(button=>button.addEventListener('click',()=>{
-  activeCountyTab=button.dataset.countyTab;renderCard();card.scrollTop=0;
+  activeCountyTab=button.dataset.countyTab;
+  if(activeCountyTab==='representation')window.POLITICS_COUNTY_CACHE?.loadLegislators?.(state.abbr);
+  renderCard();card.scrollTop=0;
  }));
  const target=$('countyFacts');
- if(!base?.counties){
+ if(!base?.counties&&!['representation','federal'].includes(activeCountyTab)){
   target.innerHTML='<p class="categoryNote">'+(window.POLITICS_COUNTY_CACHE?.status==='error'?
    'Saved Census statistics could not be loaded.':'Loading stored public data…')+'</p>';
   restoreCardScroll();return;
  }
  target.innerHTML=countyTabBody(activeCountyTab,data,base,state,county,stateMode,selected);
  lastRenderedTab=activeCountyTab;
+ if(activeCountyTab==='representation'){
+  const current=target.querySelector('.countyRoster');
+  if(current&&priorRoster&&priorRoster.dataset.roster===state.abbr){
+   current.replaceWith(priorRoster);focus?.focus({preventScroll:true});
+  }else window.POLITICS_REPRESENTATION?.wire(current,data?.legislators?.[state.abbr]);
+  for(const e of target.querySelectorAll('details[data-extra]'))if(openLists.has(e.dataset.extra))e.open=true;
+  target.querySelector('.rosterRetry')?.addEventListener('click',()=>{
+   window.POLITICS_COUNTY_CACHE?.loadLegislators?.(state.abbr);renderCard();
+  });
+ }
  if(previousLive&&liveSelector&&target.querySelector(liveSelector))target.querySelector(liveSelector).replaceWith(previousLive);
  else if(activeCountyTab==='infrastructure')wireLiveEnvironment(state,stateMode,selected);
  else if(activeCountyTab==='economy')wireFredEconomicContext();
