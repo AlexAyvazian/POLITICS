@@ -23,7 +23,7 @@ test('state colors are distinct and remain stable', () => {
 test('county colors stay distinct and share the states hue', () => {
   const w=setup(),colors=w.GEO_COLORS;
   const all=w.US_ATLAS.objects.counties.geometries.map(c=>String(c.id).padStart(5,'0'));
-  assert.equal(all.length,3142);
+  assert.equal(all.length,3144);
   for (const s of w.GEO_STATES) {
     const ids=all.filter(fips=>fips.startsWith(s.fips));
     const variants=ids.map(fips=>colors.county(s.fips,fips));

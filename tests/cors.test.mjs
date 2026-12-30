@@ -14,9 +14,9 @@ test('allows only the configured Render origin on actual API catalog requests',a
  assert.equal(res.status,200);
  assert.equal(res.headers.get('Access-Control-Allow-Origin'),website);
  assert.equal(res.headers.get('Vary'),'Origin');
- assert.match(res.headers.get('Access-Control-Allow-Methods'),'GET');
+ assert.match(res.headers.get('Access-Control-Allow-Methods'),/\bGET\b/);
  const data=await res.json();
- assert.equal(data.providers.length,27);
+ assert.equal(data.providers.length,26);
 });
 
 test('blocks CORS for a disallowed browser origin without disrupting direct JSON access',async()=>{

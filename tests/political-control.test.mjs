@@ -34,5 +34,6 @@ test('the unchanged map shows source-labeled political control in state and coun
  assert.match(js,/renderStatePoliticalControl/);
  assert.match(js,/2026-10-06|asOf/);
  assert.match(js,/State-level control; does not determine which party governs this county/);
- assert.ok(!/\bfetch\s*\(/.test(js));
+ const control=js.slice(js.indexOf('function renderStatePoliticalControl('),js.indexOf('function renderCongressionalDelegation('));
+ assert.doesNotMatch(control,/\bfetch\s*\(/);
 });

@@ -2,12 +2,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const read=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8');
+const assertNoProviderSelection=map=>{
+ const selection=map.slice(map.indexOf('function renderCard()'),map.indexOf('function renderSearch()'));
+ assert.doesNotMatch(selection,/\bfetch(?:LiveEnvironment|FccBroadbandSnapshot)?\s*\(/);
+ assert.match(selection,/POLITICS_COUNTY_CACHE/);
+ const fetchCalls=map.match(/\bfetch\s*\(/g)||[];
+ assert.equal(fetchCalls.length,2,'Only the explicit live-source and local FCC snapshot helpers may fetch');
+ assert.match(map,/async function fetchLiveEnvironment\(path\)[\s\S]*?fetch\(GATEWAY\+path/);
+ assert.match(map,/async function fetchFccBroadbandSnapshot\(\)[\s\S]*?fetch\('assets\/data\/county\/fcc-broadband-availability.json'/);
+};
 test('one map uses saved county snapshots and no provider API on state or county clicks',()=>{
  const map=read('assets/js/map.js'),cache=read('assets/js/county-cache.js');
  assert.match(map,/renderCard/);
  assert.match(map,/stateLightTrace/);
  assert.match(map,/getStateAverages/);
- assert.ok(!/\bfetch\s*\(/.test(map));
+ assertNoProviderSelection(map);
  assert.match(cache,/\/api\/county-snapshot/);
  assert.match(cache,/\/api\/category-snapshot/);
  assert.match(cache,/\/api\/state-snapshot/);
@@ -20,8 +29,8 @@ test('same page contains state, county interaction, and seven Census categories'
  assert.match(map,/stateMode\?goHome/);
  assert.match(map,/stateSelectedBoundary/);
 });
-test('public data sources and health page is navigable from the County Atlas',()=>{
- assert.match(read('index.html'),/href="sources\.html"/i);
+test('retired internal data sources and health page is not public',()=>{
+ assert.doesNotMatch(read('index.html'),/href="sources\.html"/i);
 });
 test('one scheduled trigger coordinates category refreshes instead of 27 crons',()=>{
  const config=JSON.parse(read('wrangler.jsonc'));
@@ -37,7 +46,7 @@ test('keyless health and political data render in the same county/state card wit
  assert.match(read('workers/politics-gateway.mjs'),/Loneliness/);
  assert.match(map,/Congressional delegation/);
  assert.match(map,/may cross county borders/);
- assert.ok(!/\bfetch\s*\(/.test(map),'Map selection must use stored data only');
+ assertNoProviderSelection(map);
 });
 
 test('Open States and Congress.gov official House votes populate same map card using stored snapshots',()=>{
@@ -49,5 +58,5 @@ test('Open States and Congress.gov official House votes populate same map card u
  assert.match(map,/Open States/);
  assert.match(map,/Congress\.gov/);
  assert.match(map,/House roll-call votes/);
- assert.ok(!/\bfetch\s*\(/.test(map));
+ assertNoProviderSelection(map);
 });

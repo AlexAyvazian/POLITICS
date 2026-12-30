@@ -107,9 +107,13 @@ let stateFeatures=[],countyFeatures=[],stateShapes=new Map(),byState=new Map();
 let stateTotals=new Map(),countyTotals=new Map(),agencyRows=[],contractorRows=[],agencyFilter='all';
 let contractorCacheKey='',contractorLoading=false;
 let width=0,height=0,loadGeneration=0,detailGeneration=0,modalAbort=null;
+let countyRequestGeneration=0, mapSelectionGeneration=0, refreshController=null;
+const contractorRequests=new Map();
+const countyName=f=>window.GEO_UTIL.countyName(f);
 
 function esc(v){return String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');}
 function formatMoney(v){
+ if(v===null||v===undefined||(typeof v==='string'&&!v.trim()))return 'Unavailable';
  const n=Number(v);
  if(!Number.isFinite(n))return 'Unavailable';
  const a=Math.abs(n),sign=n<0?'-':'';
@@ -137,6 +141,7 @@ function countyColor(abbr,fips){
 }
 function fiscalYear(){return $('fiscalYear')?.value||'all';}
 function awardType(){return $('awardType')?.value||'all';}
+function filterKey(){return fiscalYear()+'|'+awardType();}
 function filterLabel(){
  const fy=fiscalYear()==='all'?'FY2024–Present':'FY'+fiscalYear();
  const type=$('awardType')?.selectedOptions?.[0]?.textContent||'All awards';
@@ -237,7 +242,7 @@ function renderUS(){
   .attr('tabindex',0).attr('role','button')
   .attr('aria-label',d=>(sfips[String(d.id).padStart(2,'0')]?.name||d.properties?.name||'State')+' federal spending')
   .on('mousemove',(e,d)=>{
-   const st=sfips[String(d.id).padStart(2,'0')];if(st)showTip(e,st.name,stateTotals.get(st.abbr)||0,filterLabel());
+   const st=sfips[String(d.id).padStart(2,'0')];if(st)showTip(e,st.name,stateTotals.get(st.abbr),filterLabel());
   })
   .on('mouseleave',hideTip)
   .on('click',(e,d)=>{const st=sfips[String(d.id).padStart(2,'0')];if(st)selectState(st.abbr);})
@@ -261,10 +266,10 @@ function renderState(){
   .style('--map-fill',d=>countyColor(st.abbr,String(d.id).padStart(5,'0')).fill)
   .style('--map-hover',d=>countyColor(st.abbr,String(d.id).padStart(5,'0')).hover)
   .style('--map-glow',d=>countyColor(st.abbr,String(d.id).padStart(5,'0')).glow)
-  .attr('tabindex',0).attr('role','button').attr('aria-label',d=>(d.properties?.name||'County')+' County federal spending')
+  .attr('tabindex',0).attr('role','button').attr('aria-label',d=>countyName(d)+' federal spending')
   .on('mousemove',(e,d)=>{
    const fips=String(d.id).padStart(5,'0');
-   showTip(e,(d.properties?.name||'County')+' County',countyTotals.get(fips)||0,st.name);
+   showTip(e,countyName(d),countyTotals.get(fips),st.name);
   })
   .on('mouseleave',hideTip)
   .on('click',(e,d)=>selectCounty(String(d.id).padStart(5,'0')))
@@ -278,11 +283,11 @@ function renderSelection(){
  const box=$('federalSelection');
  if(sel.abbr&&sel.fips){
   const st=sabbr[sel.abbr],feature=countyFeatures.find(c=>String(c.id).padStart(5,'0')===sel.fips);
-  box.innerHTML='<strong>'+esc(feature?.properties?.name||'County')+' County, '+esc(st?.name||sel.abbr)+'</strong><span>'+
-   esc(formatMoney(countyTotals.get(sel.fips)||0))+' obligations · '+esc(filterLabel())+'</span>';
+  box.innerHTML='<strong>'+esc(countyName(feature))+', '+esc(st?.name||sel.abbr)+'</strong><span>'+
+   esc(formatMoney(countyTotals.get(sel.fips)))+' obligations · '+esc(filterLabel())+'</span>';
  }else if(sel.abbr){
   const st=sabbr[sel.abbr];
-  box.innerHTML='<strong>'+esc(st?.name||sel.abbr)+'</strong><span>'+esc(formatMoney(stateTotals.get(sel.abbr)||0))+
+  box.innerHTML='<strong>'+esc(st?.name||sel.abbr)+'</strong><span>'+esc(formatMoney(stateTotals.get(sel.abbr)))+
    ' obligations statewide · '+esc(filterLabel())+' · select a county for local awards</span>';
  }else{
   box.innerHTML='<strong>United States</strong><span>Select a state, then a county, to inspect federal award obligations · '+esc(filterLabel())+'</span>';
@@ -294,28 +299,32 @@ async function loadStateTotals(signal){
  for(const row of data.results||[]){
   const raw=String(row.shape_code||'').toUpperCase();
   const st=sabbr[raw]||sfips[raw.padStart(2,'0')];
-  if(st)next.set(st.abbr,Number(row.aggregated_amount)||0);
+  if(st&&row.aggregated_amount!==null&&row.aggregated_amount!==undefined&&String(row.aggregated_amount).trim()!==''&&Number.isFinite(Number(row.aggregated_amount)))next.set(st.abbr,Number(row.aggregated_amount));
  }
- stateTotals=next;
+ if(!signal?.aborted)stateTotals=next;
 }
 async function loadCountyTotals(abbr,signal){
+ const generation=++countyRequestGeneration,key=filterKey();
  const data=await getSpending({mode:'geography',layer:'county',state:abbr,fy:fiscalYear(),award_type:awardType()},signal);
  const next=new Map();
  for(const row of data.results||[]){
   const fips=String(row.shape_code||'').padStart(5,'0');
-  if(/^\d{5}$/.test(fips))next.set(fips,Number(row.aggregated_amount)||0);
+  if(/^\d{5}$/.test(fips)&&fips.startsWith(sabbr[abbr]?.fips)&&row.aggregated_amount!==null&&row.aggregated_amount!==undefined&&String(row.aggregated_amount).trim()!==''&&Number.isFinite(Number(row.aggregated_amount)))next.set(fips,Number(row.aggregated_amount));
  }
- countyTotals=next;
+ if(signal?.aborted||generation!==countyRequestGeneration||sel.abbr!==abbr||filterKey()!==key)return false;
+ countyTotals=next;return true;
 }
 async function selectState(abbr){
  if(!sabbr[abbr])return;
+ const selection=++mapSelectionGeneration,key=filterKey();
  sel.abbr=abbr;sel.fips=null;countyTotals=new Map();
  $('federalMapStatus').textContent='Loading '+sabbr[abbr].name+' counties…';
  renderState();
  try{
-  await loadCountyTotals(abbr);
+  if(!await loadCountyTotals(abbr)||selection!==mapSelectionGeneration||key!==filterKey())return;
   $('federalMapStatus').textContent=(byState.get(sabbr[abbr].fips)||[]).length.toLocaleString()+' county boundaries · '+filterLabel();
  }catch(e){
+  if(selection!==mapSelectionGeneration||key!==filterKey())return;
   $('federalMapStatus').textContent='County spending unavailable: '+e.message;
  }
  renderState();
@@ -325,7 +334,7 @@ function selectCounty(fips){
  sel.fips=fips;renderState();
  openLocationModal(fips);
 }
-function resetMap(){sel.abbr=null;sel.fips=null;countyTotals=new Map();renderUS();$('federalMapStatus').textContent=filterLabel();}
+function resetMap(){mapSelectionGeneration++;countyRequestGeneration++;sel.abbr=null;sel.fips=null;countyTotals=new Map();renderUS();$('federalMapStatus').textContent=filterLabel();}
 
 function logoCandidates(row){
  const files=[];
@@ -376,6 +385,7 @@ async function loadAgencyPages(mode,signal){
 }
 async function loadAgencies(signal){
  const [top,sub]=await Promise.all([loadAgencyPages('agency',signal),loadAgencyPages('subagency',signal)]);
+ if(signal?.aborted)return;
  agencyRows=normalizeAgencyRows(top,sub);
  if(agencyFilter!=='contractors')renderAgencyDirectory();
 }
@@ -395,26 +405,34 @@ function normalizeContractorRows(rows){
  }).sort((a,b)=>Math.abs(b.amount)-Math.abs(a.amount)||a.name.localeCompare(b.name));
 }
 async function loadPrivateContractors(signal){
- const key=fiscalYear();
- if(contractorCacheKey===key&&contractorRows.length)return contractorRows;
- if(contractorLoading)return contractorRows;
+ const key=filterKey();
+ if(contractorCacheKey===key)return contractorRows;
+ const previous=contractorRequests.get(key);
+ if(previous&&!previous.signal?.aborted)return previous.promise;
  contractorLoading=true;
- try{
-  const rows=[];
-  for(let page=1;page<=5;page++){
-   const data=await postUSA(USA_SPENDING_RECIPIENT_ENDPOINT,{
-    filters:privateBusinessFilters(),
-    limit:100,page,spending_level:'transactions'
-   },signal);
-   rows.push(...(data.results||[]));
-   if(!data.page_metadata?.hasNext)break;
+ const entry={signal};
+ const task=(async()=>{
+  try{
+   const rows=[];
+   for(let page=1;page<=5;page++){
+    if(signal?.aborted||filterKey()!==key)return [];
+    const data=await postUSA(USA_SPENDING_RECIPIENT_ENDPOINT,{
+     filters:privateBusinessFilters(),limit:100,page,spending_level:'transactions'
+    },signal);
+    rows.push(...(data.results||[]));
+    if(!data.page_metadata?.hasNext)break;
+   }
+   if(signal?.aborted||filterKey()!==key||contractorRequests.get(key)!==entry)return [];
+   contractorRows=normalizeContractorRows(rows);
+   contractorCacheKey=key;
+   return contractorRows;
+  }finally{
+   if(contractorRequests.get(key)===entry)contractorRequests.delete(key);
+   if(filterKey()===key&&!contractorRequests.has(key))contractorLoading=false;
   }
-  contractorRows=normalizeContractorRows(rows);
-  contractorCacheKey=key;
-  return contractorRows;
- }finally{
-  contractorLoading=false;
- }
+ })();
+ entry.promise=task;contractorRequests.set(key,entry);
+ return task;
 }
 function renderAgencyDirectory(){
  const root=$('agencyDirectory'),q=String($('agencySearch').value||'').trim().toLowerCase();
@@ -626,8 +644,8 @@ function renderAgencyDetails(row,details,children){
 }
 function renderLocationDetails(fips,details){
  const feature=countyFeatures.find(c=>String(c.id).padStart(5,'0')===fips),st=sabbr[sel.abbr],counts=details.awardCounts||{};
- const awards=totalAwardCount(counts),name=(feature?.properties?.name||'County')+' County, '+(st?.name||sel.abbr);
- return '<div class="agencyModalMetrics"><div class="agencyMetric"><span>Award obligations</span><strong>'+esc(formatMoney(countyTotals.get(fips)||0))+'</strong></div>'+
+ const awards=totalAwardCount(counts),name=countyName(feature)+', '+(st?.name||sel.abbr);
+ return '<div class="agencyModalMetrics"><div class="agencyMetric"><span>Award obligations</span><strong>'+esc(formatMoney(countyTotals.get(fips)))+'</strong></div>'+
   '<div class="agencyMetric"><span>Awards</span><strong>'+awards.toLocaleString('en-US')+'</strong></div>'+
   '<div class="agencyMetric"><span>Period</span><strong>'+esc(fiscalYear()==='all'?'FY2024–Present':'FY'+fiscalYear())+'</strong></div></div>'+
   '<div class="detailSummaryLine"><span>'+esc(name)+'</span><span>'+esc($('awardType').selectedOptions[0]?.textContent||'All awards')+'</span></div>'+
@@ -698,9 +716,9 @@ async function openAgencyModal(row){
 async function openLocationModal(fips){
  const modal=$('agencyModal'),body=$('agencyModalBody'),{generation,signal}=beginModalLoad();
  const feature=countyFeatures.find(c=>String(c.id).padStart(5,'0')===fips),st=sabbr[sel.abbr];
- const countyName=(feature?.properties?.name||'County')+' County';
+ const locationName=countyName(feature);
  body.innerHTML='<div class="agencyModalIdentity locationModalIdentity"><div class="agencyModalLogo locationModalMark"><span>'+esc(sel.abbr)+'</span></div><div>'+
-  '<span class="paneKicker">County place of performance</span><h2 id="agencyModalTitle">'+esc(countyName)+'</h2><p>'+esc(st?.name||sel.abbr)+' · '+esc(filterLabel())+'</p></div></div>'+
+  '<span class="paneKicker">County place of performance</span><h2 id="agencyModalTitle">'+esc(locationName)+'</h2><p>'+esc(st?.name||sel.abbr)+' · '+esc(filterLabel())+'</p></div></div>'+
   '<div id="agencyDetailData">'+modalLoading()+'</div>';
  modal.hidden=false;document.body.style.overflow='hidden';modal.querySelector('.agencyModalClose')?.focus();
  try{
@@ -721,7 +739,11 @@ function closeAgencyModal(){
 
 async function refreshAll(){
  const generation=++loadGeneration;
- const controller=new AbortController();
+ refreshController?.abort();
+ const controller=new AbortController();refreshController=controller;
+ stateTotals=new Map();countyTotals=new Map();agencyRows=[];
+ if(contractorCacheKey!==filterKey()){contractorRows=[];contractorCacheKey='';}
+ renderSelection();
  $('federalMapStatus').textContent='Loading '+filterLabel()+'…';
  if(agencyFilter==='contractors')$('agencyDirectory').innerHTML='<div class="agencyLoading">Loading private companies and federal contractors…</div>';
  else $('agencyDirectory').innerHTML='<div class="agencyLoading">Loading federal agencies…</div>';
@@ -750,10 +772,13 @@ function bind(){
  for(const btn of document.querySelectorAll('[data-agency-filter]'))btn.addEventListener('click',async()=>{
   agencyFilter=btn.dataset.agencyFilter;
   document.querySelectorAll('[data-agency-filter]').forEach(x=>x.classList.toggle('active',x===btn));
-  if(agencyFilter==='contractors'&&(!contractorRows.length||contractorCacheKey!==fiscalYear())){
+  if(agencyFilter==='contractors'&&(!contractorRows.length||contractorCacheKey!==filterKey())){
    $('agencyDirectoryTitle').textContent='Private Companies & Contractors';
    $('agencyDirectory').innerHTML='<div class="agencyLoading">Loading private companies and federal contractors…</div>';
-   try{await loadPrivateContractors();}catch(e){$('agencyDirectory').innerHTML='<div class="agencyEmpty">Contractor data unavailable: '+esc(e.message)+'</div>';return;}
+   const key=filterKey();
+   try{await loadPrivateContractors();}catch(e){
+    if(agencyFilter==='contractors'&&filterKey()===key)$('agencyDirectory').innerHTML='<div class="agencyEmpty">Contractor data unavailable: '+esc(e.message)+'</div>';return;
+   }
   }
   renderDirectory();
  });

@@ -44,7 +44,7 @@ function usLayout(){
 function chrome(){
   const state=sabbr[sel.abbr],county=counties.get(sel.fips);
   $('crumb').hidden=!state;
-  if(state)$('crumbText').textContent=state.name+(county?' › '+county.properties.name+' County':'');
+  if(state)$('crumbText').textContent=state.name+(county?' › '+model.countyName(county):'');
   $('backBtn').hidden=!state;
   $('modeBadge').textContent=state?state.name+(county?' · County':' · State averages'):'U.S. map';
   $('navStats').textContent=stateFeatures.length+' regions · '+countyFeatures.length.toLocaleString()+' county boundaries';
@@ -119,8 +119,8 @@ function renderState(opts){
     .style('--geo-fill',d=>colors.county(state.fips,String(d.id).padStart(5,'0')).fill)
     .style('--geo-hover',d=>colors.county(state.fips,String(d.id).padStart(5,'0')).hover)
     .style('--geo-dark',parentColor.dark).style('--geo-glow',parentColor.glow)
-    .attr('role','button').attr('tabindex',0).attr('aria-label',d=>d.properties.name+' County')
-    .on('mousemove',(e,d)=>showTip(e,'<b>'+esc(d.properties.name)+' County</b><br>'+esc(state.name)+' · FIPS '+String(d.id).padStart(5,'0')))
+    .attr('role','button').attr('tabindex',0).attr('aria-label',d=>model.countyName(d))
+    .on('mousemove',(e,d)=>showTip(e,'<b>'+esc(model.countyName(d))+'</b><br>'+esc(state.name)+' · FIPS '+String(d.id).padStart(5,'0')))
     .on('mouseleave',hideTip)
     .on('click',(e,d)=>selectCounty(String(d.id).padStart(5,'0')))
     .on('keydown',(e,d)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selectCounty(String(d.id).padStart(5,'0'));}});
@@ -407,7 +407,7 @@ const COUNTY_DATA_TABS=[
  ['federal','Federal Money'],
  ['representation','Representation']
 ];
-let lastCardSelection=null,activeCountyTab='overview';
+let lastCardSelection=null,activeCountyTab='overview',lastRenderedTab=null;
 function countyTabs(){
  return '<div class="countyDataTabs" role="tablist" aria-label="Explore local data">'+COUNTY_DATA_TABS.map(([key,label])=>
   '<button type="button" class="countyDataTab" role="tab" data-county-tab="'+key+'" aria-selected="'+(activeCountyTab===key)+'">'+esc(label)+'</button>'
@@ -502,7 +502,7 @@ function renderBlsLaborMarket(data,stateMode,selected){
    ['Employed residents',row.employed,'count'],
    ['Unemployed residents',row.unemployed,'count']
   ])+
-  '<p class="countyFactSource">BLS Local Area Unemployment Statistics · '+esc(ds.period||'latest month')+
+  '<p class="countyFactSource">BLS Local Area Unemployment Statistics · '+esc(row.period||ds.period||'observation month not provided')+
   ' · '+esc(ds.seasonalAdjustment||'Not seasonally adjusted')+
   ' · estimates by place of residence. This monthly labor-market series is different from the Census ACS five-year unemployment estimate above. '+
   '<a href="'+esc(ds.sourceUrl||'https://www.bls.gov/lau/tables.htm')+'" target="_blank" rel="noopener noreferrer">Official BLS source</a>.</p></section>';
@@ -510,15 +510,14 @@ function renderBlsLaborMarket(data,stateMode,selected){
 function renderBeaIncome(data,stateMode,selected){
  const ds=data?.bea;
  if(!ds?.counties)return '<p class="categoryNote">BEA county personal-income data has not been stored yet.</p>';
- if(stateMode)return '<section class="countyMetricSection"><h3 class="countyFactsTitle">Annual personal income · BEA</h3><p class="categoryNote">Select a county to see the official BEA per-capita personal-income measure. Statewide BEA figures are kept separate rather than averaging county values.</p></section>';
- const row=ds.counties?.[selected];
+ const row=stateMode?ds.states?.[selected]:ds.counties?.[selected];
  if(!row||typeof row.perCapitaPersonalIncome!=='number')
-  return '<p class="categoryNote">No stored BEA per-capita personal-income figure is available for this county.</p>';
+  return '<p class="categoryNote">No published BEA per-capita personal-income figure matches this '+(stateMode?'state':'county or county-equivalent')+'. Some BEA combined areas have no separate county value; no value is estimated or assigned from another geography.</p>';
  return '<section class="countyMetricSection beaIncomeSection" aria-label="BEA county personal income">'+
   '<h3 class="countyFactsTitle">Annual personal income · U.S. Bureau of Economic Analysis</h3>'+
-  metricGrid([['Per capita personal income',row.perCapitaPersonalIncome,'currency']])+
+  metricGrid([[stateMode?'State per capita personal income':'Per capita personal income',row.perCapitaPersonalIncome,'currency']])+
   '<p class="countyFactSource">BEA CAINC1 · '+esc(String(ds.year||'latest published year'))+
-  ' · current dollars. BEA personal income includes wages, proprietors’ income, dividends, interest, rents, and government benefits and is assigned to where people live. This is a different concept and vintage from the Census ACS income measures above. '+
+  ' · current dollars. '+(stateMode?'Official statewide value, not an average of counties. ':'Exact published geography; combined areas are not apportioned. ')+'BEA personal income includes wages, proprietors’ income, dividends, interest, rents, and government benefits and is assigned to where people live. This is a different concept and vintage from the Census ACS income measures above. '+
   '<a href="'+esc(ds.sourceUrl||'https://www.bea.gov/data/income-saving/personal-income-by-county')+'" target="_blank" rel="noopener noreferrer">Official BEA source</a>.</p></section>';
 }
 function renderFredEconomicContext(){
@@ -548,14 +547,15 @@ function renderFredEconomicLive(payload,series){
 function wireFredEconomicContext(){
  const section=document.querySelector('#countyFacts .fredEconomicSection');if(!section)return;
  const result=section.querySelector('[data-fred-result]');
+ let generation=0;
  section.querySelectorAll('[data-fred-series]').forEach(button=>button.addEventListener('click',async()=>{
-  const series=button.dataset.fredSeries;
+  const turn=++generation,series=button.dataset.fredSeries;
   if(result)result.innerHTML='<p class="categoryNote">Loading '+esc(button.textContent)+'…</p>';
   try{
    const payload=await fetchLiveEnvironment('/api/fred?series='+encodeURIComponent(series)+'&limit=12');
-   if(result?.isConnected)result.innerHTML=renderFredEconomicLive(payload,series);
+   if(result?.isConnected&&turn===generation)result.innerHTML=renderFredEconomicLive(payload,series);
   }catch(error){
-   if(result?.isConnected)result.innerHTML='<p class="categoryNote">FRED could not be loaded right now: '+esc(error?.message||'request failed')+'</p>';
+   if(result?.isConnected&&turn===generation)result.innerHTML='<p class="categoryNote">FRED could not be loaded right now: '+esc(error?.message||'request failed')+'</p>';
   }
  }));
 }
@@ -715,11 +715,13 @@ function wireLiveEnvironment(state,stateMode,selected){
  const section=document.querySelector('#countyFacts .liveEnvironmentSection');
  if(!section)return;
  const result=section.querySelector('[data-live-result]');
- const write=html=>{if(result?.isConnected)result.innerHTML=html;};
+ let generation=0;
+ const write=(html,turn)=>{if(result?.isConnected&&turn===generation)result.innerHTML=html;};
  const load=async(source,path,renderer)=>{
-  write('<p class="categoryNote">Loading '+esc(source)+'…</p>');
-  try{write(renderer(await fetchLiveEnvironment(path)));}
-  catch(error){write('<p class="categoryNote">'+esc(source)+' could not be loaded right now: '+esc(error?.message||'request failed')+'</p>');}
+  const turn=++generation;
+  write('<p class="categoryNote">Loading '+esc(source)+'…</p>',turn);
+  try{write(renderer(await fetchLiveEnvironment(path)),turn);}
+  catch(error){write('<p class="categoryNote">'+esc(source)+' could not be loaded right now: '+esc(error?.message||'request failed')+'</p>',turn);}
  };
  section.querySelector('[data-live-source="noaa"]')?.addEventListener('click',()=>load('NOAA','/api/noaa?county='+encodeURIComponent(selected)+'&days=30&limit=20',renderNoaaLive));
  section.querySelector('[data-live-source="usgs"]')?.addEventListener('click',()=>load('USGS','/api/usgs?county='+encodeURIComponent(selected)+'&limit=20',renderUsgsLive));
@@ -729,7 +731,8 @@ function wireLiveEnvironment(state,stateMode,selected){
    load('FCC broadband metadata','/api/fcc_broadband',payload=>renderFccLive(payload,selected));
    return;
   }
-  write('<p class="categoryNote">Loading stored FCC county broadband availability…</p>');
+  const turn=++generation;
+  write('<p class="categoryNote">Loading stored FCC county broadband availability…</p>',turn);
   try{
    const snapshot=await fetchFccBroadbandSnapshot(),row=snapshot?.counties?.[selected];
    if(!row)throw Error('No stored FCC county row is available for this geography');
@@ -737,15 +740,15 @@ function wireLiveEnvironment(state,stateMode,selected){
     release:{date:snapshot.releaseDate,label:snapshot.releaseLabel,processUuid:snapshot.processUuid},
     county:{geoid:selected,...row},
     providers:[]
-   }},selected));
+   }},selected),turn);
   }catch(error){
-   write('<p class="categoryNote">FCC county broadband availability could not be loaded right now: '+esc(error?.message||'request failed')+'</p>');
+   write('<p class="categoryNote">FCC county broadband availability could not be loaded right now: '+esc(error?.message||'request failed')+'</p>',turn);
   }
  });
  section.querySelector('[data-airnow-form]')?.addEventListener('submit',event=>{
   event.preventDefault();
   const input=event.currentTarget.querySelector('input'),zip=String(input?.value||'').trim();
-  if(!/^\d{5}$/.test(zip)){write('<p class="categoryNote">Enter a five-digit ZIP code for the AirNow lookup.</p>');return;}
+  if(!/^\d{5}$/.test(zip)){write('<p class="categoryNote">Enter a five-digit ZIP code for the AirNow lookup.</p>',++generation);return;}
   load('AirNow','/api/airnow?zip='+encodeURIComponent(zip),renderAirNowLive);
  });
 }
@@ -811,10 +814,13 @@ function countyTabBody(tab,data,base,state,county,stateMode,selected){
 }
 function renderCard(){
  const card=$('selectedCard'),county=counties.get(sel.fips),state=sabbr[sel.abbr];
- if(!state){lastCardSelection=null;card.hidden=true;return;}
+ if(!state){lastCardSelection=null;lastRenderedTab=null;card.hidden=true;return;}
  const selectionKey=sel.abbr+'|'+(sel.fips||'');
  const selectionChanged=selectionKey!==lastCardSelection;
  const priorScroll=card.scrollTop;
+ const liveSelector=activeCountyTab==='economy'?'.fredEconomicSection':activeCountyTab==='infrastructure'?'.liveEnvironmentSection':null;
+ const previousLive=!selectionChanged&&lastRenderedTab===activeCountyTab&&liveSelector?card.querySelector(liveSelector):null;
+ const focusedTab=card.contains(document.activeElement)?document.activeElement?.dataset?.countyTab:null;
  if(selectionChanged){
   activeCountyTab='overview';
   window.POLITICS_COUNTY_CACHE?.loadOpenStates?.(state.abbr);
@@ -825,10 +831,10 @@ function renderCard(){
  const base=data?.core||null;
  const stateMode=!county;
  const selected=stateMode?state.fips:sel.fips;
- const restoreCardScroll=()=>{card.scrollTop=selectionChanged?0:priorScroll;};
+ const restoreCardScroll=()=>{card.scrollTop=selectionChanged?0:priorScroll;if(focusedTab)card.querySelector('[data-county-tab="'+focusedTab+'"]')?.focus({preventScroll:true});};
  card.hidden=false;
  card.innerHTML='<button class="cardClose" type="button" aria-label="'+(stateMode?'Return to U.S. map':'Return to state averages')+'">×</button>'+
-  '<div class="countyName">'+esc(stateMode?state.name:county.properties.name+' County')+'</div>'+
+  '<div class="countyName">'+esc(stateMode?state.name:model.countyName(county))+'</div>'+
   '<div class="cardSub">'+(stateMode?'State-level overview · Selected state boundary':esc(state.name)+' · FIPS '+esc(sel.fips))+'</div>'+
   countyTabs()+
   '<div id="countyFacts" class="countyFacts" role="tabpanel" aria-live="polite"></div>';
@@ -843,8 +849,10 @@ function renderCard(){
   restoreCardScroll();return;
  }
  target.innerHTML=countyTabBody(activeCountyTab,data,base,state,county,stateMode,selected);
- if(activeCountyTab==='infrastructure')wireLiveEnvironment(state,stateMode,selected);
- if(activeCountyTab==='economy')wireFredEconomicContext();
+ lastRenderedTab=activeCountyTab;
+ if(previousLive&&liveSelector&&target.querySelector(liveSelector))target.querySelector(liveSelector).replaceWith(previousLive);
+ else if(activeCountyTab==='infrastructure')wireLiveEnvironment(state,stateMode,selected);
+ else if(activeCountyTab==='economy')wireFredEconomicContext();
  restoreCardScroll();
 }
 
@@ -864,7 +872,7 @@ function renderSearch(){
   const hits=model.search(q,states,countyFeatures,sfips);
   box._hits=hits;box.hidden=q.trim().length<2;
   box.innerHTML=hits.length?hits.map((h,i)=>
-    '<button type="button" class="listItem" data-index="'+i+'"><b>'+esc(h.type==='state'?h.name:h.name+' County')+'</b>'+
+    '<button type="button" class="listItem" data-index="'+i+'"><b>'+esc(h.type==='state'?h.name:(h.fullName||h.name+' County'))+'</b>'+
     '<span class="pill">'+(h.type==='state'?'State':esc(h.stateName)+' · '+h.fips)+'</span></button>'
   ).join(''):'<div class="muted" style="padding:12px">No matching states or counties</div>';
 }
