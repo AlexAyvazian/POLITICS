@@ -6,6 +6,7 @@ import gzip
 import os
 import re
 import subprocess
+import time
 import unicodedata
 import zipfile
 from datetime import date, timedelta, datetime
@@ -24,7 +25,14 @@ VOTERIST = "https://www.voterist.com/api/public/candidates"
 
 
 def read(url, optional=False):
-    response = subprocess.run(["curl", "--compressed", "--retry", "2", "--max-time", "35", "-sSL", "-w", "%{http_code}", url], capture_output=True, check=True).stdout
+    command = ["curl", "--compressed", "--retry", "2", "--max-time", "35"]
+    if urlsplit(url).hostname == "en.wikipedia.org":
+        # Be a polite, identifiable client. curl's transient-error retries
+        # respect Retry-After; do not keep retrying indefinitely.
+        time.sleep(1.25)
+        command += ["--retry-max-time", "90", "--user-agent",
+                    "POLITICS candidate roster updater (https://github.com/AlexAyvazian/POLITICS)"]
+    response = subprocess.run(command + ["-sSL", "-w", "%{http_code}", url], capture_output=True, check=True).stdout
     if optional and response[-3:] == b"404":
         return None
     if response[-3:] != b"200":
@@ -266,9 +274,10 @@ def declarations(today):
                 specs[target] = (target, year, state_names[state], office)
         year += 1
     records=[]
-    with ThreadPoolExecutor(max_workers=5) as pool:
-        for batch in pool.map(declared_race, specs.values()):
-            records.extend(batch)
+    # Fetch sequentially rather than swamping Wikipedia with parallel
+    # requests. Stop this enrichment pass on persistent transport errors.
+    for spec in specs.values():
+        records.extend(declared_race(spec))
     return records
 
 
@@ -419,7 +428,7 @@ def federal_candidates(today):
     return records
 
 
-def candidates(today, voters):
+def candidates(today, voters, *, past=None, declaration_state=None):
     result = []
     for v in voters:
         if (v.get("electionDate") or "") < max(str(today), "2027-01-01") or v.get("management",{}).get("lifecycleStatus") not in (None,"active"):
@@ -432,7 +441,32 @@ def candidates(today, voters):
     seen={(norm(r["name"]),r["state"],norm(r["office"]),r["year"]) for r in result}
     result.extend(r for r in fec.values() if (norm(r["name"]),r["state"],norm(r["office"]),r["year"]) not in seen)
     entries = {(norm(r["name"]),r["year"],r["state"],norm(r["office"])): r for r in result}
-    for record in declarations(today):
+    past = past if past is not None else (json.loads(OUT.read_text()) if OUT.exists() else {})
+    declaration_state = declaration_state if declaration_state is not None else {}
+    try:
+        declared = declarations(today)
+    except (RuntimeError, subprocess.SubprocessError) as exc:
+        # A partial scan cannot establish that candidates have withdrawn.
+        # Keep the last complete Wikipedia enrichment while independently
+        # refreshed Voterist and FEC records continue to update.
+        checkpoint = past.get("declarationsAsOf") or past.get("asOf")
+        if not checkpoint or not isinstance(past.get("upcoming"), list):
+            raise
+        print(f"::warning::Wikipedia declarations refresh incomplete ({exc}); "
+              f"retaining previous declarations from {checkpoint}", flush=True)
+        declaration_state.update(declarationsAsOf=checkpoint, declarationsStatus="cached")
+        declared = [dict(r) for r in past["upcoming"]
+                    if (r.get("source", "").startswith("https://en.wikipedia.org/wiki/")
+                        and r.get("year", 0) >= max(today.year, 2027))]
+        # Previously merged citations may have contributed campaign links
+        # to independently verified candidates rather than separate rows.
+        for old in past["upcoming"]:
+            key = (norm(old["name"]), old["year"], old["state"], norm(old["office"]))
+            if key in entries and old.get("campaign") and not entries[key].get("campaign"):
+                entries[key]["campaign"] = old["campaign"]
+    else:
+        declaration_state.update(declarationsAsOf=str(today), declarationsStatus="fresh")
+    for record in declared:
         key=(norm(record["name"]),record["year"],record["state"],norm(record["office"]))
         if key not in entries: entries[key]=record
         elif record.get("campaign"): entries[key]["campaign"]=record["campaign"]
@@ -469,8 +503,9 @@ def main():
     print("Building 119th/120th Congress and governor hallway", flush=True)
     serving=officials(today)
     print("Building 2027+ President, U.S. House, U.S. Senate and governor candidate hallway", flush=True)
-    upcoming=candidates(today,voters)
     past = json.loads(OUT.read_text()) if OUT.exists() else {}
+    declaration_state = {}
+    upcoming=candidates(today,voters,past=past,declaration_state=declaration_state)
     stored = {r["slug"]:r for hall in ("serving","upcoming") for r in past.get(hall,[])}
     old_identity = {(norm(r["name"]), r["state"], r["office"], r.get("year")): r for r in stored.values()}
     by_fec = {key: r for r in serving for key in r.pop("fecIds", [])}
@@ -517,7 +552,7 @@ def main():
     allowed = {"Candidate for "+office for office in CANDIDATE_OFFICES.values()}
     if any(r["office"] not in allowed for r in upcoming):
         raise ValueError("Unsupported office in upcoming hallway")
-    OUT.write_text(json.dumps(dict(asOf=str(today),filingsThrough=str(today),serving=serving,upcoming=upcoming),ensure_ascii=False,separators=(",",":"))+"\n")
+    OUT.write_text(json.dumps(dict(asOf=str(today),filingsThrough=str(today),serving=serving,upcoming=upcoming,**declaration_state),ensure_ascii=False,separators=(",",":"))+"\n")
     print(len(serving),"officeholders and members-elect;",len(upcoming),"upcoming candidacies")
 
 
