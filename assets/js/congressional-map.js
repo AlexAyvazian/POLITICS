@@ -592,7 +592,8 @@ function ui(){
  $('congressState').value=state||'';
  $('congressBack').hidden=!state;
  $('districtMapLabel').textContent=stateName()+' · '+layers[layer].title;
- if(!state&&layer==='house')$('districtVintage').textContent='Incoming 120th Congress · 2026 House election results';
+ if(!state&&layer==='house')$('districtVintage').textContent=
+  (window.POLITICS_TERMS.past119()?'120th Congress':'Incoming 120th Congress')+' · 2026 House election results';
  else if(!state&&layer==='senate')$('districtVintage').textContent='U.S. Senate seats · latest completed election for each seat class';
  else if(!state&&layer==='governor')$('districtVintage').textContent='Most recent governor election by state · 2026 / 2025 / 2024 / 2023 cycles';
  else if(!state&&layer==='president')$('districtVintage').textContent='2024 presidential statewide winner';

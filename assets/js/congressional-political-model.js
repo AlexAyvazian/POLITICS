@@ -3,9 +3,10 @@
  'use strict';
  const byState=(snapshot,code)=>snapshot?.states?.[code]||{};
  function house(snapshot,state,code){
-  const normalized=Number(code)==98&&state==='DC'?0:Number(code);
+  if(code==null||!/^\d{1,2}$/.test(String(code)))return [];
+  const normalized=Number(code)===98&&state==='DC'?0:Number(code);
   if(!Number.isInteger(normalized))return [];
-  return (byState(snapshot,state).house||[]).filter(p=>Number(p.district)===normalized);
+  return (byState(snapshot,state).house||[]).filter(p=>/^\d{1,2}$/.test(String(p?.district))&&Number(p.district)===normalized);
  }
  function senators(snapshot,state){return (byState(snapshot,state).senators||[]).filter(p=>p?.name);}
  // Census district codes are routing IDs. For named seats, match the

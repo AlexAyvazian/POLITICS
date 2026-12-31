@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 const scope={window:{}};
-for(const module of ['congressional-model','congressional-political-model'])
+for(const module of ['congress-terms','congressional-model','congressional-political-model'])
  vm.runInNewContext(read('assets/js/'+module+'.js'),scope);
 const model=scope.window.CONGRESSIONAL_POLITICAL_MODEL,geo=scope.window.CONGRESSIONAL_MODEL;
 const fixtures=[

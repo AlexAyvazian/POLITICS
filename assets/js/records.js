@@ -6,12 +6,13 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const model=window.POLITICS_RECORDS_MODEL;
+const terms=window.POLITICS_TERMS;
 const readerBase='https://politics-daily-snapshot.alxayvazian.workers.dev';
 const gatewayBase='https://crimson-mud-d254.alxayvazian.workers.dev';
 const reader=readerBase+'/api/congress-snapshot';
 const rosterStatus=$('directoryStatus'),stateGrid=$('stateGrid');
 let addressRequest=0,profileRequest=0;
-const state={members:[],member:null,votes:[],voteData:null,rosterDate:null,selectedState:null,activeVoteFilter:'all',measures:{},financeData:null,travelData:null,sponsorData:null};
+const state={savedRoster:false,termChosen:false,members:[],member:null,votes:[],voteData:null,rosterDate:null,selectedState:null,activeVoteFilter:'all',measures:{},financeData:null,travelData:null,sponsorData:null};
 const states=model.states(window.GEO_STATES||[]);
 const stateByCode=Object.fromEntries(states.map(item=>[item.abbr,item]));
 const esc=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -91,14 +92,15 @@ function renderDelegation(){
   (abbr==='DC'?' or delegate':'')+' · '+delegation.senate.length+' senator'+(delegation.senate.length===1?'':'s')+' · '+formatDate(state.rosterDate);
  $('senateCount').textContent=String(delegation.senate.length)+' listed';
  $('houseCount').textContent=String(delegation.house.length)+' listed';
- $('houseHeading').textContent=abbr==='DC'?'U.S. Delegate':'U.S. Representatives';
+ $('houseHeading').textContent=(abbr==='DC'?'U.S. Delegate':'U.S. Representatives')+(archived()?' · 119th':'');
+ if($('senateHeading'))$('senateHeading').textContent='U.S. Senators'+(archived()?' · 119th':'');
  const senate=$('senateMembers'),house=$('houseMembers');
  senate.replaceChildren();house.replaceChildren();
  for(const member of delegation.senate)senate.append(memberCard(member));
  for(const member of delegation.house)house.append(memberCard(member));
  if(!delegation.senate.length){
   const msg=document.createElement('p');msg.className='recordsStatus';
-  msg.textContent=abbr==='DC'?'Washington, D.C. does not elect voting U.S. senators.':'No current senators in this directory snapshot.';
+  msg.textContent=abbr==='DC'?'Washington, D.C. does not elect voting U.S. senators.':'No senators listed in this directory snapshot.';
   senate.append(msg);
  }
  if(!delegation.house.length){
@@ -107,12 +109,30 @@ function renderDelegation(){
   house.append(msg);
  }
 }
+function lookupTerm(){return $('districtTerm')?.value==='120'?120:119;}
+function archived(){return state.savedRoster||terms.past119();}
+function houseFinder(label){
+ const link=document.createElement('a');
+ link.href='https://www.house.gov/representatives/find-your-representative';
+ link.target='_blank';link.rel='noopener noreferrer';link.className='recordsHouseFinder';
+ link.textContent=label+' ↗';return link;
+}
+function refreshTerm(){
+ const select=$('districtTerm');
+ if(select&&!state.termChosen)select.value=terms.past119()?'120':'119';
+ const note=$('rosterNotice');
+ if(note&&state.rosterDate&&archived()){
+  note.textContent='119th Congress archive · Roster as of '+formatDate(state.rosterDate)+'. For current House members, use ';
+  note.append(houseFinder('House.gov'));note.hidden=false;
+ }
+}
 function invalidateLookup(){
  addressRequest++;
- $('findMyRep').disabled=false;$('findMyRep').textContent='Find my representative';
+ $('findMyRep').disabled=false;
+ $('findMyRep').textContent=lookupTerm()===120?'Find 120th district':archived()?'Find 119th record':'Find my representative';
 }
 function showState(code,shouldScroll=false){
- invalidateLookup();
+ refreshTerm();invalidateLookup();
  if(!stateByCode[code])return;
  state.selectedState=code;
  $('districtLookupStatus').textContent='';$('districtLookupResult').replaceChildren();
@@ -132,7 +152,8 @@ function showState(code,shouldScroll=false){
 }
 /* Census currently blocks cross-origin fetch; its documented public JSONP is
  * used only after a voter submits an address. Never store user addresses. */
-function lookupCensusAddress(address,stateCode){
+function lookupCensusAddress(address,stateCode,term){
+ const vintage=term===120?'Current_Current':'ACS2025_Current';
  return new Promise((resolve,reject)=>{
   const callback='politicsCensus'+Date.now()+'_'+Math.floor(Math.random()*1e6);
   let done=false;
@@ -148,7 +169,7 @@ function lookupCensusAddress(address,stateCode){
   const fullAddress=new RegExp('(?:^|[ ,])'+stateCode+'(?:\\s+\\d{5}(?:-\\d{4})?)?$','i').test(cleaned)?cleaned:cleaned+', '+stateCode;
   script.src='https://geocoding.geo.census.gov/geocoder/geographies/onelineaddress'+
    '?address='+encodeURIComponent(fullAddress)+
-   '&benchmark=Public_AR_Current&vintage=ACS2025_Current&format=jsonp&callback='+encodeURIComponent(callback);
+   '&benchmark=Public_AR_Current&vintage='+vintage+'&format=jsonp&callback='+encodeURIComponent(callback);
   document.head.append(script);
  });
 }
@@ -156,38 +177,49 @@ async function findMyRep(event){
  event?.preventDefault?.();
  const code=state.selectedState;
  if(!code)return;
- const request=++addressRequest;
+ const request=++addressRequest,term=lookupTerm();
  const address=$('addressInput').value.trim();
  const status=$('districtLookupStatus'),result=$('districtLookupResult');
  result.replaceChildren();
  if(address.length<8){status.textContent='Enter a street address, city, and ZIP code.';return;}
  const button=$('findMyRep');
  button.disabled=true;button.textContent='Finding your district…';
- status.textContent='Checking your address against 119th Congressional District boundaries…';
+ status.textContent='Checking your address against '+term+'th Congressional District boundaries…';
  try{
-  const matched=await lookupCensusAddress(address,code);
-  if(request!==addressRequest||state.selectedState!==code||state.member)return;
-  const district=window.POLITICS_ADDRESS_MODEL.district(matched,code);
+  const matched=await lookupCensusAddress(address,code,term);
+  if(request!==addressRequest||state.selectedState!==code||state.member||lookupTerm()!==term)return;
+  const district=window.POLITICS_ADDRESS_MODEL.district(matched,code,term);
   if(district===null){
-   status.textContent='We could not confirm an exact district for that address. Include the street number, city and ZIP code.';
+   status.textContent='We could not confirm a '+term+'th Congress district. Check the address and state, or use House.gov for current representation.';
+   return;
+  }
+  const districtName=district===0?(code==='DC'?'at-large delegate district':'at-large district'):'District '+district;
+  status.textContent='Confirmed: '+stateByCode[code].name+' · '+districtName+' ('+term+'th Congress).';
+  $('addressInput').value='';
+  // Never join a 120th district number to a 119th member, even if the
+  // number is unchanged. The map reports the election, not who is seated.
+  if(term===120){
+   const link=document.createElement('a');
+   const seat=code==='DC'?'98':String(district).padStart(2,'0');
+   link.href='congressional.html#'+code+'/house/'+seat;
+   link.className='recordsFoundRepresentative';
+   link.textContent='View the 120th Congress map →';
+   result.append(link);
    return;
   }
   const delegation=model.delegation(state.members,code);
   const names=delegation.house.filter(member=>Number.isInteger(member.district)&&member.district===district);
-  const districtName=district===0?'at-large district':'District '+district;
-  status.textContent='Confirmed: '+stateByCode[code].name+' · '+districtName+' (119th Congress).';
   if(names.length===1){
-   $('addressInput').value='';
    const member=names[0];
    const action=document.createElement('button');action.type='button';
    action.className='recordsFoundRepresentative';
-   action.textContent='View '+member.name+' · '+(member.party||'Party not reported')+' →';
+   action.textContent=(archived()?'119th record: ':'View ')+member.name+' · '+(member.party||'Party not reported')+' →';
    action.addEventListener('click',()=>select(member.bioguide));
    result.append(action);
-   select(member.bioguide);
+   if(!archived())select(member.bioguide);
   }else{
    const info=document.createElement('p');info.className='recordsStatus';
-   info.textContent='The district is confirmed, but the directory does not list a current representative for this seat.';
+   info.textContent='The 119th roster has no unique match for this seat. That does not establish a vacancy.';
    result.append(info);
   }
  }catch(e){if(request===addressRequest&&state.selectedState===code)status.textContent=e.message||'The district lookup could not be completed.';}
@@ -1498,8 +1530,7 @@ async function readDirectory(url,backup=false){
  const payload=await response.json();
  const members=model.members(payload);
  const day=payload.asOf||payload.retrievedAt?.slice(0,10);
- if(!members.length||!day||day<'2025-01-03'||day>='2027-01-03'||
-    (payload.congress!=null&&payload.congress!==119)||
+ if(!members.length||!terms.roster119(payload)||
     (payload.count!=null&&(payload.count!==members.length||members.length<400||states.some(x=>!payload.states[x.abbr])))||
     (backup&&payload.congress!==119)||
     new Set(members.map(x=>x.bioguide)).size!==members.length)throw Error('Unusable 119th directory');
@@ -1511,14 +1542,11 @@ async function begin(){
   try{roster=await readDirectory(reader);}
   catch{
    roster=await readDirectory('assets/data/records/roster-119.json',true);
-   const note=$('rosterNotice');
-   if(note){
-    note.textContent='119th Congress archive · Using the saved '+formatDate(roster.day)+' roster, not a live list of officeholders.';
-    note.hidden=false;
-   }
+   state.savedRoster=true;
   }
   const {members,day}=roster;
   state.members=members;state.rosterDate=day;
+  refreshTerm();
   renderStateDirectory();
   const route=new URLSearchParams(location.hash.slice(1));
   const id=route.get('member'),stateCode=route.get('state'),requestedTab=route.get('tab');
@@ -1535,12 +1563,24 @@ async function begin(){
   const retry=document.createElement('button');retry.type='button';retry.className='recordsBack';retry.textContent='Retry';
   retry.addEventListener('click',()=>{rosterStatus.textContent='Loading directory…';begin();});
   rosterStatus.append(retry);
+  rosterStatus.append(houseFinder('Find your current representative on House.gov'));
  }
 }
 $('backToStates').addEventListener('click',showAllStates);
-$('addressInput').addEventListener('input',()=>{
+function clearLookup(){
  invalidateLookup();$('districtLookupStatus').textContent='';$('districtLookupResult').replaceChildren();
-});
+}
+$('addressInput').addEventListener('input',clearLookup);
+$('districtTerm')?.addEventListener('change',()=>{state.termChosen=true;clearLookup();});
+// A page may be restored from the browser cache after the term changes.
+function resumeLookup(){
+ const prior=lookupTerm();
+ refreshTerm();
+ if(prior!==lookupTerm())clearLookup();
+ else if(!$('findMyRep').disabled)invalidateLookup();
+}
+window.addEventListener?.('pageshow',resumeLookup);
+document.addEventListener?.('visibilitychange',()=>{if(!document.hidden)resumeLookup();});
 $('districtLookupForm').addEventListener('submit',findMyRep);
 $('backToDelegation').addEventListener('click',()=>{
  profileRequest++;ldaSearchRequest++;

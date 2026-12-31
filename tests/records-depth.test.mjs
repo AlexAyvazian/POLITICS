@@ -82,7 +82,7 @@ function element(){
  };
  return obj;
 }
-function view({offline=false,failLda=false,holdFinance=false}={}){
+function view({offline=false,failLda=false,holdFinance=false,now='2026-12-30T19:30:00Z',remote,route}={}){
  const {ctx}=models();
  const el=Object.fromEntries([...read('records.html').matchAll(/\bid="([^"]+)"/g)].map(m=>[m[1],element()]));
  const calls=[];
@@ -97,7 +97,7 @@ function view({offline=false,failLda=false,holdFinance=false}={}){
   if(url.includes('finance/'+member)&&holdFinance)await gate;
   if(url.includes('api/lda')&&failLda)return {ok:false,status:503};
   const id=url.match(/\/([A-Z]\d{6})\.json$/)?.[1]||member;
-  const data=url.includes('congress-snapshot')||url.includes('roster-119')?roster:
+  const data=url.includes('congress-snapshot')?(remote||roster):url.includes('roster-119')?roster:
    url.includes('members/')?JSON.parse(read('assets/data/records/members/'+id+'.json')):
    url.includes('pac-funding/')?{bioguide:id,cycle:2026,topContributors:[],sectors:[{sector:'Example',total:100,committeeCount:1,items:[{name:'Example PAC',committeeId:'C00123456',total:100}]}]}:
    url.includes('member-legislation')?{bioguide:member,congress:119,sponsored:bills,cosponsored:bills}:
@@ -106,10 +106,14 @@ function view({offline=false,failLda=false,holdFinance=false}={}){
    url.includes('api/lda')?{data:{count:2,results:['H.R. 1','H.R. 1047'].map((description,i)=>({filing_year:2026,client:{name:i?'Unrelated':'Exact'},lobbying_activities:[{description}]}))}}:{};
   return {ok:true,json:async()=>data};
  };
- const location={hash:'#state=CA&member='+member+'&tab=votes',pathname:'/records.html',search:''};
- Object.assign(ctx,{console,URLSearchParams,fetch,location,history:{replaceState(a,b,v){location.hash=v;}},document:{getElementById:id=>el[id],createElement:element}});
+ const location={hash:route||'#state=CA&member='+member+'&tab=votes',pathname:'/records.html',search:''};
+ const scripts=[];
+ Object.assign(ctx,{console,URLSearchParams,fetch,location,setTimeout,clearTimeout,
+  Date:class extends Date{static now(){return Date.parse(now);}},history:{replaceState(a,b,v){location.hash=v;}},document:{head:{append(s){scripts.push(new URL(s.src));}},getElementById:id=>el[id],createElement:element}});
+ vm.runInNewContext(read('assets/js/congress-terms.js'),ctx);
  vm.runInNewContext(read('assets/js/records.js'),ctx);
- return {el,calls,location,release};
+ const respond=(payload,index=scripts.length-1)=>ctx.window[scripts[index].searchParams.get('callback')](payload);
+ return {el,calls,location,release,scripts,respond};
 }
 test('real profile: deep link survives refresh, last page beyond 160 loads, filters reset to page one',async()=>{
  const {el,location}=view({offline:true});await tick();
@@ -172,4 +176,117 @@ test('PAC drill-down uses the committee ID and can exit even if no filings are a
  assert.match(calls.at(-1),/committee_id=C00123456/);
  const back=el.moneyNetworkVisualization.children[0];assert.match(back.textContent,/Back to contributor/);
  back.click();await tick();assert.match(calls.at(-1),/bioguide=C001059/);
+});
+
+function nextDistrict(state,fips,code,extra={}){
+ const response=geography(state,fips,code);
+ const geo=response.result.addressMatches[0].geographies;
+ delete geo['119th Congressional Districts'];
+ geo['120th Congressional Districts']=[{CDSESSN:'120',CD120:code,STATE:fips,GEOID:fips+code,...extra}];
+ return response;
+}
+test('Census 120th layer validates regular, delegate and at-large seats and rejects conflicting codes',()=>{
+ const {address}=models();
+ for(const [st,fips,code,n] of [['CA','06','05',5],['DC','11','98',0],['VT','50','00',0]]){
+  const payload=nextDistrict(st,fips,code);
+  assert.equal(address.district(payload,st,120),n);
+  assert.equal(address.district(payload,st),null);
+  assert.equal(address.district(geography(st,fips,code),st,120),null);
+  assert.equal(address.district(payload,st,121),null);
+ }
+ for(const extra of [{GEOID:'0620'},{CD119:'05'},{CDSESSN:'119'},{STATE:'11'},{CD120:'5'}])
+  assert.equal(address.district(nextDistrict('CA','06','05',extra),'CA',120),null);
+});
+const handoff='2027-01-03T17:00:00.000Z';
+const clovis='1033 5th St, Clovis, CA 93612';
+function submit(v,address=clovis){
+ v.el.addressInput.value=address;
+ return v.el.districtLookupForm.listeners.submit({preventDefault(){}});
+}
+test('Clovis City Hall switches maps exactly at noon Eastern, not at midnight or on the election date',async()=>{
+ const before=view({now:'2027-01-03T16:59:59.999Z',route:'#state=CA'});
+ await tick();
+ const first=submit(before);
+ before.respond(geography('CA','06','20'));await first;
+ assert.equal(before.scripts[0].searchParams.get('vintage'),'ACS2025_Current');
+ assert.match(before.el.profileInfo.textContent,/Congressional District 20/);
+ assert.match(before.location.hash,/member=/);
+ const after=view({now:handoff,route:'#state=CA'});
+ await tick();
+ assert.match(after.el.rosterNotice.textContent,/archive/);
+ const second=submit(after);
+ after.respond(nextDistrict('CA','06','05'));await second;
+ assert.equal(after.scripts[0].searchParams.get('vintage'),'Current_Current');
+ assert.match(after.el.districtLookupStatus.textContent,/District 5.*120th/);
+ assert.equal(after.location.hash,'#state=CA');
+ assert.equal(after.el.districtLookupResult.children[0].href,'congressional.html#CA/house/05');
+ assert.doesNotMatch(after.el.districtLookupResult.textContent,/View .*record|representative:/i);
+});
+test('new roster is never joined to old votes; archive and deep links survive the rollover',async()=>{
+ const remote=JSON.parse(read('assets/data/records/roster-119.json'));
+ remote.congress=120;remote.asOf='2027-01-04';remote.states.CA.house.length=0;
+ const v=view({now:handoff,remote});await tick();
+ assert.ok(v.calls.includes('assets/data/records/roster-119.json'));
+ assert.match(v.location.hash,/tab=votes/);
+ assert.equal(v.el.profileName.textContent,'Jim Costa');
+ assert.equal(v.el.memberVotes.children.length,25);
+ assert.match(v.el.rosterNotice.textContent,/archive/);
+});
+test('a district-only lookup never infers an officeholder even for unchanged districts or delayed data',async()=>{
+ for(const [state,fips,code,map] of [['CA','06','21','21'],['VT','50','00','00'],['DC','11','98','98']]){
+  const v=view({now:handoff,route:'#state='+state,offline:true});await tick();
+  const job=submit(v,'Public test address');
+  v.respond(nextDistrict(state,fips,code));await job;
+  assert.equal(v.scripts[0].searchParams.get('vintage'),'Current_Current');
+  assert.doesNotMatch(v.location.hash,/member=/);
+  assert.equal(v.el.districtLookupResult.children[0].href,'congressional.html#'+state+'/house/'+map);
+  const wrong=submit(v,'Public test address');
+  v.respond(geography(state,fips,code));await wrong;
+  assert.match(v.el.districtLookupStatus.textContent,/could not confirm/i);
+  assert.equal(v.el.districtLookupResult.children.length,0);
+ }
+});
+test('changing maps invalidates delayed JSONP; explicit 119th lookup still finds its archive record',async()=>{
+ const v=view({now:handoff,route:'#state=CA'});await tick();
+ const old=submit(v);
+ v.el.districtTerm.value='119';v.el.districtTerm.listeners.change();
+ assert.equal(v.scripts.length,1);
+ v.respond(nextDistrict('CA','06','05'));await old;
+ assert.equal(v.el.districtLookupResult.children.length,0);
+ const job=submit(v);
+ v.respond(geography('CA','06','20'));await job;
+ assert.match(v.el.districtLookupStatus.textContent,/119th/);
+ assert.match(v.el.districtLookupResult.textContent,/119th/);
+ assert.doesNotMatch(v.location.hash,/member=/);
+ v.el.districtLookupResult.children[0].click();
+ assert.match(v.location.hash,/member=/);
+});
+test('both district layers accept every mapped House seat, but reject out-of-state ranges',()=>{
+ const {address,ctx}=models();
+ const counts=JSON.parse(read('assets/data/congressional/manifest.json')).counts.house;
+ let tested=0;
+ for(const {abbr:state,fips} of ctx.window.GEO_STATES){
+  const seats=counts[fips];
+  for(let i=1;i<=seats;i++){
+   const district=seats===1?0:i;
+   const code=state==='DC'?'98':String(district).padStart(2,'0');
+   assert.equal(address.district(geography(state,fips,code),state,119),district);
+   assert.equal(address.district(nextDistrict(state,fips,code),state,120),district);
+   tested++;
+  }
+  const impossible=String(seats+1).padStart(2,'0');
+  assert.equal(address.district(nextDistrict(state,fips,impossible),state,120),null);
+ }
+ assert.equal(tested,436);
+});
+test('mixed future terms and invalid roster dates cannot pass as the 119th Congress',()=>{
+ const ctx={window:{}};
+ vm.runInNewContext(read('assets/js/congress-terms.js'),ctx);
+ const valid=ctx.window.POLITICS_TERMS.roster119;
+ const data={asOf:'2026-12-30',states:{CA:{house:[{start:'2025-01-03',end:'2027-01-03'}]}}};
+ assert.equal(valid(data),true);
+ for(const asOf of ['2026-02-30','2026-12-4','2027-01-03','2027-01-04'])
+  assert.equal(valid({...data,asOf}),false);
+ data.states.CA.house.push({start:'2027-01-03',end:'2029-01-03'});
+ assert.equal(valid(data),false);
 });

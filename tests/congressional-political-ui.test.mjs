@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const wait=()=>new Promise(done=>setImmediate(done));
-function mount(){
+function mount({now='2026-12-30T20:00:00Z',next=false}={}){
  const listeners={};
  let partyResolver=null;
  const box={innerHTML:''};
@@ -16,6 +16,7 @@ function mount(){
  for(const path of ['assets/js/ncsl-control.js','assets/js/governors.js','assets/js/congressional-political-model.js']){
   vm.runInNewContext(read(path),{window});
  }
+ vm.runInNewContext(read('assets/js/congress-terms.js'),{window,Date:class extends Date{static now(){return Date.parse(now);}}});
  const requests=[];
  const federal={source:'unitedstates/congress-legislators community data',asOf:'2026-11-02',count:534,states:{
   CA:{house:[{name:'Example District Five',party:'Republican',bioguide:'E000001',district:5}],
@@ -29,7 +30,8 @@ function mount(){
  ]};
  const fetch=async url=>{
   requests.push(url);
-  const data=url.includes('congress-snapshot')?federal:sample;
+  const data=url.includes('congress-snapshot')?(next?{...federal,congress:120,asOf:'2027-01-04'}:federal):
+   url.includes('roster-119')?JSON.parse(read('assets/data/records/roster-119.json')):sample;
   return {ok:true,json:async()=>data};
  };
  vm.runInNewContext(read('assets/js/congressional-political.js'),{
@@ -109,4 +111,32 @@ test('official Senate appointee fallbacks complete Ohio and Florida delegations 
  await wait();
  assert.match(app.box.innerHTML,/Rick Scott/);
  assert.match(app.box.innerHTML,/Ashley Moody/);
+});
+
+test('a later federal roster cannot be displayed as 119th members or linked to 119th votes',async()=>{
+ const app=mount({now:'2027-01-04T12:00:00Z',next:true});
+ app.choose({state:'CA',scope:'district',layer:'house',district:'05',geoid:'0605'});
+ await wait();await wait();
+ assert.ok(app.requests.includes('assets/data/records/roster-119.json'));
+ assert.match(app.box.innerHTML,/119th Congress · archived House record/);
+ assert.match(app.box.innerHTML,/120th Congress boundaries/);
+ assert.match(app.box.innerHTML,/house.gov\/representatives\/find-your-representative/);
+ assert.doesNotMatch(app.box.innerHTML,/Current U.S. representative|Example District Five|member=E000001/);
+});
+test('a delayed feed after handoff cannot announce old senators, inferred replacements or parties as current',async()=>{
+ const app=mount({now:'2027-01-03T17:00:00Z'});
+ app.choose({state:'OH',scope:'state',layer:'senate'});
+ await wait();await wait();
+ assert.match(app.box.innerHTML,/archived senators/);
+ assert.doesNotMatch(app.box.innerHTML,/Current U.S. senators|Jon Husted/);
+ assert.equal(app.party({layer:'senate',state:'OH',scope:'state'}),'unknown');
+ assert.equal(app.party({layer:'house',state:'CA',scope:'district',district:'05'}),'unknown');
+});
+test('a missing district is not the at-large or delegate seat',()=>{
+ const window={};
+ vm.runInNewContext(read('assets/js/congressional-political-model.js'),{window});
+ const house=window.CONGRESSIONAL_POLITICAL_MODEL.house;
+ const data={states:{DC:{house:[{district:null},{district:''},{district:0}]}}};
+ assert.equal(house(data,'DC','98').length,1);
+ assert.equal(house(data,'DC',null).length,0);
 });
