@@ -347,12 +347,13 @@ function renderCongressionalDelegation(data,state,stateMode){
  const title='<h3 class="countyFactsTitle">Congressional delegation · political representation</h3>';
  if(!entry)return '';
  const route='records.html#state='+encodeURIComponent(state.abbr);
- const inTerm=ds.asOf>='2025-01-03'&&ds.asOf<'2027-01-03';
+ const inTerm=window.POLITICS_TERMS.roster119(ds);
+ const archived=ds.archived||(inTerm&&window.POLITICS_TERMS.past119());
  const card=(member,role)=>{
   const id=/^[A-Z][0-9]{6}$/.test(member.bioguide||'')?member.bioguide:null;
   const name=esc(member.name);
   const bio=id?'<a href="https://bioguide.congress.gov/search/bio/'+id+'" target="_blank" rel="noopener noreferrer">'+name+'</a>':name;
-  const record=id&&inTerm?'<a class="countyRecordLink" href="'+route+'&amp;member='+id+'&amp;tab=votes" aria-label="Voting record for '+name+'">Votes &amp; disclosures →</a>':'';
+  const record=id&&inTerm?'<a class="countyRecordLink" href="'+route+'&amp;member='+id+'&amp;tab=votes" aria-label="Voting record for '+name+'">119th votes &amp; disclosures →</a>':'';
   return '<div class="countyFact"><span>'+esc(role)+' · '+esc(member.party||'Party not listed')+'</span><strong>'+bio+'</strong>'+record+'</div>';
  };
  const senators=(entry.senators||[]).map(m=>card(m,'U.S. senator')).join('')||
@@ -376,8 +377,8 @@ function renderCongressionalDelegation(data,state,stateMode){
   '<div class="countyFactGrid">'+senators+'</div>'+
   '<p class="categoryNote">U.S. House delegation: '+house.length+' listed'+
   (breakdown?' ('+breakdown+')':'')+'.</p>'+members+
-  '<a class="countyRecordLink" href="'+route+'">Find a representative by address · 119th Congress →</a>'+
-  '<p class="countyFactSource">'+scopeNote+(ds.archived?' Archived roster as of ':' Incumbents as of ')+esc(ds.asOf||'last collection')+
+  '<a class="countyRecordLink" href="'+route+'">Look up a House district · 119th or 120th Congress →</a>'+
+  '<p class="countyFactSource">'+scopeNote+(archived?' Archived 119th roster as of ':' Roster as of ')+esc(ds.asOf||'last collection')+
   ', not election winners. <a href="https://github.com/unitedstates/congress-legislators" target="_blank" rel="noopener noreferrer">Source and methodology</a>.</p></section>';
 }
 

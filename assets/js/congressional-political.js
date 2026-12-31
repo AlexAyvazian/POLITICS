@@ -9,6 +9,8 @@
 const READER='https://politics-daily-snapshot.alxayvazian.workers.dev';
 const panel=document.getElementById('politicalDetails');
 const model=window.CONGRESSIONAL_POLITICAL_MODEL;
+const terms=window.POLITICS_TERMS;
+const archived=()=>federal?.archived||terms.past119();
 const NCSL=window.POLITICS_NCSL,governors=window.GOVERNORS_2026,atlas=window.POLITICS_CONGRESSIONAL_ATLAS,vacancies=window.POLITICS_VERIFIED_VACANCIES;
 if(!panel||!model)return;
 const stateCache=new Map();
@@ -22,7 +24,7 @@ const VERIFIED_CURRENT_SENATORS=Object.freeze({
 });
 function currentSenators(state){
  const people=model.senators(federal,state);
- const fallback=VERIFIED_CURRENT_SENATORS[state];
+ const fallback=!archived()&&VERIFIED_CURRENT_SENATORS[state];
  if(!fallback||people.length>=2||people.some(person=>person.name===fallback.name))return people;
  return [...people,fallback].slice(0,2);
 }
@@ -36,7 +38,7 @@ function currentSenateParty(state){
 /* Party classes are categorical current incumbency, never vote predictions.
  * A missing or partial legislative roster leaves unmatched districts neutral. */
 function resolveParty({layer,state,scope,district,districtName}){
- if(!state)return 'unknown';
+ if(!state||((layer==='house'||layer==='senate')&&archived()))return 'unknown';
  const vacancy=scope==='district'?model.verifiedVacancy(vacancies,{layer,state,district}):null;
  let incumbentParty='unknown';
  if(layer==='house')incumbentParty=scope==='district'?model.houseParty(federal,state,district):'unknown';
@@ -77,7 +79,17 @@ function fetchStored(path){
   .then(r=>{if(!r.ok)throw Error('Stored data HTTP '+r.status);return r.json();});
 }
 const federalTask=fetchStored('/api/congress-snapshot').then(data=>{
- if(!data?.states||!data?.count)throw Error('Congressional roster not collected');
+ if(!data?.count||!terms.roster119(data))throw Error('No dated 119th roster');
+ return data;
+}).catch(async()=>{
+ // Keep the election layer separate from any new-term roster. A fresh
+ // download date alone is not evidence of who has taken office.
+ const r=await fetch('assets/data/records/roster-119.json',{credentials:'same-origin',signal:AbortSignal.timeout(9000)});
+ if(!r.ok)throw Error('Roster archive unavailable');
+ const snapshot=await r.json();
+ if(snapshot?.congress!==119||snapshot.count<400||!terms.roster119(snapshot))throw Error('Invalid roster archive');
+ return {...snapshot,archived:true};
+}).then(data=>{
  federal=data;federalStatus='ready';repaint();
 }).catch(()=>{federalStatus='unavailable';repaint();});
 /* Read each current roster from our own nightly static cache.
@@ -120,7 +132,7 @@ function electionSummary(selection){
 function render(){
  const s=current;if(!s?.state){panel.innerHTML='';return;}
  const state=s.state,scope=s.scope,layer=s.layer;
- const vacancy=scope==='district'?model.verifiedVacancy(vacancies,s):null;
+ const vacancy=scope==='district'&&!(layer==='house'&&archived())?model.verifiedVacancy(vacancies,s):null;
  const verifiedVacancyNote=()=>note('<strong>Vacant — no current officeholder.</strong> '+esc(vacancy.detail)+' Verified vacancy · '+esc(vacancies.asOf)+' · '+link(vacancy.sourceUrl,vacancy.sourceName)+'.');
  const ns=NCSL?.states?.[state],gv=governors?.states?.[state];
  const chunks=[];
@@ -184,14 +196,17 @@ function render(){
    if(scope==='district'){
     chunks.push(heading('2026 House election'));
     chunks.push(...electionSummary(s));
-    chunks.push(heading(state==='DC'?'Current U.S. delegate — 119th Congress':'Current U.S. representative — 119th Congress'));
+    chunks.push(heading(archived()?'119th Congress · archived House record':
+     state==='DC'?'Current U.S. delegate — 119th Congress':'Current U.S. representative — 119th Congress'));
+    chunks.push(note('This map shows 120th Congress boundaries. The 119th record uses the same district number, which may cover a different area. '+
+     link('https://www.house.gov/representatives/find-your-representative','Find your current representative ↗')));
     const people=model.house(federal,state,s.district);
     if(federalStatus==='loading')chunks.push(note('Loading the stored congressional roster…'));
     else if(federalStatus==='unavailable')chunks.push(note('The stored congressional roster is temporarily unavailable.'));
     else if(!people.length&&vacancy)chunks.push(verifiedVacancyNote());
-    else if(!people.length)chunks.push(note('No matching current member in the stored roster; this does not establish a vacancy.'));
+    else if(!people.length)chunks.push(note('No matching member in the 119th roster; this does not establish a vacancy.'));
     else chunks.push(...people.map(p=>person(p,'federal')));
-   }else chunks.push(note('Choose a U.S. House district to see its current representative.'));
+   }else chunks.push(note('Choose a U.S. House district to compare election results and 119th Congress records.'));
   }
   if(layer==='senate'&&scope==='state'){
    const year=String(s.electionDate||'').slice(0,4)||'Most recent';
@@ -200,7 +215,7 @@ function render(){
    chunks.push(...electionSummary(s));
   }
   if(layer==='senate'||scope==='state'){
-   chunks.push(heading('Current U.S. senators — 119th Congress'));
+   chunks.push(heading(archived()?'119th Congress · archived senators':'Current U.S. senators — 119th Congress'));
    if(state==='DC')chunks.push(note('Washington, D.C. has no voting U.S. senators.'));
    else if(federalStatus==='loading')chunks.push(note('Loading stored Senate records…'));
    else if(federalStatus==='unavailable')chunks.push(note('Stored Senate roster temporarily unavailable.'));
@@ -237,7 +252,7 @@ function render(){
   if(federalStatus==='ready'&&(layer==='house'||layer==='senate'||scope==='state'))
    chunks.push(note('Federal member snapshot · '+esc(federal.asOf||federal.retrievedAt?.slice(0,10)||'date not reported')+
     ' · '+link('https://github.com/unitedstates/congress-legislators','source')+
-    '. This is an incumbency roster, not a 2026 election forecast.'));
+    (archived()?'. Historical roster, not current officeholders.':'. This roster is separate from election results.')));
  }
  panel.innerHTML=chunks.join('');
 }

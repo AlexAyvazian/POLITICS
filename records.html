@@ -8,7 +8,7 @@
  <title>Congressional Records · POLITICS</title>
  <link rel="stylesheet" href="assets/css/atlas.css">
  <link rel="stylesheet" href="assets/css/records.css?v=20261122b">
- <link rel="stylesheet" href="assets/css/records-editorial.css?v=20261230depth">
+ <link rel="stylesheet" href="assets/css/records-editorial.css?v=20261231terms">
  <link rel="stylesheet" href="assets/css/unified-nav.css?v=20261122c">
 </head>
 <body data-view="records">
@@ -29,7 +29,7 @@
  <main class="recordsMain">
   <p class="recordsStatus" id="rosterNotice" hidden role="status"></p>
   <section class="recordsExplorer recordsStateDirectory" id="stateDirectory" aria-labelledby="stateDirectoryTitle">
-   <div class="recordsDirectoryHeading"><div><h1 id="stateDirectoryTitle">Choose your state</h1><p>Browse all 50 states and Washington, D.C. Select a state to view its lawmakers and their public records.</p></div><span class="recordsDirectoryCount">119th Congress · 2025–2026</span></div>
+   <div class="recordsDirectoryHeading"><div><h1 id="stateDirectoryTitle">Choose your state</h1><p>Browse all 50 states and Washington, D.C. Select a state to browse its 119th Congress records or look up a House district.</p></div><span class="recordsDirectoryCount">119th Congress · 2025–2026</span></div>
    <div id="directoryStatus" class="recordsStatus" role="status">Loading 119th Congress delegations…</div>
    <div id="stateGrid" class="recordsStateGrid" aria-label="Choose a state or Washington D.C."></div>
   </section>
@@ -37,20 +37,28 @@
    <div class="recordsDelegationHero" id="delegationHero">
     <div class="recordsDelegationHeroText">
      <button type="button" id="backToStates" class="recordsBack">← All states</button>
-     <span class="recordsKicker">THE PEOPLE REPRESENTING YOUR STATE</span>
+     <span class="recordsKicker">119TH CONGRESS · 2025–2026</span>
      <h2 id="delegationTitle"></h2>
      <p id="delegationIntro"></p>
-     <div class="recordsHeroSteps"><span><b>01</b> Find your district</span><span><b>02</b> Meet your lawmakers</span><span><b>03</b> Explore how they voted</span></div>
+     <div class="recordsHeroSteps"><span><b>01</b> Find your district</span><span><b>02</b> Browse the delegation</span><span><b>03</b> Explore how they voted</span></div>
     </div>
     <div id="delegationSilhouette" class="recordsDelegationSilhouette" aria-hidden="true"></div>
    </div>
    <section class="recordsAddressFinder" id="addressFinder" aria-labelledby="addressFinderTitle">
-    <div class="recordsAddressIntro"><span class="recordsKicker">DON'T KNOW YOUR DISTRICT?</span><h3 id="addressFinderTitle">Find your representative</h3><p>Not sure which district you live in? Enter your street address, city, and ZIP code. We'll identify your U.S. House district for the 119th Congress.</p></div>
+    <div class="recordsAddressIntro"><span class="recordsKicker">U.S. HOUSE</span><h3 id="addressFinderTitle">Find your district</h3>
+     <p>Not sure which district you live in? Boundaries can change. Choose a Congress to see the right map.</p>
+     <a class="recordsHouseFinder" href="https://www.house.gov/representatives/find-your-representative" target="_blank" rel="noopener noreferrer">Find your current representative on House.gov ↗</a>
+    </div>
     <form id="districtLookupForm" class="recordsAddressForm">
+     <label for="districtTerm">District map</label>
+     <select id="districtTerm" autocomplete="off">
+      <option value="119">119th · 2025–26 · Member records</option>
+      <option value="120">120th · 2027–28 · District only</option>
+     </select>
      <label for="addressInput">Your street address, city &amp; ZIP code</label>
      <div class="recordsAddressInputs"><input id="addressInput" type="text" required minlength="8" autocomplete="street-address" placeholder="123 Main St, Denver 80203" aria-describedby="districtLookupStatus"><button id="findMyRep" type="submit">Find my representative</button></div>
     </form>
-    <p class="recordsAddressPrivacy">Address lookup uses the U.S. Census Bureau's 119th Congressional District data. Your address is sent only when you submit it.</p>
+    <p class="recordsAddressPrivacy">Your address goes to the U.S. Census Bureau only when you submit it. It isn’t included in the map or House.gov links.</p>
     <div id="districtLookupStatus" role="status" aria-live="polite"></div>
     <div id="districtLookupResult" aria-live="polite"></div>
    </section>
@@ -87,7 +95,7 @@
      </div>
      <div class="recordsDashboardMetrics">
       <article class="recordsDashboardMetric"><span>Campaign receipts</span><strong id="statCampaign">Loading…</strong><small>FEC · 2025–2026 cycle, when matched</small></article>
-      <article class="recordsDashboardMetric"><span>Captured roll calls</span><strong id="statVotes">Loading…</strong><small>Published votes in our current record</small></article>
+      <article class="recordsDashboardMetric"><span>Captured roll calls</span><strong id="statVotes">Loading…</strong><small>Published votes in this record</small></article>
       <article class="recordsDashboardMetric"><span>Measures on those votes</span><strong id="statMeasures">Loading…</strong><small>Distinct bill identifiers; not bills sponsored</small></article>
       <article class="recordsDashboardMetric"><span>Travel disclosure filings</span><strong id="statTravel">Loading…</strong><small>Member or office-associated; see attribution</small></article>
      </div>
@@ -225,10 +233,11 @@
   <section id="recordsStart" class="recordsEmpty" hidden><strong>Choose a representative to view their public record.</strong></section>
  </main>
  <script src="assets/js/states.js"></script>
+ <script src="assets/js/congress-terms.js?v=20261231terms"></script>
  <script src="assets/js/state-silhouettes.js"></script>
  <script src="assets/js/geo-colors.js"></script>
- <script src="assets/js/records-address-model.js?v=20261230depth"></script>
+ <script src="assets/js/records-address-model.js?v=20261231terms"></script>
  <script src="assets/js/records-model.js?v=20261230depth"></script>
- <script src="assets/js/records.js?v=20261230depth"></script>
+ <script src="assets/js/records.js?v=20261231terms"></script>
 </body>
 </html>

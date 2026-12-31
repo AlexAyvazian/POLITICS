@@ -62,6 +62,7 @@ test('state lookup paginates and resets to page one after changing the filter',(
 function mapFunctions(){
  const js=read('assets/js/map.js');
  const ctx={window:{POLITICS_REPRESENTATION:rep},esc:v=>String(v||'')};
+ vm.runInNewContext(read('assets/js/congress-terms.js'),ctx);
  for(const [start,end] of [['renderOpenStates','renderStatePoliticalControl'],['extraRecords','renderDataCollectionStatus']])
   vm.runInNewContext(js.slice(js.indexOf('function '+start+'('),js.indexOf('function '+end+'(')),ctx);
  return ctx;
@@ -74,6 +75,9 @@ test('California county view links the whole delegation to records without infer
  assert.match(html,/Browse the statewide/);assert.doesNotMatch(html,/Showing 8 of/);
  const later=ctx.renderCongressionalDelegation({congress:{...us,asOf:'2027-01-04'}},ca,true);
  assert.doesNotMatch(later,/amp;member=/);
+ assert.match(later,/119th or 120th Congress/);
+ const mixed=ctx.renderCongressionalDelegation({congress:{...us,congress:120}},ca,false);
+ assert.doesNotMatch(mixed,/amp;member=/);
  assert.match(ctx.renderCongressionalDelegation({congress:us},{abbr:'DC'},true),/Delegate/);
 });
 test('stored House roll calls expose every state position and use the year of the vote',()=>{

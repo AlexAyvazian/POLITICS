@@ -49,6 +49,7 @@ function build(){
  vm.runInNewContext(read('assets/js/state-silhouettes.js'),ctx);
  vm.runInNewContext(read('assets/js/geo-colors.js'),ctx);
  vm.runInNewContext(read('assets/js/records-model.js'),ctx);
+ vm.runInNewContext(read('assets/js/congress-terms.js'),ctx);
  vm.runInNewContext(read('assets/js/records.js'),ctx);
  return {el,requests,geoColors:ctx.window.GEO_COLORS};
 }
