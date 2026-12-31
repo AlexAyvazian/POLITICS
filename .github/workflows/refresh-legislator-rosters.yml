@@ -5,6 +5,7 @@ on:
     - cron: "27 10 * * *"
   workflow_dispatch:
   push:
+    branches: [main]
     paths:
       - .github/workflows/refresh-legislator-rosters.yml
       - scripts/update_legislator_rosters.py
@@ -39,6 +40,7 @@ jobs:
       - name: Refresh current vacancy status against official legislative websites
         run: python scripts/update_verified_vacancies.py
       - name: Publish changed cached rosters only
+        if: github.ref == 'refs/heads/main'
         shell: bash
         run: |
           git add assets/data/legislators/ assets/js/verified-vacancies.js
