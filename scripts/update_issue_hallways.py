@@ -9,7 +9,7 @@ import subprocess
 import time
 import unicodedata
 import zipfile
-from datetime import date, timedelta, datetime
+from datetime import date, timedelta, datetime, timezone
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import unquote, urlencode, urljoin, urlsplit
@@ -496,12 +496,23 @@ def cache_portrait(record):
             cache_portrait(record)
 
 
+def roster_day(now):
+    # This job normally runs at 12:42 UTC, before the noon Eastern handoff.
+    # Keep member terms on the last unambiguous date until the cutover.
+    day = now.astimezone(timezone.utc).date()
+    if day == date(2027, 1, 3) and now < datetime(2027, 1, 3, 17, tzinfo=timezone.utc):
+        return day - timedelta(days=1)
+    return day
+
+
 def main():
-    today=date.today()
+    now = datetime.now(timezone.utc)
+    today = now.date()
     print("Refreshing Issue Stances hallway rosters", flush=True)
     voters=json.loads(read(VOTERIST))["candidates"]
     print("Building 119th/120th Congress and governor hallway", flush=True)
-    serving=officials(today)
+    roster_as_of=roster_day(now)
+    serving=officials(roster_as_of)
     print("Building 2027+ President, U.S. House, U.S. Senate and governor candidate hallway", flush=True)
     past = json.loads(OUT.read_text()) if OUT.exists() else {}
     declaration_state = {}
@@ -552,7 +563,7 @@ def main():
     allowed = {"Candidate for "+office for office in CANDIDATE_OFFICES.values()}
     if any(r["office"] not in allowed for r in upcoming):
         raise ValueError("Unsupported office in upcoming hallway")
-    OUT.write_text(json.dumps(dict(asOf=str(today),filingsThrough=str(today),serving=serving,upcoming=upcoming,**declaration_state),ensure_ascii=False,separators=(",",":"))+"\n")
+    OUT.write_text(json.dumps(dict(asOf=str(today),rosterAsOf=str(roster_as_of),filingsThrough=str(today),serving=serving,upcoming=upcoming,**declaration_state),ensure_ascii=False,separators=(",",":"))+"\n")
     print(len(serving),"officeholders and members-elect;",len(upcoming),"upcoming candidacies")
 
 

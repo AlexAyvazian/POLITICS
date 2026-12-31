@@ -1,5 +1,6 @@
 """Official-source vacancy checks should never infer a vacancy from absent roster data."""
 import unittest
+from datetime import date, timedelta
 from scripts import update_verified_vacancies as m
 
 CLERK = """<h1>Vacancies of the 119th Congress</h1><h2>Session 2</h2><ul>
@@ -27,5 +28,42 @@ class VacancySourceTests(unittest.TestCase):
  def test_house_parser_rejects_unrelated_page(self):
   with self.assertRaises(ValueError):
    m.parse_current_house('<html><body>No official current vacancies list</body></html>')
+
+ def test_late_term_resignations_need_no_special_election_notice(self):
+  updated=CLERK.replace('<ul>',"""<ul><li>Colorado &ndash; 4th District
+   Resigned December 21, 2026 <h3>Rep. Example One</h3></li>
+   <li>California &ndash; 34th District Resigned December 03, 2026
+   <h3>Rep. Example Two</h3></li>""")
+  rows=m.parse_current_house(updated,119,date(2026,12,30))
+  self.assertEqual([(s['state'],s['district']) for s in rows],[('CO','04'),('CA','34'),('FL','20'),('TX','23')])
+  self.assertIn('Example One.',rows[0]['detail'])
+  self.assertNotIn('CO',[s['state'] for s in m.parse_current_house(updated,119,date(2026,12,20))])
+  filled=updated.replace('Example Two</h3>','Example Two</h3> Oath of Office on December 22, 2026')
+  self.assertNotIn('CA',[s['state'] for s in m.parse_current_house(filled,119,date(2026,12,30))])
+
+ def test_new_house_starts_with_zero_or_one_not_three_vacancies(self):
+  first='<h1>Vacancies of the 120th Congress</h1><h2>Session 1</h2>'
+  self.assertEqual(m.house_snapshot(first+'No current vacancies.',m.HANDOFF),([],120,'verified'))
+  one=first+'Texas – 2nd District Resigned January 04, 2027 <h3>Rep. Example</h3>'
+  rows,term,status=m.house_snapshot(one,m.HANDOFF+timedelta(days=2))
+  self.assertEqual((rows[0]['district'],term,status),('02',120,'verified'))
+  filled=one+' Rep. Replacement Oath of Office on January 10, 2027'
+  self.assertEqual(m.house_snapshot(filled,m.HANDOFF+timedelta(days=20))[0],[])
+
+ def test_old_list_never_reasserts_a_vacancy_in_the_next_house(self):
+  self.assertEqual(len(m.house_snapshot(CLERK,m.HANDOFF-timedelta(seconds=1))[0]),2)
+  self.assertEqual(m.house_snapshot(CLERK,m.HANDOFF),([],120,'pending'))
+  with self.assertRaises(m.PublicationPending):m.house_snapshot(CLERK,m.HANDOFF+timedelta(days=7))
+
+ def test_invalid_pages_still_raise_errors_during_transition(self):
+  for html in ('Bad gateway','Vacancies of the 120th Congress Session 1 unexpected content',
+               'Vacancies of the 120th Congress Session 1 '+CLERK):
+   with self.assertRaises(ValueError):m.house_snapshot(html,m.HANDOFF)
+  with self.assertRaises(ValueError):m.parse_current_house('Vacancies of the 119th Congress Session 2')
+
+ def test_branch_push_cannot_publish_rosters_to_main(self):
+  workflow=(m.BASE/'.github/workflows/refresh-legislator-rosters.yml').read_text()
+  self.assertIn("push:\n    branches: [main]",workflow)
+  self.assertIn("if: github.ref == 'refs/heads/main'",workflow)
 
 if __name__=='__main__':unittest.main()

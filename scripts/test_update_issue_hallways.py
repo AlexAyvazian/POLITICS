@@ -1,5 +1,5 @@
 import unittest
-from datetime import date
+from datetime import date, datetime, timezone
 from unittest.mock import patch
 import subprocess
 import update_issue_hallways as h
@@ -62,6 +62,13 @@ class HallwayRateLimitTests(unittest.TestCase):
         self.assertIn("--user-agent",args)
         self.assertIn("--retry-max-time",args)
         sleep.assert_called_once()
+
+class TermTimingTests(unittest.TestCase):
+    def test_pre_noon_job_uses_the_previous_roster_day_only(self):
+        for stamp in ("2027-01-03T12:42:00+00:00", "2027-01-03T11:59:59-05:00"):
+            self.assertEqual(h.roster_day(datetime.fromisoformat(stamp)),date(2027,1,2))
+        self.assertEqual(h.roster_day(datetime(2027,1,3,17,tzinfo=timezone.utc)),date(2027,1,3))
+        self.assertEqual(h.roster_day(datetime(2027,1,4,12,42,tzinfo=timezone.utc)),date(2027,1,4))
 
 if __name__=="__main__":
     unittest.main()
