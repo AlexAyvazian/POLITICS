@@ -1,4 +1,4 @@
-import {matchesClientSearch} from './lobbying-search.js';
+import {matchesClientSearch,displayText} from './lobbying-search.js?v=20270102details';
 import {normalizeLdaFilings,matchClientFilings,clientQuery} from './lobbying-detail.js?v=20270102lda';
 
 const CATEGORY_LABELS={
@@ -39,7 +39,7 @@ let modalAbort=null;
 let modalRequest=0;
 let lastFocus=null;
 
-const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+const esc=value=>displayText(value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const money=value=>Number.isFinite(Number(value))?new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0}).format(Number(value)):'';
 const date=value=>{
  const d=new Date(value);
@@ -143,7 +143,7 @@ async function openClientModal(row,trigger){
  document.body.classList.add('lobbyingModalOpen');
  const snapshot=data,year=data.year;
  document.getElementById('lobbyingModalYear').textContent=String(year);
- modalTitle.textContent=row.name;
+ modalTitle.textContent=displayText(row.name);
  modalMeta.textContent=`${Number(row.filingCount||0).toLocaleString()} indexed ${year} disclosure record${Number(row.filingCount||0)===1?'':'s'} · loading official filing details…`;
  modalBody.innerHTML='<div class="lobbyingModalLoading">Loading official LDA filing details…</div>';
  modalPanel.scrollTop=0;
@@ -151,45 +151,67 @@ async function openClientModal(row,trigger){
 
  modalAbort?.abort();modalAbort=new AbortController();
  const signal=modalAbort.signal,requestId=++modalRequest;
- try{
-  const candidates=[];let hasMore=false;
-  const saved=Number.isInteger(snapshot.detailParts);
-  if(saved){
-   for await(const rows of lda.parts(snapshot,signal,row.detailBlocks)){
-    candidates.push(...matchClientFilings(normalizeLdaFilings({results:rows}),row));
-   }
-  }else{
-   const q=clientQuery(row.name);
-   if(!q)throw Error('No supported client query');
-   for(let page=1;page<=5;page++){
-    if(signal.aborted||requestId!==modalRequest)return;
-    const params=new URLSearchParams({mode:'client',q,year:String(year),limit:'25',page:String(page)});
-    const response=await fetch(GATEWAY+'/api/lda?'+params.toString(),{headers:{Accept:'application/json'},credentials:'omit',signal:AbortSignal.any([signal,AbortSignal.timeout(20000)])});
-    if(!response.ok)throw new Error('HTTP '+response.status);
-    const payload=await response.json();
-    const rows=payload?.data?.results;
-    if(!Array.isArray(rows)||rows.some(r=>Number(r.filing_year)!==year)||(!rows.length&&payload.data.count))throw Error('Incomplete LDA response');
-    candidates.push(...normalizeLdaFilings(payload));
-    hasMore=Boolean(payload.data.next);
-    if(!hasMore||matchClientFilings(candidates,row).length>=row.filingCount)break;
-   }
+ const saved=Number.isInteger(snapshot.detailParts);
+ const q=clientQuery(row.name),matches=new Map();
+ let page=1,checked=0,hasMore=false;
+ const current=()=>requestId===modalRequest&&!signal.aborted;
+ function collect(rows){
+  for(const filing of matchClientFilings(normalizeLdaFilings({results:rows}),row)){
+   matches.set(filing.filingUuid,filing);
   }
-  if(requestId!==modalRequest)return;
-  const filings=matchClientFilings(candidates,row);
-  hasMore=hasMore&&filings.length<row.filingCount;
+ }
+ function display(failed=false){
+  if(!current())return;
+  const filings=[...matches.values()];
+  const short=filings.length<row.filingCount;
   modalMeta.textContent=filings.length.toLocaleString()+' exact client-and-country '+year+' filing'+(filings.length===1?'':'s')+
    ' returned · source: Lobbying Disclosure Act database'+(saved?' · Saved '+date(snapshot.retrievedAt):'')+
-   (filings.length<row.filingCount?' · Fewer than the '+row.filingCount+' indexed records. Results are partial.':'');
-  renderFilings(filings,row);
-  if(hasMore){
-   const note=document.createElement('p');note.className='lobbyingModalMuted';note.textContent='This lookup checked up to five pages. Use the official LDA filing search to inspect any additional records.';
-   modalBody.append(note);
+   (short?' · Fewer than the '+row.filingCount+' indexed records. Results are partial.':'');
+  if(filings.length||!failed)renderFilings(filings,row);
+  else modalBody.replaceChildren();
+  if(failed){
+   const note=document.createElement('p');note.className='lobbyingModalError';
+   note.textContent=filings.length?'The next page could not be verified. Showing the filings retrieved so far.':'Official filing detail could not be loaded. The saved index is still available.';
+   modalBody.prepend(note);
   }
- }catch(error){
-  if(requestId!==modalRequest)return;
-  modalMeta.textContent='Official filing detail could not be loaded';
-  modalBody.innerHTML='<div class="lobbyingModalError">The official LDA detail request failed. The client remains in the saved index, but the itemized filing data could not be retrieved right now.</div>';
+  if((hasMore||failed)&&page<=5000){
+   const button=document.createElement('button');
+   button.type='button';button.className='lobbyingMore';
+   button.textContent=failed?'Retry filing lookup':'Check more filings for this client';
+   button.addEventListener('click',()=>{button.disabled=true;loadBatch();},{once:true});
+   modalBody.prepend(button);
+  }
  }
+ async function loadBatch(){
+  if(!current())return;
+  try{
+   if(saved){
+    for await(const rows of lda.parts(snapshot,signal,row.detailBlocks))collect(rows);
+   }else{
+    if(!q)throw Error('No supported client query');
+    // A client name fragment may return hundreds of other entities. Bound
+    // automatic work, but allow the reader to continue from the last page.
+    const end=Math.min(page+5,5000);
+    while(page<=end&&current()){
+     const params=new URLSearchParams({mode:'client',q,year:String(year),limit:'25',page:String(page)});
+     const response=await fetch(GATEWAY+'/api/lda?'+params.toString(),{headers:{Accept:'application/json'},credentials:'omit',signal:AbortSignal.any([signal,AbortSignal.timeout(20000)])});
+     if(!response.ok)throw Error('HTTP '+response.status);
+     const payload=(await response.json())?.data;
+     if(!current())return;
+     const rows=payload?.results;
+     if(!Array.isArray(rows)||!Number.isInteger(payload.count)||payload.count<rows.length||
+        rows.some(r=>Number(r?.filing_year)!==year||!r.filing_uuid)||(!rows.length&&payload.count))throw Error('Incomplete LDA response');
+     collect(rows);
+     checked+=rows.length;page++;
+     hasMore=Boolean(payload.next);
+     if(!hasMore||matches.size>=row.filingCount)break;
+     modalMeta.textContent=matches.size+' exact matches · Checked '+checked+' of '+payload.count+' possible '+year+' filings…';
+    }
+   }
+   display();
+  }catch{display(true);}
+ }
+ return loadBatch();
 }
 
 function closeClientModal(){
