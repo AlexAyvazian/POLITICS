@@ -68,3 +68,11 @@ export function matchClientFilings(filings,row){
   seen.add(filing.filingUuid);return true;
  });
 }
+
+// The live gateway only accepts a 70-character search fragment. Always
+// compare candidates with the original, unabridged name and country.
+export function clientQuery(name){
+ return (text(name).split(/[^\p{L}\p{N}\s,.'()\-]+/u)
+  .map(s=>s.trim().slice(0,70).trim()).filter(s=>/[\p{L}\p{N}]/u.test(s))
+  .sort((a,b)=>b.length-a.length)[0]||'').trim();
+}

@@ -8,6 +8,9 @@ on:
     paths:
       - scripts/update_lobbying_influence.py
       - tests/test_lobbying_influence.py
+      - tests/test_lobbying_rollover.py
+      - tests/lobbying-year.test.mjs
+      - assets/js/lobbying-year.js
       - tests/lobbying-influence.test.mjs
       - assets/js/lobbying-influence.js
       - assets/js/lobbying-search.js
@@ -24,6 +27,9 @@ on:
     paths:
       - scripts/update_lobbying_influence.py
       - tests/test_lobbying_influence.py
+      - tests/test_lobbying_rollover.py
+      - tests/lobbying-year.test.mjs
+      - assets/js/lobbying-year.js
       - tests/lobbying-influence.test.mjs
       - assets/js/lobbying-influence.js
       - assets/js/lobbying-search.js
@@ -56,24 +62,31 @@ jobs:
         with:
           node-version: "22"
       - name: Verify client classification rules
-        run: python -m unittest discover -s tests -p test_lobbying_influence.py -v
+        run: python -m unittest discover -s tests -p 'test_lobbying*.py' -v
       - name: Verify Lobbying Influence UI and gateway wiring
-        run: node --test tests/lobbying-influence.test.mjs tests/lda-search.test.mjs
+        run: node --test tests/lobbying-influence.test.mjs tests/lobbying-year.test.mjs tests/lda-search.test.mjs
 
   publish:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    # Late Q4 reports and amendments belong to the previous reporting year.
+    # Keep the two builds independent: a failed fetch cannot replace good data.
+    strategy:
+      fail-fast: false
+      matrix:
+        offset: [0, 1]
     needs: verify
     runs-on: ubuntu-latest
-    timeout-minutes: 180
-    env:
-      LOBBYING_YEAR: "2026"
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Build current-year client index from official LDA filings
-        run: python scripts/update_lobbying_influence.py
+      - name: Build reporting year from official LDA filings
+        run: |
+          year=$(( $(date -u +%Y) - ${{ matrix.offset }} ))
+          echo "LOBBYING_YEAR=$year" >> "$GITHUB_ENV"
+          LOBBYING_YEAR="$year" python scripts/update_lobbying_influence.py
       - name: Publish refreshed lobbying index
         shell: bash
         run: |
@@ -84,7 +97,11 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Refresh 2026 federal lobbying client index"
-          git fetch origin main
-          git rebase origin/main
-          git push origin HEAD:main
+          git commit -m "Refresh $LOBBYING_YEAR federal lobbying client index"
+          for attempt in 1 2 3; do
+            git fetch origin main --depth=100
+            git rebase origin/main
+            if git push origin HEAD:main; then exit 0; fi
+            sleep 3
+          done
+          exit 1

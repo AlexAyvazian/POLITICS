@@ -7,7 +7,7 @@
  <meta name="description" content="Explore federal lobbying influence by the type of entity seeking to shape U.S. policy.">
  <title>Lobbying Influence · POLITICS</title>
  <link rel="stylesheet" href="assets/css/unified-nav.css?v=20261122c">
- <link rel="stylesheet" href="assets/css/lobbying-influence.css?v=20261230integrity">
+ <link rel="stylesheet" href="assets/css/lobbying-influence.css?v=20270102lda">
  <link rel="stylesheet" href="assets/css/company-logo.css?v=20261204b">
 </head>
 <body data-view="lobbying-influence">
@@ -59,8 +59,11 @@
   <section class="lobbyingDataPanel" id="lobbyingDataPanel" hidden>
    <button class="lobbyingBack" id="lobbyingBack" type="button">← All categories</button>
    <div class="lobbyingDataHead">
-    <div><span class="lobbyingEyebrow">2026 FEDERAL LOBBYING DISCLOSURES</span><h2 id="lobbyingDataTitle"></h2><p id="lobbyingDataMeta"></p></div>
-    <label class="lobbyingSearch">Search clients<input id="lobbyingClientSearch" type="search" placeholder="Client, issue, registrant…"></label>
+    <div><span class="lobbyingEyebrow"><span id="lobbyingYearHeading"></span> FEDERAL LOBBYING DISCLOSURES</span><h2 id="lobbyingDataTitle"></h2><p id="lobbyingDataMeta" role="status"></p></div>
+    <div class="lobbyingFilters">
+     <label class="lobbyingSearch">Filing year<select id="lobbyingYear"></select></label>
+     <label class="lobbyingSearch">Search clients<input id="lobbyingClientSearch" type="search" placeholder="Client, issue, registrant…"></label>
+    </div>
    </div>
    <div class="lobbyingClientList" id="lobbyingClientList"></div>
    <button class="lobbyingMore" id="lobbyingMore" type="button" hidden>Show more clients</button>
@@ -71,7 +74,7 @@
   <section class="lobbyingModalPanel" id="lobbyingModalPanel" role="dialog" aria-modal="true" aria-labelledby="lobbyingModalTitle">
    <button class="lobbyingModalClose" id="lobbyingModalClose" type="button" aria-label="Close lobbying details">×</button>
    <header class="lobbyingModalHeader">
-    <span class="lobbyingEyebrow">OFFICIAL LDA FILINGS · 2026</span>
+    <span class="lobbyingEyebrow">OFFICIAL LDA FILINGS · <span id="lobbyingModalYear"></span></span>
     <h2 id="lobbyingModalTitle"></h2>
     <p id="lobbyingModalMeta"></p>
    </header>
@@ -79,6 +82,7 @@
   </section>
  </div>
  <script src="assets/js/company-logo.js?v=20261204b"></script>
- <script type="module" src="assets/js/lobbying-influence.js?v=20261230integrity"></script>
+ <script src="assets/js/lobbying-year.js?v=20270102lda"></script>
+ <script type="module" src="assets/js/lobbying-influence.js?v=20270102lda"></script>
 </body>
 </html>

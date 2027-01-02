@@ -253,14 +253,14 @@ function target(id,p,env){
   const mode=p.get('mode')||'issue';
   if(!['issue','client','registrant','all'].includes(mode))throw Error('Invalid LDA search mode');
   if(mode!=='all'&&!q)throw Error('LDA search query required');
-  const year=Number(p.get('year')||2026);
-  if(!Number.isInteger(year)||year<1999||year>2026)throw Error('Invalid LDA filing year');
+  const year=Number(p.get('year')||new Date().getUTCFullYear());
+  if(!Number.isInteger(year)||year<1999||year>new Date().getUTCFullYear())throw Error('Invalid LDA filing year');
   const page=Number(p.get('page')||1);
   if(!Number.isInteger(page)||page<1||page>5000)throw Error('Invalid LDA page');
   const pageSize=Number(p.get('limit')||25);
   if(!Number.isInteger(pageSize)||pageSize<1||pageSize>100)throw Error('Invalid LDA page size');
   const field={issue:'filing_specific_lobbying_issues',client:'client_name',registrant:'registrant_name'}[mode];
-  const params={page_size:pageSize,page,filing_year:year,ordering:'-dt_posted'};
+  const params={page_size:Math.min(pageSize,25),page,filing_year:year,ordering:'-dt_posted'};
   if(field)params[field]=q;
   u=qs('https://lda.gov/api/v1/filings/',params);
   options.headers.Authorization='Token '+k;break;
@@ -1498,12 +1498,12 @@ async function fetchSamOpportunities(u,request,ctx,fetcher){
 async function fetchLobbyingIndexPage(u,env,fetcher=fetch){
  const k=key(env,'LDA_API_KEY');
  if(!k)return json({error:'Missing LDA_API_KEY'},503);
- const year=Number(u.searchParams.get('year')||2026);
+ const year=Number(u.searchParams.get('year')||new Date().getUTCFullYear());
  const page=Number(u.searchParams.get('page')||1);
- if(!Number.isInteger(year)||year<1999||year>2026)return json({error:'Invalid LDA filing year'},400);
+ if(!Number.isInteger(year)||year<1999||year>new Date().getUTCFullYear())return json({error:'Invalid LDA filing year'},400);
  if(!Number.isInteger(page)||page<1||page>5000)return json({error:'Invalid LDA page'},400);
  const source=qs('https://lda.gov/api/v1/filings/',{
-  filing_year:year,page,page_size:1000,ordering:'dt_posted'
+  filing_year:year,page,page_size:25,ordering:'dt_posted'
  });
  let upstream;
  try{
@@ -1514,11 +1514,16 @@ async function fetchLobbyingIndexPage(u,env,fetcher=fetch){
  if(!upstream.ok)return json({error:'LDA index upstream HTTP '+upstream.status},upstream.status===429?429:502);
  let payload;
  try{payload=await upstream.json();}catch(_){return json({error:'Invalid LDA index response'},502);}
- const rows=Array.isArray(payload?.results)?payload.results:[];
+ const rows=payload?.results;
+ if(!Array.isArray(rows)||!Number.isInteger(payload.count)||payload.count<rows.length||
+    (payload.next!==null&&typeof payload.next!=='string')||(!rows.length&&(payload.count||payload.next))||
+    rows.some(row=>!row?.filing_uuid||Number(row.filing_year)!==year)){
+  return json({error:'Incomplete LDA index response'},502);
+ }
  const results=rows.slice(0,1000).map(row=>({
   filing_uuid:String(row?.filing_uuid||'').slice(0,80),
   filing_type:String(row?.filing_type||'').slice(0,30),
-  filing_year:Number(row?.filing_year)||year,
+  filing_year:Number(row.filing_year),
   dt_posted:String(row?.dt_posted||'').slice(0,60),
   filing_document_url:String(row?.filing_document_url||'').slice(0,500),
   registrant:{name:String(row?.registrant?.name||'').slice(0,240)},

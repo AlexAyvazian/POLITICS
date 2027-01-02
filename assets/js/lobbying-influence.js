@@ -1,5 +1,5 @@
 import {matchesClientSearch} from './lobbying-search.js';
-import {normalizeLdaFilings,matchClientFilings} from './lobbying-detail.js?v=20261230integrity';
+import {normalizeLdaFilings,matchClientFilings,clientQuery} from './lobbying-detail.js?v=20270102lda';
 
 const CATEGORY_LABELS={
   'foreign-governments':'Foreign Governments',
@@ -26,7 +26,13 @@ const modalTitle=document.getElementById('lobbyingModalTitle');
 const modalMeta=document.getElementById('lobbyingModalMeta');
 const modalBody=document.getElementById('lobbyingModalBody');
 
-let data=null,dataJob=null;
+const lda=window.POLITICS_LDA;
+const yearSelect=document.getElementById('lobbyingYear');
+// The prior year's fourth quarter is filed in January. Start with the
+// populated directory during Q1 unless a link requests a specific year.
+const preferred=Number(new URLSearchParams(location.search).get('year'));
+lda.years(yearSelect,2026,preferred||Math.max(2026,lda.current-(new Date().getUTCMonth()<3?1:0)));
+let data=null,categoryRequest=0;
 let activeCategory=null;
 let visibleRows=[],resultLimit=60;
 let modalAbort=null;
@@ -40,21 +46,19 @@ const date=value=>{
  return Number.isNaN(d.getTime())?String(value||''):d.toLocaleDateString('en-US',{year:'numeric',month:'short',day:'numeric'});
 };
 
-async function loadData(){
- if(data)return data;
- if(!dataJob)dataJob=fetch('assets/data/lobbying-influence/2026.json',{cache:'no-cache',signal:AbortSignal.timeout(30000)}).then(async response=>{
-  if(!response.ok)throw new Error('Lobbying data unavailable');
-  data=await response.json();return data;
- }).catch(error=>{dataJob=null;throw error;});
- return dataJob;
-}
-
 function render(){
  const bucket=data?.categories?.[activeCategory];
  if(!bucket)return;
+ if(!bucket.clients.length){
+  meta.textContent=data.year+' · LDA.gov index as of '+date(data.retrievedAt);
+  list.innerHTML='<p class="lobbyingEmpty">'+(!data.totalFilings
+   ?'No '+data.year+' reports were in the latest index yet. Late reports for '+(data.year-1)+' appear under that filing year.'
+   :'No '+data.year+' filings were indexed in this category yet.')+'</p>';
+  return;
+ }
  const q=(search.value||'').trim();
  visibleRows=(bucket.clients||[]).filter(row=>matchesClientSearch(row,q));
- meta.textContent=`${bucket.clientCount.toLocaleString()} clients · ${bucket.filingCount.toLocaleString()} disclosure records · ${data.year} · Showing ${Math.min(resultLimit,visibleRows.length).toLocaleString()} of ${visibleRows.length.toLocaleString()} matches`;
+ meta.textContent=`${bucket.clientCount.toLocaleString()} clients · ${bucket.filingCount.toLocaleString()} disclosure records · Updated ${date(data.retrievedAt)} · Showing ${Math.min(resultLimit,visibleRows.length).toLocaleString()} of ${visibleRows.length.toLocaleString()} matches`;
  more.hidden=visibleRows.length<=resultLimit;
  if(!visibleRows.length){
   list.innerHTML='<p class="lobbyingEmpty">No matching clients.</p>';
@@ -112,7 +116,7 @@ function renderRelatedEntities(filing){
 
 function renderFilings(filings,row){
  if(!filings.length){
-  modalBody.innerHTML='<div class="lobbyingModalError">No detailed 2026 filing records were returned for this exact client name and country. The summary index still reports '+Number(row.filingCount||0).toLocaleString()+' disclosure records.</div>';
+  modalBody.innerHTML='<div class="lobbyingModalError">No detailed '+data.year+' filing records were returned for this exact client name and country. The summary index still reports '+Number(row.filingCount||0).toLocaleString()+' disclosure records.</div>';
   return;
  }
  modalBody.innerHTML=filings.map((filing,index)=>{
@@ -137,8 +141,10 @@ async function openClientModal(row,trigger){
  lastFocus=trigger||document.activeElement;
  modal.hidden=false;
  document.body.classList.add('lobbyingModalOpen');
+ const snapshot=data,year=data.year;
+ document.getElementById('lobbyingModalYear').textContent=String(year);
  modalTitle.textContent=row.name;
- modalMeta.textContent=`${Number(row.filingCount||0).toLocaleString()} indexed 2026 disclosure record${Number(row.filingCount||0)===1?'':'s'} · loading official filing details…`;
+ modalMeta.textContent=`${Number(row.filingCount||0).toLocaleString()} indexed ${year} disclosure record${Number(row.filingCount||0)===1?'':'s'} · loading official filing details…`;
  modalBody.innerHTML='<div class="lobbyingModalLoading">Loading official LDA filing details…</div>';
  modalPanel.scrollTop=0;
  modalClose.focus();
@@ -147,20 +153,33 @@ async function openClientModal(row,trigger){
  const signal=modalAbort.signal,requestId=++modalRequest;
  try{
   const candidates=[];let hasMore=false;
-  for(let page=1;page<=5;page++){
-   if(signal.aborted||requestId!==modalRequest)return;
-   const params=new URLSearchParams({mode:'client',q:row.name,year:String(data?.year||2026),limit:'100',page:String(page)});
-   const response=await fetch(GATEWAY+'/api/lda?'+params.toString(),{headers:{Accept:'application/json'},credentials:'omit',signal:AbortSignal.any([signal,AbortSignal.timeout(20000)])});
-   if(!response.ok)throw new Error('HTTP '+response.status);
-   const payload=await response.json();
-   candidates.push(...normalizeLdaFilings(payload));
-   hasMore=Boolean((payload?.data||payload)?.next);
-   if(!hasMore)break;
+  const saved=Number.isInteger(snapshot.detailParts);
+  if(saved){
+   for await(const rows of lda.parts(snapshot,signal,row.detailBlocks)){
+    candidates.push(...matchClientFilings(normalizeLdaFilings({results:rows}),row));
+   }
+  }else{
+   const q=clientQuery(row.name);
+   if(!q)throw Error('No supported client query');
+   for(let page=1;page<=5;page++){
+    if(signal.aborted||requestId!==modalRequest)return;
+    const params=new URLSearchParams({mode:'client',q,year:String(year),limit:'25',page:String(page)});
+    const response=await fetch(GATEWAY+'/api/lda?'+params.toString(),{headers:{Accept:'application/json'},credentials:'omit',signal:AbortSignal.any([signal,AbortSignal.timeout(20000)])});
+    if(!response.ok)throw new Error('HTTP '+response.status);
+    const payload=await response.json();
+    const rows=payload?.data?.results;
+    if(!Array.isArray(rows)||rows.some(r=>Number(r.filing_year)!==year)||(!rows.length&&payload.data.count))throw Error('Incomplete LDA response');
+    candidates.push(...normalizeLdaFilings(payload));
+    hasMore=Boolean(payload.data.next);
+    if(!hasMore||matchClientFilings(candidates,row).length>=row.filingCount)break;
+   }
   }
   if(requestId!==modalRequest)return;
   const filings=matchClientFilings(candidates,row);
-  modalMeta.textContent=filings.length.toLocaleString()+' exact client-and-country '+(data?.year||2026)+' filing'+(filings.length===1?'':'s')+
-   ' returned · source: Lobbying Disclosure Act database'+(hasMore?' · Additional pages exist; results are partial.':'');
+  hasMore=hasMore&&filings.length<row.filingCount;
+  modalMeta.textContent=filings.length.toLocaleString()+' exact client-and-country '+year+' filing'+(filings.length===1?'':'s')+
+   ' returned · source: Lobbying Disclosure Act database'+(saved?' · Saved '+date(snapshot.retrievedAt):'')+
+   (filings.length<row.filingCount?' · Fewer than the '+row.filingCount+' indexed records. Results are partial.':'');
   renderFilings(filings,row);
   if(hasMore){
    const note=document.createElement('p');note.className='lobbyingModalMuted';note.textContent='This lookup checked up to five pages. Use the official LDA filing search to inspect any additional records.';
@@ -182,47 +201,57 @@ function closeClientModal(){
  lastFocus=null;
 }
 
-async function openCategory(category){
- if(!CATEGORY_LABELS[category])return;
+async function openCategory(category,keepQuery=false){
+ if(!Object.hasOwn(CATEGORY_LABELS,category))return;
+ const request=++categoryRequest,year=Number(yearSelect.value);
+ if(!modal.hidden)closeClientModal();
  activeCategory=category;
- location.hash=category;
- intro.hidden=true;
- grid.hidden=true;
- panel.hidden=false;
+ data=null;visibleRows=[];
+ intro.hidden=true;grid.hidden=true;panel.hidden=false;
  title.textContent=CATEGORY_LABELS[category];
- meta.textContent='Loading 2026 LDA client index…';
- list.innerHTML='';
- search.value='';resultLimit=60;more.hidden=true;
+ document.getElementById('lobbyingYearHeading').textContent=String(year);
+ meta.textContent='Loading '+year+' LDA client index…';
+ list.replaceChildren();
+ if(!keepQuery)search.value='';
+ resultLimit=60;more.hidden=true;search.disabled=true;
  try{
-  await loadData();
-  if(activeCategory!==category)return;
-  if(!data.retrievedAt){
-   meta.textContent='The first LDA index refresh is still being generated.';
-   list.innerHTML='<p class="lobbyingEmpty">Data refresh pending.</p>';
-   return;
-  }
+  const next=await lda.index(year);
+  if(request!==categoryRequest)return;
+  data=next;
+  search.disabled=!data.categories[category].clientCount;
   render();
  }catch{
-  if(activeCategory!==category)return;
-  meta.textContent='Lobbying data could not be loaded.';
-  list.innerHTML='<p class="lobbyingEmpty">Try again after the next data refresh.</p>';
+  if(request!==categoryRequest)return;
+  meta.textContent='The '+year+' index is unavailable. No totals can be inferred.';
+  list.innerHTML='<p class="lobbyingEmpty">Choose another filing year or try again later.</p>';
  }
 }
 
-function closeCategory(){
- activeCategory=null;
- history.replaceState(null,'',location.pathname);
- panel.hidden=true;
- intro.hidden=false;
- grid.hidden=false;
- search.value='';
- closeClientModal();
+function route(){
+ const requested=Number(new URLSearchParams(location.search).get('year'));
+ if(Number.isInteger(requested)&&requested>=2026&&requested<=lda.current)yearSelect.value=String(requested);
+ const category=location.hash.slice(1);
+ if(Object.hasOwn(CATEGORY_LABELS,category)){openCategory(category);return;}
+ categoryRequest++;data=null;activeCategory=null;visibleRows=[];
+ panel.hidden=true;intro.hidden=false;grid.hidden=false;
+ search.value='';closeClientModal();
 }
+
+function go(category,replace=false){
+ const url=new URL(location.href);
+ url.searchParams.set('year',yearSelect.value);
+ url.hash=category;
+ history[replace?'replaceState':'pushState'](null,'',url);
+ if(category)openCategory(category,replace);
+ else route();
+}
+yearSelect.addEventListener('change',()=>go(activeCategory,true));
+window.addEventListener('popstate',route);
 
 document.querySelectorAll('[data-lobbying-category]').forEach(link=>{
  link.addEventListener('click',event=>{
   event.preventDefault();
-  openCategory(link.dataset.lobbyingCategory);
+  go(link.dataset.lobbyingCategory);
  });
 });
 list.addEventListener('click',event=>{
@@ -244,6 +273,5 @@ modalBackdrop.addEventListener('click',closeClientModal);
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!modal.hidden)closeClientModal();});
 search.addEventListener('input',()=>{resultLimit=60;render();});
 more.addEventListener('click',()=>{resultLimit+=60;render();});
-back.addEventListener('click',closeCategory);
-const initial=location.hash.slice(1);
-if(CATEGORY_LABELS[initial])openCategory(initial);
+back.addEventListener('click',()=>go(''));
+route();

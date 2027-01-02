@@ -43,7 +43,7 @@ test('LDA all-filings mode supports pagination without a search query',async()=>
  assert.equal(r.status,200);
  assert.equal(called.url.searchParams.get('filing_year'),'2026');
  assert.equal(called.url.searchParams.get('page'),'3');
- assert.equal(called.url.searchParams.get('page_size'),'100');
+ assert.equal(called.url.searchParams.get('page_size'),'25');
  assert.equal(called.url.searchParams.has('filing_specific_lobbying_issues'),false);
  assert.equal(called.url.searchParams.has('client_name'),false);
  assert.equal(called.url.searchParams.has('registrant_name'),false);
@@ -90,7 +90,7 @@ test('lobbying bulk proxy rejects arbitrary paths without fetching them',async()
 });
 
 
-test('lobbying index page fetches 1000 official LDA filings and returns only compact fields',async()=>{
+test('lobbying index page requests the official 25-row page size, tolerates larger pages and returns only compact fields',async()=>{
  let called;
  const results=Array.from({length:1000},(_,i)=>({
   filing_uuid:'f-'+i,
@@ -110,7 +110,7 @@ test('lobbying index page fetches 1000 official LDA filings and returns only com
  const r=await handle(req('/api/lobbying-index-page?year=2026&page=1'),{LDA_API_KEY:'test-key'},{},fake);
  assert.equal(r.status,200);
  assert.equal(called.url.hostname,'lda.gov');
- assert.equal(called.url.searchParams.get('page_size'),'1000');
+ assert.equal(called.url.searchParams.get('page_size'),'25');
  assert.equal(called.url.searchParams.get('page'),'1');
  assert.equal(called.opts.headers.Authorization,'Token test-key');
  const body=await r.json();
@@ -176,4 +176,27 @@ test('LDA live search preserves filing details needed by the Lobbying Influence 
  assert.equal(row.lobbying_activities[0].lobbyists[1].covered_position,'Legislative Correspondent');
  assert.equal(row.expenses,'810990.00');
  assert.equal(row.filing_document_url,'https://lda.gov/filings/public/filing/aipac-q2/print/');
+});
+
+test('both LDA routes accept this reporting year and refuse a future year',async()=>{
+ const year=new Date().getUTCFullYear();
+ for(const prefix of ['/api/lda?mode=client&q=Microsoft&','/api/lobbying-index-page?']){
+  let calls=0;
+  const run=y=>handle(req(prefix+'year='+y),{LDA_API_KEY:'key'},{},async url=>{
+   calls++;
+   assert.equal(new URL(url).searchParams.get('filing_year'),String(year));
+   return Response.json({count:0,next:null,results:[]});
+  });
+  assert.equal((await run(year)).status,200);
+  assert.equal((await run(year+1)).status,400);
+  assert.equal(calls,1);
+ }
+});
+
+test('a malformed or wrong-year LDA page cannot masquerade as an empty index',async()=>{
+ for(const data of [{},{count:0,results:null},{count:10,results:[],next:null},
+  {count:1,results:[{filing_uuid:'other',filing_year:2025}],next:null}]){
+  const res=await handle(req('/api/lobbying-index-page?year=2026'),{LDA_API_KEY:'key'},{},async()=>Response.json(data));
+  assert.equal(res.status,502);
+ }
 });

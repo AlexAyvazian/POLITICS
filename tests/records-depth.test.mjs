@@ -97,6 +97,10 @@ function view({offline=false,failLda=false,holdFinance=false,now='2026-12-30T19:
   if(url.includes('finance/'+member)&&holdFinance)await gate;
   if(url.includes('api/lda')&&failLda)return {ok:false,status:503};
   const id=url.match(/\/([A-Z]\d{6})\.json$/)?.[1]||member;
+  if(url.endsWith('lobbying-influence/2027.json')){
+   const categories=Object.fromEntries(['corporations','foreign-governments','state-local-governments','special-interest-groups'].map(k=>[k,{clients:[],clientCount:0,filingCount:0}]));
+   return {ok:true,json:async()=>({year:2027,retrievedAt:'2027-01-02T01:00Z',totalFilings:0,totalClients:0,detailParts:0,categories})};
+  }
   const data=url.includes('congress-snapshot')?(remote||roster):url.includes('roster-119')?roster:
    url.includes('members/')?JSON.parse(read('assets/data/records/members/'+id+'.json')):
    url.includes('pac-funding/')?{bioguide:id,cycle:2026,topContributors:[],sectors:[{sector:'Example',total:100,committeeCount:1,items:[{name:'Example PAC',committeeId:'C00123456',total:100}]}]}:
@@ -108,9 +112,10 @@ function view({offline=false,failLda=false,holdFinance=false,now='2026-12-30T19:
  };
  const location={hash:route||'#state=CA&member='+member+'&tab=votes',pathname:'/records.html',search:''};
  const scripts=[];
- Object.assign(ctx,{console,URLSearchParams,fetch,location,setTimeout,clearTimeout,
-  Date:class extends Date{static now(){return Date.parse(now);}},history:{replaceState(a,b,v){location.hash=v;}},document:{head:{append(s){scripts.push(new URL(s.src));}},getElementById:id=>el[id],createElement:element}});
+ Object.assign(ctx,{console,URLSearchParams,fetch,location,setTimeout,clearTimeout,AbortController,AbortSignal,
+  Date:class extends Date{constructor(...args){super(...(args.length?args:[now]));}static now(){return Date.parse(now);}},history:{replaceState(a,b,v){location.hash=v;}},document:{head:{append(s){scripts.push(new URL(s.src));}},getElementById:id=>el[id],createElement:element}});
  vm.runInNewContext(read('assets/js/congress-terms.js'),ctx);
+ vm.runInNewContext(read('assets/js/lobbying-year.js'),ctx);
  vm.runInNewContext(read('assets/js/records.js'),ctx);
  const respond=(payload,index=scripts.length-1)=>ctx.window[scripts[index].searchParams.get('callback')](payload);
  return {el,calls,location,release,scripts,respond};
@@ -289,4 +294,17 @@ test('mixed future terms and invalid roster dates cannot pass as the 119th Congr
   assert.equal(valid({...data,asOf}),false);
  data.states.CA.house.push({start:'2027-01-03',end:'2029-01-03'});
  assert.equal(valid(data),false);
+});
+
+test('manual 2027 LDA lookup shows a dated empty year, never a 2026 bill link or a fake zero',async()=>{
+ const {el,calls}=view({now:'2027-01-02T17:00Z'});await tick();
+ el.profileTabLobbying.click();await tick();
+ assert.equal(el.ldaSearchYear.value,'2026');
+ el.ldaSearchYear.value='2027';el.ldaSearchYear.listeners.change();
+ el.ldaSearchQuery.value='Example';el.ldaSearchMode.value='client';el.ldaSearchSubmit.click();await tick();
+ assert.match(el.ldaSearchStatus.textContent,/2027.*snapshot/);
+ assert.match(el.ldaSearchResults.textContent,/No 2027 filings.*2026/);
+ assert.ok(!calls.some(url=>url.includes('api/lda')&&url.includes('2027')));
+ el.ldaSearchYear.value='2026';el.ldaSearchYear.listeners.change();el.ldaSearchSubmit.click();await tick();
+ assert.match(el.ldaSearchStatus.textContent,/Results.*2026/);
 });
