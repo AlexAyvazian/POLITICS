@@ -79,15 +79,15 @@ test('punctuation and long names use a searchable fragment, never a fuzzy client
 });
 
 import * as details from '../assets/js/lobbying-detail.js';
-import {matchesClientSearch} from '../assets/js/lobbying-search.js';
+import {matchesClientSearch,displayText} from '../assets/js/lobbying-search.js';
 const tick=()=>new Promise(done=>setImmediate(done));
 function page(fetch){
- const node=()=>({events:{},value:'',dataset:{},hidden:true,focus(){},append(){},replaceChildren(){this.innerHTML='';},addEventListener(k,v){this.events[k]=v;}});
+ const node=()=>({events:{},value:'',dataset:{},hidden:true,focus(){},append(){},prepend(child){this.firstChild=child;},replaceChildren(){this.innerHTML='';},addEventListener(k,v){this.events[k]=v;}});
  const elements=Object.fromEntries([...read('lobbying-influence.html').matchAll(/\bid="([^"]+)"/g)].map(m=>[m[1],node()]));
  const location=new URL('https://example.org/lobbying-influence.html?year=2026#corporations');
  const ctx={window:{POLITICS_LDA:fixture(fetch),addEventListener(){}},fetch,location,history:{replaceState(a,b,url){location.href=url.href;}},
-  document:{getElementById:k=>elements[k],querySelector:node,querySelectorAll:()=>[],addEventListener(){},body:{classList:{add(){},remove(){}}}},
-  ...details,matchesClientSearch,URL,URLSearchParams,AbortController,AbortSignal};
+  document:{createElement:node,getElementById:k=>elements[k],querySelector:node,querySelectorAll:()=>[],addEventListener(){},body:{classList:{add(){},remove(){}}}},
+  ...details,matchesClientSearch,displayText,URL,URLSearchParams,AbortController,AbortSignal};
  vm.runInNewContext(read('assets/js/lobbying-influence.js').replace(/^import .*$/gm,''),ctx);
  return {ctx,elements,select:year=>{elements.lobbyingYear.value=String(year);elements.lobbyingYear.events.change();}};
 }
@@ -127,4 +127,57 @@ test('real directory dialog resolves only the chosen filing year with an exact c
   assert.match(elements.lobbyingModalMeta.textContent,new RegExp('^1 exact.*'+y));
   assert.match(elements.lobbyingModalBody.innerHTML,/H.R. 101/);
  }
+});
+
+test('a client found after five broad pages is not silently dropped, and more pages remain accessible',async()=>{
+ let n=0;
+ const {ctx,elements}=page(async url=>{
+  if(!url.includes('/api/lda?')){
+   const data=filled(2026);
+   data.categories.corporations.clients[0].filingCount=2;
+   return response(data);
+  }
+  ++n;
+  const row={...example(2026),filing_uuid:String(n)};
+  if(n<6)row.client.name='Other firm';
+  return response({data:{count:7,results:[row],next:n<7?'next':null}});
+ });
+ await tick();
+ await vm.runInNewContext('openClientModal(visibleRows[0])',ctx);
+ assert.equal(n,6);
+ assert.match(elements.lobbyingModalMeta.textContent,/1 exact.*partial/);
+ elements.lobbyingModalBody.firstChild.events.click();
+ await tick();
+ assert.equal(n,7);
+ assert.match(elements.lobbyingModalMeta.textContent,/2 exact/);
+ assert.doesNotMatch(elements.lobbyingModalMeta.textContent,/partial/);
+});
+test('a failed continuation preserves matched reports and retries the failed page',async()=>{
+ const pages=[];
+ const {ctx,elements}=page(async url=>{
+  if(!url.includes('/api/lda?')){
+   const data=filled(2026);
+   data.categories.corporations.clients[0].filingCount=2;
+   return response(data);
+  }
+  const n=new URL(url).searchParams.get('page');
+  pages.push(n);
+  if(pages.length===2)return {ok:false,status:503};
+  return response({data:{count:2,results:[{...example(2026),filing_uuid:n}],next:n==='1'?'next':null}});
+ });
+ await tick();
+ await vm.runInNewContext('openClientModal(visibleRows[0])',ctx);
+ assert.match(elements.lobbyingModalBody.innerHTML,/H.R. 101/);
+ assert.match(elements.lobbyingModalBody.firstChild.textContent,/Retry/);
+ elements.lobbyingModalBody.firstChild.events.click();
+ await tick();
+ assert.deepEqual(pages,['1','2','2']);
+ assert.match(elements.lobbyingModalMeta.textContent,/2 exact/);
+});
+test('clean known display artifacts without reinterpreting markup or changing matching keys',()=>{
+ assert.equal(displayText('&#226;€‹&#226;€‹Cable &amp; telecommunications'),'Cable & telecommunications');
+ assert.equal(displayText('&lt;i&gt;'),'&lt;i&gt;');
+ const row={name:'Research &AMP; Policy'};
+ assert.equal(matchesClientSearch(row,'Research & Policy'),true);
+ assert.equal(row.name,'Research &AMP; Policy');
 });
