@@ -1056,7 +1056,7 @@ async function loadOfficialLobbyingOverlap(m,data=state.sponsorData){
  const ranked=[...grouped.values()].sort((a,b)=>b.bills.size-a.bills.size||a.client.localeCompare(b.client));
  const count=document.createElement('strong');count.className='recordsLobbyCount';
  count.textContent=ranked.length+' client/registrant pairs with exact bill mentions · '+checked+' of '+bills.length+
-  ' recent sponsored bills checked · '+inspected+' filing results reviewed'+(partial?' (first 12 per search; more available above)':'');
+  ' recent sponsored bills checked in 2026 filings · '+inspected+' filing results reviewed'+(partial?' (first 12 per search; more available above)':'');
  root.append(count);
  const note=document.createElement('p');note.className='recordsEvidenceNote';
  note.textContent='Sources: Congress.gov sponsorship records + official U.S. Senate LDA filings. Bill overlap means an LDA filing mentioned legislation sponsored by this member; it does not prove direct contact with the member or office.';
@@ -1188,7 +1188,7 @@ function renderLdaBillSearches(m,data){
   root.append(p);return;
  }
  const label=document.createElement('p');label.className='recordsLdaShortcutLabel';
- label.textContent='Search official lobbying filings that mention a bill this member sponsored';
+ label.textContent='Search 2026 filings for a bill this member sponsored in the 119th Congress';
  root.append(label);
  const list=document.createElement('div');list.className='recordsLdaBillButtons';
  for(const item of bills){
@@ -1214,7 +1214,8 @@ function renderLdaResults(payload,query,mode,year,page){
  const root=$('ldaSearchResults');if(!root)return;
  root.replaceChildren();
  const data=payload?.data;
- if(!Number.isInteger(data?.count)||!Array.isArray(data.results)||data.count<0)throw Error('Invalid filing response');
+ if(!Number.isInteger(data?.count)||!Array.isArray(data.results)||data.count<data.results.length||
+    (!data.results.length&&data.count)||data.results.some(r=>Number(r?.filing_year)!==year))throw Error('Invalid filing response');
  const exact=mode==='issue'&&model.billId(query);
  const rows=exact?data.results.filter(r=>filingMentionsBill(r,query)):data.results;
  const summary=document.createElement('div');summary.className='recordsLdaSummary';
@@ -1273,7 +1274,16 @@ function renderLdaResults(payload,query,mode,year,page){
  caveat.textContent='Source: U.S. Senate Lobbying Disclosure Act database. Search matches reflect filing text and reported clients/registrants. A match does not prove this member was contacted, persuaded, paid, or financially connected to the filer.';
  root.append(caveat);
 }
-let ldaSearchRequest=0;
+let ldaSearchRequest=0,ldaAbort=null;
+const lda=window.POLITICS_LDA;
+// This member archive covers the 119th Congress. Do not attach reused
+// bill numbers from a different Congress to the member's record.
+if(lda&&$('ldaSearchYear'))lda.years($('ldaSearchYear'),2024,2026);
+$('ldaSearchYear')?.addEventListener('change',()=>{
+ ldaSearchRequest++;ldaAbort?.abort();
+ setLdaSearchStatus('','idle');
+ $('ldaSearchResults').replaceChildren();
+});
 function setLdaSearchStatus(message,stateName=''){
  const el=$('ldaSearchStatus');if(!el)return;
  el.textContent=message||'';
@@ -1286,6 +1296,8 @@ async function runLdaSearch(options=null){
  const year=Number(options?.year||$('ldaSearchYear')?.value||2026);
  const page=options?.page||1;
  const requestId=++ldaSearchRequest;
+ ldaAbort?.abort();ldaAbort=new AbortController();
+ const signal=ldaAbort.signal;
  setLdaSearchStatus('','idle');
  if(!query){
   root.innerHTML='<p class="recordsEvidenceNote">Enter a specific issue, client, or registrant to search official LDA filings.</p>';return;
@@ -1299,13 +1311,19 @@ async function runLdaSearch(options=null){
  setLdaSearchStatus('Searching official Senate LDA filings…','loading');
  let payload=null,errorMessage='';
  try{
-  const params=new URLSearchParams({mode,q:query,year:String(year),limit:'12',page:String(page)});
-  const response=await fetch(gatewayBase+'/api/lda?'+params.toString(),{headers:{Accept:'application/json'},credentials:'omit',signal:globalThis.AbortSignal?.timeout?.(15000)});
-  if(response.ok)payload=await response.json();
-  else{
-   let detail='';
-   try{const body=await response.json();detail=typeof body?.error==='string'?body.error:'';}catch{}
-   errorMessage='Official LDA search failed (HTTP '+response.status+')'+(detail?': '+detail:'');
+  const index=year>2026?await lda.index(year):null;
+  if(requestId!==ldaSearchRequest)return;
+  if(Number.isInteger(index?.detailParts)){
+   payload=await lda.savedSearch(index,mode,query,page,signal);
+  }else{
+   const params=new URLSearchParams({mode,q:query,year:String(year),limit:'12',page:String(page)});
+   const response=await fetch(gatewayBase+'/api/lda?'+params.toString(),{headers:{Accept:'application/json'},credentials:'omit',signal:AbortSignal.any([signal,AbortSignal.timeout(15000)])});
+   if(response.ok)payload=await response.json();
+   else{
+    let detail='';
+    try{const body=await response.json();detail=typeof body?.error==='string'?body.error:'';}catch{}
+    errorMessage='Official LDA search failed (HTTP '+response.status+')'+(detail?': '+detail:'');
+   }
   }
  }catch(error){errorMessage='Official LDA search failed: '+String(error?.message||'network error').slice(0,160);}
  if(requestId!==ldaSearchRequest)return;
@@ -1314,8 +1332,14 @@ async function runLdaSearch(options=null){
   setLdaSearchStatus(errorMessage,'error');return;
  }
  try{
+  const stamp=payload?.savedAt?' · LDA.gov snapshot '+new Date(payload.savedAt).toLocaleDateString('en-US'):'';
+  if(payload?.totalFilings===0){
+   root.textContent='No '+year+' filings were in this snapshot yet. Reports for '+(year-1)+' posted in '+year+' are listed under '+(year-1)+'.';
+   setLdaSearchStatus('Filing year '+year+stamp,'complete');
+   return;
+  }
   renderLdaResults(payload,query,mode,year,page);
-  setLdaSearchStatus('Results for “'+query+'” · '+year+' · page '+page,'complete');
+  setLdaSearchStatus('Results for “'+query+'” · '+year+' · page '+page+stamp,'complete');
   if(options?.page)root.scrollIntoView?.({block:'start'});
  }catch(_){
   const message='Official LDA search failed while displaying results';
@@ -1484,7 +1508,7 @@ function setProfileTabRoute(key){
 }
 function select(id){
  const m=model.getMember(state.members,id);if(!m)return;
- invalidateLookup();profileRequest++;ldaSearchRequest++;
+ invalidateLookup();profileRequest++;ldaSearchRequest++;ldaAbort?.abort();
  state.networkOrigin=null;state.overlapStarted=false;state.sponsorReady=false;
  if($('ldaSearchQuery'))$('ldaSearchQuery').value='';
  setLdaSearchStatus('','idle');
@@ -1583,7 +1607,7 @@ window.addEventListener?.('pageshow',resumeLookup);
 document.addEventListener?.('visibilitychange',()=>{if(!document.hidden)resumeLookup();});
 $('districtLookupForm').addEventListener('submit',findMyRep);
 $('backToDelegation').addEventListener('click',()=>{
- profileRequest++;ldaSearchRequest++;
+ profileRequest++;ldaSearchRequest++;ldaAbort?.abort();
  state.member=null;state.votes=[];state.voteData=null;
  $('memberProfile').hidden=true;
  $('delegationDirectory').hidden=false;

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the four Lobbying Influence buckets from official House Clerk LD XML ZIPs."""
+"""Build the four Lobbying Influence buckets from official LDA filings."""
 from __future__ import annotations
 
 import base64
@@ -11,6 +11,7 @@ import re
 import time
 import unicodedata
 import urllib.request
+import urllib.error
 import urllib.parse
 import zipfile
 import xml.etree.ElementTree as ET
@@ -341,7 +342,9 @@ def _request_json(url,attempts=6):
             request=urllib.request.Request(url,headers={"Accept":"application/json","User-Agent":HEADERS["User-Agent"]})
             with urllib.request.urlopen(request,timeout=180) as response:
                 return json.load(response)
-        except Exception:
+        except Exception as exc:
+            if isinstance(exc,urllib.error.HTTPError) and exc.code==400:
+                raise
             if attempt==attempts-1:
                 raise
             time.sleep(delay)
@@ -349,22 +352,107 @@ def _request_json(url,attempts=6):
     raise RuntimeError("Lobbying index request failed")
 
 def iter_gateway_filings(year):
+    """Validate pagination even when LDA caps the upstream page size."""
     page=1
-    while page:
+    seen=set()
+    while True:
         url=GATEWAY_INDEX+"?"+urllib.parse.urlencode({"year":year,"page":page})
         payload=_request_json(url)
-        rows=payload.get("results") or []
-        if not isinstance(rows,list):
-            raise ValueError("Unexpected lobbying index payload")
-        for row in rows:
-            if isinstance(row,dict):
-                yield row
-        next_page=payload.get("nextPage")
-        page=int(next_page) if next_page else 0
+        if not isinstance(payload,dict) or (payload.get("year"),payload.get("page"))!=(year,page):
+            raise ValueError("Unexpected LDA reporting year or page")
+        more=payload["nextPage"] if "nextPage" in payload else False
+        if more is not None and (type(more) is not int or more!=page+1):
+            raise ValueError("Missing or discontinuous LDA pagination")
+        yield from checked_rows(payload,year,seen,more)
+        if more is None:
+            return
+        page=more
         if page>5000:
             raise ValueError("Lobbying index pagination exceeded safety limit")
-        if page and page%10==0:
+        if page%100==0:
             print("Fetched through LDA page",page-1,flush=True)
+
+def checked_rows(payload,year,seen,more):
+    rows=payload.get("results")
+    count=payload.get("count")
+    if type(count) is not int or count<0 or not isinstance(rows,list) or (not rows and (count or seen or more)):
+        raise ValueError("Invalid LDA page")
+    for row in rows:
+        if not isinstance(row,dict) or str(row.get("filing_year"))!=str(year):
+            raise ValueError("Wrong LDA reporting year")
+        uid=_text(row.get("filing_uuid"))
+        if not uid or uid in seen:
+            raise ValueError("Missing or repeated LDA filing ID")
+        seen.add(uid)
+        yield row
+    # Reports may arrive while the oldest-first walk is running.
+    if (more and len(seen)>=count) or (not more and len(seen)!=count):
+        raise ValueError("LDA page count did not reconcile")
+
+def public_detail(row):
+    """Only keep fields the directory displays. No addresses, contacts or raw responses."""
+    def pick(obj,fields):
+        return {k:obj[k] for k in fields.split() if k in (obj or {})}
+    detail=pick(row,"filing_uuid filing_year filing_type filing_type_display filing_period filing_period_display dt_posted filing_document_url income expenses")
+    detail["client"]=pick(row.get("client"),"id name country country_display state general_description client_government_entity")
+    detail["registrant"]=pick(row.get("registrant"),"name")
+    detail["lobbying_activities"]=[]
+    for issue in row.get("lobbying_activities") or []:
+        item=pick(issue,"general_issue_code general_issue_code_display description foreign_entity_issues")
+        item["government_entities"]=[{"name":name} for name in _entity_names(issue)]
+        item["lobbyists"]=[dict(pick(p,"new covered_position"),lobbyist=pick(p.get("lobbyist"),
+            "first_name middle_name last_name suffix_display")) for p in issue.get("lobbyists") or []]
+        detail["lobbying_activities"].append(item)
+    for group in ["foreign_entities","affiliated_organizations"]:
+        detail[group]=[pick(x,"name country country_display") for x in row.get(group) or []]
+    return detail
+
+PART_SIZE=500
+
+def public_year(year,existing):
+    """Read the same official API if the deployed gateway rejects a new year.
+    Recheck the last saved block, then append newer filings in posting order.
+    A changed prefix or an unreconciled total blocks publication.
+    """
+    rows=[]
+    seen=set()
+    page=1
+    step=25
+    url="https://lda.gov/api/v1/filings/?"
+    while page<=5000:
+        if page>1:
+            time.sleep(4.2)  # Public endpoint: at most 15 requests per minute
+        payload=_request_json(url+urllib.parse.urlencode(dict(filing_year=year,page=page,page_size=step,ordering="dt_posted")))
+        if not isinstance(payload,dict) or "next" not in payload or type(payload.get("count")) is not int:
+            raise ValueError("Invalid public LDA response")
+        more=payload["next"]
+        if more is not None:
+            if not isinstance(more,str) or urllib.parse.parse_qs(urllib.parse.urlsplit(more).query).get("page")!=[str(page+1)]:
+                raise ValueError("Invalid public LDA pagination")
+            if len(payload.get("results") or [])!=step:
+                raise ValueError("Incomplete public LDA page")
+        rows.extend(public_detail(row) for row in checked_rows(payload,year,seen,more))
+        if not more:
+            return rows
+        if page==1 and isinstance(existing,dict) and existing.get("year")==year and existing.get("detailParts",0)>2:
+            prefix=[]
+            for i in range(existing["detailParts"]-1):
+                part=json.loads((OUTPUT/str(year)/f"{i}.json").read_text())
+                if len(part)!=PART_SIZE:
+                    raise ValueError("Incomplete saved LDA block")
+                prefix.extend(part)
+            if prefix[:step]==rows and len(prefix)<payload["count"]:
+                seen.clear()
+                rows=list(checked_rows(dict(count=payload["count"],results=prefix),year,seen,True))
+                page=len(rows)//step
+        page+=1
+    raise ValueError("Public LDA page limit reached")
+
+def write_json(path,data):
+    path.parent.mkdir(parents=True,exist_ok=True)
+    temporary=path.with_suffix(".json.tmp")
+    temporary.write_text(json.dumps(data,ensure_ascii=False,separators=(",",":"))+"\n")
+    temporary.replace(path)
 
 def _bucket_from_context_record(record):
     item=_text(record.get("itemId")).lower()
@@ -499,7 +587,7 @@ def _entity_names(activity):
             names.append(name)
     return names
 
-def build_index(filings,year):
+def build_index(filings,year,*,detail_blocks=False):
     clients={}
     fara_government_names=load_fara_government_names()
     total_filings=0
@@ -517,7 +605,7 @@ def build_index(filings,year):
             "name":_text(client.get("name")),
             "description":"",
             "state":_text(client.get("state")),
-            "country":_text(client.get("country")),
+            "country":_country(client),
             "governmentEntity":client.get("client_government_entity"),
             "filingCount":0,
             "latestFiled":"",
@@ -536,9 +624,14 @@ def build_index(filings,year):
         if row["governmentEntity"] is None and client.get("client_government_entity") is not None:
             row["governmentEntity"]=client.get("client_government_entity")
 
+        if detail_blocks:
+            block=(total_filings-1)//PART_SIZE
+            blocks=row.setdefault("detailBlocks",[])
+            if not blocks or blocks[-1]!=block:
+                blocks.append(block)
         row["filingCount"]+=1
         filed=_text(filing.get("dt_posted"))
-        if filed and not row["latestFiled"]:
+        if filed and filed>row["latestFiled"]:
             row["latestFiled"]=filed
 
         registrant=filing.get("registrant")
@@ -632,13 +725,13 @@ def main():
     OUTPUT.mkdir(parents=True,exist_ok=True)
     target=OUTPUT/f"{YEAR}.json"
 
-    data=None
+    data=existing=details=None
     if target.exists():
         try:
             existing=json.loads(target.read_text())
         except (OSError,json.JSONDecodeError):
             existing=None
-        if isinstance(existing,dict):
+        if isinstance(existing,dict) and existing.get("year")==YEAR and "detailParts" not in existing:
             retrieved=_text(existing.get("retrievedAt"))[:10]
             today=datetime.now(timezone.utc).date().isoformat()
             if (
@@ -650,25 +743,39 @@ def main():
                 print("Reclassifying today's existing lobbying index without refetching filings",flush=True)
                 data=reclassify_index(existing,load_fara_government_names())
 
-    bootstrap=BOOTSTRAP_MANIFEST.exists()
+    bootstrap=YEAR==2026 and BOOTSTRAP_MANIFEST.exists()
     if data is None:
         filings=iter_context_bootstrap() if bootstrap else iter_gateway_filings(YEAR)
-        data=build_index(filings,YEAR)
+        try:
+            data=build_index(filings,YEAR)
+        except urllib.error.HTTPError as exc:
+            if bootstrap or YEAR<=2026 or exc.code!=400 or json.load(exc).get("error")!="Invalid LDA filing year":
+                raise
+            print("Using LDA.gov directly for the new reporting year",flush=True)
+            details=public_year(YEAR,existing)
+            data=build_index(details,YEAR,detail_blocks=True)
+            data["source"]="LDA.gov official filings (public API)"
+            data["detailParts"]=(len(details)+PART_SIZE-1)//PART_SIZE
         data["classificationVersion"]=CLASSIFICATION_VERSION
         data["classificationUpdatedAt"]=datetime.now(timezone.utc).isoformat()
         if bootstrap:
             data["source"]="Office of the Clerk, U.S. House of Representatives — 2026 quarterly LD XML bulk archives"
             data["bootstrap"]="Context batch transfer of official House archives"
 
-    if data["totalFilings"]<1000 or data["totalClients"]<100:
-        raise RuntimeError(
-            f"Refusing to publish suspiciously small lobbying index: "
-            f"{data['totalFilings']} filings / {data['totalClients']} clients"
-        )
-
-    temporary=target.with_suffix(".json.tmp")
-    temporary.write_text(json.dumps(data,ensure_ascii=False,separators=(",",":"))+"\n")
-    temporary.replace(target)
+    # Keep the mature-year guard. A small new year is valid only after a
+    # complete, count-checked walk, never after an error or a shrinking index.
+    prior=existing if isinstance(existing,dict) and existing.get("year")==YEAR else {}
+    sparse=data["totalFilings"]<1000 or data["totalClients"]<100
+    now=datetime.now(timezone.utc)
+    opening_quarter=YEAR>2026 and YEAR==now.year and now.month<=3
+    if (data["skippedFilings"] or (sparse and not opening_quarter)
+            or data["totalFilings"]<prior.get("totalFilings",0)
+            or data["totalClients"]<prior.get("totalClients",0)):
+        raise RuntimeError(f"Refusing incomplete {YEAR} index: {data['totalFilings']} filings / {data['totalClients']} clients")
+    if details is not None:
+        for i in range(data["detailParts"]):
+            write_json(OUTPUT/str(YEAR)/f"{i}.json",details[i*PART_SIZE:(i+1)*PART_SIZE])
+    write_json(target,data)
     if bootstrap and BOOTSTRAP_MANIFEST.exists():
         BOOTSTRAP_MANIFEST.unlink()
     print(
